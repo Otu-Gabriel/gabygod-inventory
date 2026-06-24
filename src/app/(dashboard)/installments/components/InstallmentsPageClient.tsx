@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useState, useEffect, useRef } from "react";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,9 +12,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { InstallmentsTable } from "./InstallmentsTable";
+import {
+  InstallmentStatisticsCards,
+  type InstallmentStatisticsCardsRef,
+} from "./InstallmentStatisticsCards";
 import { Search, X } from "lucide-react";
 
 export function InstallmentsPageClient() {
+  const statisticsCardsRef = useRef<InstallmentStatisticsCardsRef>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [filters, setFilters] = useState({
@@ -46,6 +51,8 @@ export function InstallmentsPageClient() {
           Manage customer installment payments and schedules
         </p>
       </div>
+
+      <InstallmentStatisticsCards ref={statisticsCardsRef} />
 
       <Card className="bg-card">
         <CardContent className="pt-6">
@@ -86,7 +93,10 @@ export function InstallmentsPageClient() {
         </CardContent>
       </Card>
 
-      <InstallmentsTable filters={filters} />
+      <InstallmentsTable
+        filters={filters}
+        onDataChanged={() => statisticsCardsRef.current?.refresh()}
+      />
     </div>
   );
 }

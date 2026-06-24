@@ -1,0 +1,168 @@
+"use client";
+
+import {
+  useState,
+  useEffect,
+  useImperativeHandle,
+  forwardRef,
+  type ReactNode,
+} from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCurrency } from "@/hooks/useCurrency";
+import { Users, DollarSign, Wallet, Clock } from "lucide-react";
+import { cn } from "@/lib/utils";
+import {
+  dashboardKpiCardClass,
+  dashboardKpiCardContentClass,
+  dashboardKpiCardHeaderClass,
+  dashboardKpiCardTitleClass,
+} from "@/lib/dashboard-card";
+import { StatCardsSkeleton } from "@/components/ui/table-skeletons";
+
+interface Statistics {
+  customersOnInstallment: number;
+  activePlans: number;
+  totalPlans: number;
+  totalAmountToBePaid: number;
+  amountPaid: number;
+  amountReceivable: number;
+}
+
+export interface InstallmentStatisticsCardsRef {
+  refresh: () => void;
+}
+
+export const InstallmentStatisticsCards = forwardRef<InstallmentStatisticsCardsRef>(
+  (props, ref) => {
+    const formatCurrency = useCurrency();
+    const [stats, setStats] = useState<Statistics | null>(null);
+    const [loading, setLoading] = useState(true);
+
+    const fetchStatistics = async () => {
+      try {
+        const response = await fetch("/api/installments/statistics");
+        if (response.ok) {
+          const data = await response.json();
+          setStats(data);
+        }
+      } catch (error) {
+        console.error("Error fetching installment statistics:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    useEffect(() => {
+      fetchStatistics();
+    }, []);
+
+    useImperativeHandle(ref, () => ({
+      refresh: fetchStatistics,
+    }));
+
+    if (loading) {
+      return <StatCardsSkeleton count={4} />;
+    }
+
+    if (!stats) return null;
+
+    const iconTile = (icon: ReactNode, className: string) => (
+      <div
+        className={cn(
+          "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+          className
+        )}
+      >
+        {icon}
+      </div>
+    );
+
+    return (
+      <div className="grid min-w-0 gap-3 md:grid-cols-2 lg:grid-cols-4">
+        <Card className={dashboardKpiCardClass}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <CardTitle className={dashboardKpiCardTitleClass}>
+              Customers on Installment
+            </CardTitle>
+            {iconTile(
+              <Users className="h-4 w-4" aria-hidden />,
+              "bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary"
+            )}
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <div className="text-base font-bold tabular-nums tracking-tight text-foreground sm:text-lg">
+              {stats.customersOnInstallment}
+            </div>
+            <p className="mt-1 text-xs font-medium text-primary">
+              {stats.activePlans} active{" "}
+              {stats.activePlans === 1 ? "plan" : "plans"}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className={dashboardKpiCardClass}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <CardTitle className={dashboardKpiCardTitleClass}>
+              Total Amount Due
+            </CardTitle>
+            {iconTile(
+              <DollarSign className="h-4 w-4" aria-hidden />,
+              "bg-sky-500/15 text-sky-600 dark:bg-sky-500/25 dark:text-sky-300"
+            )}
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <div className="text-base font-bold tabular-nums tracking-tight text-foreground sm:text-lg">
+              {formatCurrency(stats.totalAmountToBePaid)}
+            </div>
+            <p className="mt-1 text-xs font-medium text-primary">
+              {stats.totalPlans} total{" "}
+              {stats.totalPlans === 1 ? "plan" : "plans"}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className={dashboardKpiCardClass}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <CardTitle className={dashboardKpiCardTitleClass}>
+              Amount Paid
+            </CardTitle>
+            {iconTile(
+              <Wallet className="h-4 w-4" aria-hidden />,
+              "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+            )}
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <div className="text-base font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400 sm:text-lg">
+              {formatCurrency(stats.amountPaid)}
+            </div>
+            <p className="mt-1 text-xs font-medium text-muted-foreground">
+              Down payments and installments received
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className={dashboardKpiCardClass}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <CardTitle className={dashboardKpiCardTitleClass}>
+              Amount Receivable
+            </CardTitle>
+            {iconTile(
+              <Clock className="h-4 w-4" aria-hidden />,
+              "bg-amber-500/15 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300"
+            )}
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <div className="text-base font-bold tabular-nums tracking-tight text-amber-600 dark:text-amber-400 sm:text-lg">
+              {formatCurrency(stats.amountReceivable)}
+            </div>
+            <p className="mt-1 text-xs font-medium text-muted-foreground">
+              Outstanding balance remaining
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+);
+
+InstallmentStatisticsCards.displayName = "InstallmentStatisticsCards";

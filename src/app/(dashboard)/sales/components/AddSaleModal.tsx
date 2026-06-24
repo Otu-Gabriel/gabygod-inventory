@@ -21,12 +21,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useRouter } from "next/navigation";
-import { formatDate } from "@/lib/utils";
+import { formatDate, cn, numericInputValue, parseIntInput } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChevronDown, Search, X } from "lucide-react";
 import { ProductSearchInput } from "@/components/ProductSearchInput";
-import { cn } from "@/lib/utils";
 
 const DEFAULT_CUSTOMER_DISPLAY_NAME = ".............";
 
@@ -439,6 +438,18 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const validItems = items.filter((item) => item.productId && item.quantity > 0);
+    if (validItems.length === 0) {
+      alert("Please add at least one product with a quantity greater than 0");
+      return;
+    }
+
+    if (isInstallment && numberOfInstallments < 1) {
+      alert("Please enter a valid number of installments");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -461,8 +472,7 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
           paymentMethod,
           notes,
           status: isInstallment ? "installment" : status,
-          items: items
-            .filter((item) => item.productId && item.quantity > 0)
+          items: validItems
             .map((item) => ({
               ...item,
               saleUnit: item.saleUnit,
@@ -715,10 +725,10 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                     type="number"
                     min="1"
                     max="60"
-                    value={numberOfInstallments}
+                    value={numericInputValue(numberOfInstallments)}
                     onChange={(e) =>
                       setNumberOfInstallments(
-                        Math.max(1, parseInt(e.target.value) || 1),
+                        parseIntInput(e.target.value, 0),
                       )
                     }
                   />
@@ -878,12 +888,12 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                         type="number"
                         min="1"
                         data-item-index={index}
-                        value={item.quantity}
+                        value={numericInputValue(item.quantity)}
                         onChange={(e) =>
                           updateItem(
                             index,
                             "quantity",
-                            parseInt(e.target.value) || 1,
+                            parseIntInput(e.target.value, 0),
                           )
                         }
                       />

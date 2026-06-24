@@ -5,6 +5,29 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** Round to 2 decimal places for currency math. */
+export function roundMoney(amount: number): number {
+  return Math.round((amount + Number.EPSILON) * 100) / 100;
+}
+
+/** Remaining due on an installment line (amount minus paid). */
+export function installmentDue(amount: number, paidAmount: number): number {
+  return roundMoney(amount - paidAmount);
+}
+
+/** Display value for numeric inputs that allow clearing while typing. */
+export function numericInputValue(value: number, emptyWhenZero = true): string | number {
+  if (emptyWhenZero && value <= 0) return "";
+  return value;
+}
+
+/** Parse integer input; empty string maps to `emptyValue` (default 0). */
+export function parseIntInput(raw: string, emptyValue = 0): number {
+  if (raw === "") return emptyValue;
+  const parsed = parseInt(raw, 10);
+  return Number.isNaN(parsed) ? emptyValue : parsed;
+}
+
 // Format currency with optional currency code (defaults to USD)
 export function formatCurrency(
   amount: number,

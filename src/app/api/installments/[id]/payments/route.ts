@@ -5,6 +5,7 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { roundMoney, installmentDue } from "@/lib/utils";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -105,12 +106,17 @@ export async function POST(
     }
 
     // Calculate total due for selected payments
-    const totalDue = paymentsToUpdate.reduce(
-      (sum, payment) => sum + (payment.amount - payment.paidAmount),
-      0
+    const totalDue = roundMoney(
+      paymentsToUpdate.reduce(
+        (sum, payment) =>
+          sum + installmentDue(payment.amount, payment.paidAmount),
+        0
+      )
     );
 
-    if (amount > totalDue) {
+    const paymentAmountRounded = roundMoney(amount);
+
+    if (paymentAmountRounded > totalDue) {
       return NextResponse.json(
         { error: `Payment amount exceeds total due (${totalDue})` },
         { status: 400 }
@@ -118,19 +124,21 @@ export async function POST(
     }
 
     // Distribute payment across selected installments
-    let remainingAmount = amount;
+    let remainingAmount = paymentAmountRounded;
     const updatedPayments = [];
 
     for (const payment of paymentsToUpdate) {
       if (remainingAmount <= 0) break;
 
-      const remainingDue = payment.amount - payment.paidAmount;
+      const remainingDue = installmentDue(payment.amount, payment.paidAmount);
       if (remainingDue <= 0) continue;
 
       const paymentAmount = Math.min(remainingAmount, remainingDue);
-      const newPaidAmount = payment.paidAmount + paymentAmount;
-      const isFullyPaid = newPaidAmount >= payment.amount;
-      const isPartial = newPaidAmount > 0 && newPaidAmount < payment.amount;
+      const newPaidAmount = roundMoney(payment.paidAmount + paymentAmount);
+      const isFullyPaid =
+        newPaidAmount >= roundMoney(payment.amount) ||
+        installmentDue(payment.amount, newPaidAmount) <= 0;
+      const isPartial = newPaidAmount > 0 && !isFullyPaid;
 
       // Determine status
       let status = payment.status;
@@ -152,7 +160,7 @@ export async function POST(
       });
 
       updatedPayments.push(updatedPayment);
-      remainingAmount -= paymentAmount;
+      remainingAmount = roundMoney(remainingAmount - paymentAmount);
     }
 
     // Recalculate total paid correctly

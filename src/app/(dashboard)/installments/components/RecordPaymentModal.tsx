@@ -20,7 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { formatDate } from "@/lib/utils";
+import { formatDate, roundMoney, installmentDue } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
 import { Loader2 } from "lucide-react";
 import {
@@ -78,8 +78,31 @@ export function RecordPaymentModal({
   useEffect(() => {
     if (open && plan) {
       fetchPayments();
+      setSelectedPayments([]);
+      setPaymentAmount("");
+      setPaymentMethod("cash");
+      setNotes("");
     }
   }, [open, plan]);
+
+  useEffect(() => {
+    if (selectedPayments.length === 0) {
+      setPaymentAmount("");
+      return;
+    }
+    const due = roundMoney(
+      selectedPayments.reduce((sum, paymentId) => {
+        const payment = payments.find((p) => p.id === paymentId);
+        if (payment) {
+          return sum + installmentDue(payment.amount, payment.paidAmount);
+        }
+        return sum;
+      }, 0)
+    );
+    if (due > 0) {
+      setPaymentAmount(due.toFixed(2));
+    }
+  }, [selectedPayments, payments]);
 
   const fetchPayments = async () => {
     try {
@@ -105,13 +128,15 @@ export function RecordPaymentModal({
   };
 
   const calculateTotalDue = () => {
-    return selectedPayments.reduce((sum, paymentId) => {
-      const payment = payments.find((p) => p.id === paymentId);
-      if (payment) {
-        return sum + (payment.amount - payment.paidAmount);
-      }
-      return sum;
-    }, 0);
+    return roundMoney(
+      selectedPayments.reduce((sum, paymentId) => {
+        const payment = payments.find((p) => p.id === paymentId);
+        if (payment) {
+          return sum + installmentDue(payment.amount, payment.paidAmount);
+        }
+        return sum;
+      }, 0)
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -119,7 +144,7 @@ export function RecordPaymentModal({
     setLoading(true);
 
     try {
-      const amount = parseFloat(paymentAmount);
+      const amount = roundMoney(parseFloat(paymentAmount));
       if (!amount || amount <= 0) {
         alert("Please enter a valid payment amount");
         setLoading(false);
@@ -217,7 +242,10 @@ export function RecordPaymentModal({
                         </TableRow>
                       ) : (
                         pendingPayments.map((payment) => {
-                          const due = payment.amount - payment.paidAmount;
+                          const due = installmentDue(
+                            payment.amount,
+                            payment.paidAmount
+                          );
                           const isSelected = selectedPayments.includes(payment.id);
                           return (
                             <TableRow
@@ -271,12 +299,15 @@ export function RecordPaymentModal({
                     id="paymentAmount"
                     type="number"
                     min="0.01"
-                    max={totalDue}
                     step="0.01"
                     value={paymentAmount}
                     onChange={(e) => setPaymentAmount(e.target.value)}
                     required
-                    placeholder={`Max: ${formatCurrency(totalDue)}`}
+                    placeholder={
+                      totalDue > 0
+                        ? `Max: ${formatCurrency(totalDue)}`
+                        : "Select installments"
+                    }
                   />
                 </div>
                 <div className="space-y-2">

@@ -76,10 +76,11 @@ export async function GET(request: NextRequest) {
 
     // Calculate payment statistics for each plan
     const plansWithStats = plans.map((plan) => {
-      const totalPaid = plan.payments.reduce(
+      const installmentPaid = plan.payments.reduce(
         (sum, payment) => sum + payment.paidAmount,
         0
       );
+      const totalPaid = plan.downPayment + installmentPaid;
       const paidInstallments = plan.payments.filter(
         (p) => p.status === "paid"
       ).length;
@@ -92,7 +93,7 @@ export async function GET(request: NextRequest) {
         ...plan,
         statistics: {
           totalPaid,
-          remainingAmount: plan.remainingAmount - totalPaid,
+          remainingAmount: plan.totalAmount - totalPaid,
           paidInstallments,
           remainingInstallments: plan.numberOfInstallments - paidInstallments,
           overduePayments,

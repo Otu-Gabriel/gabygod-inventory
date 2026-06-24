@@ -22,7 +22,7 @@ import {
 import { useCurrency } from "@/hooks/useCurrency";
 import { ProductSearchInput } from "@/components/ProductSearchInput";
 import { ChevronDown } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, numericInputValue, parseIntInput } from "@/lib/utils";
 
 const DEFAULT_CUSTOMER_DISPLAY_NAME = ".............";
 
@@ -296,6 +296,12 @@ export function EditSaleModal({
     e.preventDefault();
     if (!sale) return;
 
+    const validItems = items.filter((item) => item.productId && item.quantity > 0);
+    if (validItems.length === 0) {
+      alert("Please add at least one product with a quantity greater than 0");
+      return;
+    }
+
     setLoading(true);
     try {
       const response = await fetch(`/api/sales/${sale.id}`, {
@@ -310,7 +316,7 @@ export function EditSaleModal({
           status,
           paymentMethod,
           notes,
-          items: items.filter((item) => item.productId && item.quantity > 0),
+          items: validItems,
           
         }),
       });
@@ -541,12 +547,12 @@ export function EditSaleModal({
                         type="number"
                         min="1"
                         data-item-index={index}
-                        value={item.quantity}
+                        value={numericInputValue(item.quantity)}
                         onChange={(e) =>
                           updateItem(
                             index,
                             "quantity",
-                            parseInt(e.target.value) || 1
+                            parseIntInput(e.target.value, 0)
                           )
                         }
                       />

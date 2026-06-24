@@ -19,6 +19,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  derivePrimaryPriceFromVariations,
+} from "@/lib/product-variations";
 
 interface Category {
   id: string;
@@ -83,8 +86,6 @@ export function EditItemModal({
     sku: "",
     categoryId: "",
     brandId: "",
-    baseUnit: "item",
-    cost: "",
     stock: "",
     minStock: "",
     imageUrl: "",
@@ -99,9 +100,16 @@ export function EditItemModal({
   useEffect(() => {
     if (open) {
       fetchCategories();
-      fetchAllBrands();
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !formData.categoryId) {
+      if (!formData.categoryId) setBrands([]);
+      return;
+    }
+    fetchBrandsForCategory(formData.categoryId);
+  }, [open, formData.categoryId]);
 
   // Set form data after categories are loaded
   useEffect(() => {
@@ -113,8 +121,6 @@ export function EditItemModal({
         sku: product.sku,
         categoryId: category?.id || "",
         brandId: product.brand?.id || "",
-        baseUnit: product.baseUnit || product.unit || "item",
-        cost: product.cost?.toString() || "",
         stock: product.stock === 0 ? "" : String(product.stock),
         minStock: product.minStock === 0 ? "" : String(product.minStock),
         imageUrl: product.imageUrl || "",
@@ -148,13 +154,23 @@ export function EditItemModal({
     }
   };
 
-  const fetchAllBrands = async () => {
+  const fetchBrandsForCategory = async (categoryId: string) => {
     try {
-      const response = await fetch("/api/brands?limit=5000");
+      const response = await fetch(
+        `/api/brands?limit=5000&forCategoryId=${encodeURIComponent(categoryId)}`
+      );
       const data = await response.json();
-      setBrands(data.brands || []);
+      const list = data.brands || [];
+      setBrands(list);
+      setFormData((prev) => {
+        if (prev.brandId && !list.some((b: Brand) => b.id === prev.brandId)) {
+          return { ...prev, brandId: "" };
+        }
+        return prev;
+      });
     } catch (error) {
       console.error("Error fetching brands:", error);
+      setBrands([]);
     }
   };
 
@@ -222,10 +238,8 @@ export function EditItemModal({
         description: formData.description,
         sku: formData.sku,
         categoryId: formData.categoryId,
-        baseUnit: formData.baseUnit,
         stock: formData.stock,
         minStock: formData.minStock,
-        unit: formData.baseUnit,
       };
       const normalizedVariations = variations
         .map((variation) => {
@@ -251,12 +265,9 @@ export function EditItemModal({
       }
 
       payload.variations = normalizedVariations;
-      payload.price = normalizedVariations.find((v) => v.quantityInBaseUnit === 1)?.price ?? normalizedVariations[0].price;
+      payload.price = derivePrimaryPriceFromVariations(normalizedVariations);
 
       payload.brandId = formData.brandId || null;
-      if (canEditProductCost && formData.cost) {
-        payload.cost = formData.cost;
-      }
       if (imageUrl) {
         payload.imageUrl = imageUrl;
       }
@@ -326,15 +337,6 @@ export function EditItemModal({
             </div>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="baseUnit">Base Unit *</Label>
-            <Input
-              id="baseUnit"
-              value={formData.baseUnit}
-              onChange={(e) => setFormData({ ...formData, baseUnit: e.target.value })}
-              required
-            />
-          </div>
-          <div className="space-y-2">
             <Label htmlFor="description">Description</Label>
             <Input
               id="description"
@@ -350,7 +352,11 @@ export function EditItemModal({
               <Select
                 value={formData.categoryId}
                 onValueChange={(value) => {
-                  setFormData({ ...formData, categoryId: value });
+                  setFormData({
+                    ...formData,
+                    categoryId: value,
+                    brandId: "",
+                  });
                 }}
                 required
               >
@@ -370,6 +376,7 @@ export function EditItemModal({
               <Label htmlFor="brandId">Brand</Label>
               <Select
                 value={formData.brandId || "none"}
+                disabled={!formData.categoryId}
                 onValueChange={(value) =>
                   setFormData({
                     ...formData,
@@ -378,13 +385,21 @@ export function EditItemModal({
                 }
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="No brand" />
+                  <SelectValue
+                    placeholder={
+                      formData.categoryId ? "No brand" : "Select category first"
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">No brand</SelectItem>
-                  {brands.length === 0 ? (
+                  {!formData.categoryId ? (
+                    <SelectItem value="pick-category" disabled>
+                      Select a category first
+                    </SelectItem>
+                  ) : brands.length === 0 ? (
                     <SelectItem value="empty-list" disabled>
-                      No brands in catalog yet
+                      No brands for this category
                     </SelectItem>
                   ) : (
                     brands.map((brand) => (
@@ -397,27 +412,6 @@ export function EditItemModal({
               </Select>
             </div>
           </div>
-          {canViewProductCost && (
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="cost">Fallback product cost</Label>
-              <Input
-                id="cost"
-                type="number"
-                step="0.01"
-                value={formData.cost}
-                onChange={(e) =>
-                  setFormData({ ...formData, cost: e.target.value })
-                }
-                placeholder="Used when a variation has no cost"
-                disabled={!canEditProductCost}
-              />
-              <p className="text-xs text-muted-foreground">
-                Prefer setting cost on each variation for accurate margins.
-              </p>
-            </div>
-          </div>
-          )}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="stock">Stock</Label>
@@ -451,6 +445,10 @@ export function EditItemModal({
                   ? "Variations (price & cost per sale unit)"
                   : "Variations (price per sale unit)"}
               </Label>
+              <p className="text-xs text-muted-foreground">
+                The variation with the smallest &quot;base units&quot; value becomes the
+                product base unit for stock.
+              </p>
               <Button
                 type="button"
                 variant="outline"

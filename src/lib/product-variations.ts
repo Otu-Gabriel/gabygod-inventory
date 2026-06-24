@@ -61,9 +61,10 @@ export function getProductVariations(product: ProductLike): ProductVariationRow[
 export function getVariation(product: ProductLike, saleUnit: string): ProductVariationRow {
   const variations = getProductVariations(product);
   const unit = normalizeSaleUnit(saleUnit);
+  const minQty = Math.min(...variations.map((v) => v.quantityInBaseUnit));
   return (
     variations.find((v) => v.name.toLowerCase() === unit.toLowerCase()) ||
-    variations.find((v) => v.quantityInBaseUnit === 1) ||
+    variations.find((v) => v.quantityInBaseUnit === minQty) ||
     variations[0]
   );
 }
@@ -129,4 +130,28 @@ export function normalizeVariationsForStorage(input: unknown): ProductVariationR
       return { name, quantityInBaseUnit, price, cost };
     })
     .filter((v) => v.name && v.quantityInBaseUnit > 0 && v.price >= 0);
+}
+
+/** Name of the variation with the smallest quantityInBaseUnit (the stock base unit). */
+export function deriveBaseUnitFromVariations(
+  variations: Array<{ name: string; quantityInBaseUnit: number }>
+): string {
+  if (!variations.length) return "item";
+  let smallest = variations[0];
+  for (const variation of variations) {
+    if (variation.quantityInBaseUnit < smallest.quantityInBaseUnit) {
+      smallest = variation;
+    }
+  }
+  return smallest.name.trim() || "item";
+}
+
+/** List price from the smallest-unit variation. */
+export function derivePrimaryPriceFromVariations(
+  variations: Array<{ quantityInBaseUnit: number; price: number }>
+): number {
+  if (!variations.length) return 0;
+  const minQty = Math.min(...variations.map((v) => v.quantityInBaseUnit));
+  const match = variations.find((v) => v.quantityInBaseUnit === minQty);
+  return match?.price ?? variations[0].price;
 }

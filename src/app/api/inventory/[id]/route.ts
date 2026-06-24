@@ -9,6 +9,10 @@ import {
   applyCostEditPolicyToVariations,
   redactProductCostFields,
 } from "@/lib/product-cost-access";
+import {
+  deriveBaseUnitFromVariations,
+  derivePrimaryPriceFromVariations,
+} from "@/lib/product-variations";
 import { Prisma } from "@prisma/client";
 
 export const dynamic = 'force-dynamic';
@@ -184,6 +188,7 @@ export async function PUT(
 
     let variationsPayload: Prisma.InputJsonValue | undefined;
     let derivedPrice: number | undefined;
+    let derivedBaseUnit: string | undefined;
     if (variations !== undefined) {
       if (!oldProduct) {
         return NextResponse.json({ error: "Product not found" }, { status: 404 });
@@ -200,9 +205,8 @@ export async function PUT(
         );
       }
       variationsPayload = normalized as unknown as Prisma.InputJsonValue;
-      derivedPrice =
-        normalized.find((v) => v.quantityInBaseUnit === 1)?.price ??
-        normalized[0].price;
+      derivedBaseUnit = deriveBaseUnitFromVariations(normalized);
+      derivedPrice = derivePrimaryPriceFromVariations(normalized);
     }
 
     const product = await prisma.product.update({
@@ -219,7 +223,10 @@ export async function PUT(
           cost !== undefined && {
             cost: cost ? parseFloat(String(cost)) : null,
           }),
-        ...(baseUnit !== undefined && { baseUnit: String(baseUnit) }),
+        ...(derivedBaseUnit !== undefined && {
+          baseUnit: derivedBaseUnit,
+          unit: derivedBaseUnit,
+        }),
         ...(variationsPayload !== undefined && { variations: variationsPayload }),
         ...(imageUrl !== undefined && { imageUrl: imageUrl || null }),
         ...(stock !== undefined && {
@@ -228,7 +235,6 @@ export async function PUT(
         ...(minStock !== undefined && {
           minStock: parseInt(String(minStock).trim() || "0", 10) || 0,
         }),
-        ...(unit && { unit }),
       },
       include: {
         brand: {

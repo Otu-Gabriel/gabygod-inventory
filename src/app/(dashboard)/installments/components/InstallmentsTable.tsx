@@ -72,9 +72,10 @@ interface InstallmentsTableProps {
     search: string;
     status: string;
   };
+  onDataChanged?: () => void;
 }
 
-export function InstallmentsTable({ filters }: InstallmentsTableProps) {
+export function InstallmentsTable({ filters, onDataChanged }: InstallmentsTableProps) {
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
   const [plans, setPlans] = useState<InstallmentPlan[]>([]);
@@ -270,7 +271,10 @@ export function InstallmentsTable({ filters }: InstallmentsTableProps) {
             open={paymentOpen}
             onOpenChange={setPaymentOpen}
             plan={selectedPlan}
-            onPaymentRecorded={fetchPlans}
+            onPaymentRecorded={() => {
+              fetchPlans();
+              onDataChanged?.();
+            }}
           />
           <InstallmentDetailsModal
             open={detailsOpen}

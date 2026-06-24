@@ -13,6 +13,7 @@ import {
 } from "@/lib/product-variations";
 import { redactSaleForClient } from "@/lib/product-cost-access";
 import { allocateNextSaleNumber } from "@/lib/sale-number";
+import { roundMoney } from "@/lib/utils";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -398,8 +399,10 @@ export async function POST(request: NextRequest) {
             startDate,
           } = installmentPlan;
 
-          const remainingAmount = totalAmount - downPayment;
-          const installmentAmount = remainingAmount / numberOfInstallments;
+          const remainingAmount = roundMoney(totalAmount - downPayment);
+          const baseInstallment = roundMoney(
+            remainingAmount / numberOfInstallments
+          );
 
           // Create the installment plan
           const plan = await prisma.installmentPlan.create({
@@ -409,7 +412,7 @@ export async function POST(request: NextRequest) {
               downPayment,
               remainingAmount,
               numberOfInstallments,
-              installmentAmount,
+              installmentAmount: baseInstallment,
               frequency,
               startDate: startDate ? new Date(startDate) : new Date(),
               status: "active",
@@ -439,11 +442,19 @@ export async function POST(request: NextRequest) {
             const dueDate = new Date(start);
             dueDate.setDate(dueDate.getDate() + i * daysToAdd);
 
+            const paymentAmount =
+              i === numberOfInstallments - 1
+                ? roundMoney(
+                    remainingAmount -
+                      baseInstallment * (numberOfInstallments - 1)
+                  )
+                : baseInstallment;
+
             payments.push({
               installmentPlanId: plan.id,
               installmentNumber: i + 1,
               dueDate,
-              amount: installmentAmount,
+              amount: paymentAmount,
               paidAmount: 0,
               status: "pending",
             });

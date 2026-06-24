@@ -5,7 +5,11 @@ import { prisma } from "@/lib/prisma";
 import { Permission, Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
-import { normalizeVariationsForStorage } from "@/lib/product-variations";
+import {
+  normalizeVariationsForStorage,
+  deriveBaseUnitFromVariations,
+  derivePrimaryPriceFromVariations,
+} from "@/lib/product-variations";
 import {
   redactProductsCosts,
   stripCostsFromVariationsInput,
@@ -247,12 +251,14 @@ export async function POST(request: NextRequest) {
       canEditCost ? variations : stripCostsFromVariationsInput(variations)
     );
 
-    if (!name || !sku || !categoryId || !baseUnit || normalizedVariations.length === 0) {
+    if (!name || !sku || !categoryId || normalizedVariations.length === 0) {
       return NextResponse.json(
         { error: "Missing required fields" },
         { status: 400 }
       );
     }
+
+    const derivedBaseUnit = deriveBaseUnitFromVariations(normalizedVariations);
 
     // Get category name from categoryId
     const category = await prisma.category.findUnique({
@@ -299,9 +305,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const primaryPrice =
-      normalizedVariations.find((v) => v.quantityInBaseUnit === 1)?.price ??
-      normalizedVariations[0].price;
+    const primaryPrice = derivePrimaryPriceFromVariations(normalizedVariations);
 
     const product = await prisma.product.create({
       data: {
@@ -312,12 +316,12 @@ export async function POST(request: NextRequest) {
         brandId: brandId || null,
         price: parseFloat(String(price ?? primaryPrice)),
         cost: canEditCost && cost ? parseFloat(String(cost)) : null,
-        baseUnit: String(baseUnit),
+        baseUnit: derivedBaseUnit,
         variations: normalizedVariations as unknown as Prisma.InputJsonValue,
         imageUrl: imageUrl || null,
         stock: parseInt(stock || "0"),
         minStock: parseInt(minStock || "0"),
-        unit: unit || "pcs",
+        unit: derivedBaseUnit,
       },
     });
 
