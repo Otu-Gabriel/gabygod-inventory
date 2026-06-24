@@ -440,10 +440,7 @@ export function AddItemModal({
                   ? "Variations (price & cost per sale unit)"
                   : "Variations (price per sale unit)"}
               </Label>
-              <p className="text-xs text-muted-foreground">
-                The variation with the smallest &quot;base units&quot; value becomes the
-                product base unit for stock.
-              </p>
+            
               <Button
                 type="button"
                 variant="outline"
