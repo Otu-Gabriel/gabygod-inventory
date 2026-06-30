@@ -1,30 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Permission, AuditAction, AuditEntity } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { requireLimit } from "@/lib/entitlements";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_AUDIT_LOGS)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_AUDIT_LOGS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
+
+    await requireLimit(ctx.organizationId, "auditLogs");
 
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "50");
     const skip = (page - 1) * limit;
 
-    // Filter parameters
     const action = searchParams.get("action") as AuditAction | null;
     const entity = searchParams.get("entity") as AuditEntity | null;
     const userId = searchParams.get("userId") || "";
@@ -32,8 +33,7 @@ export async function GET(request: NextRequest) {
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
 
-    // Build where clause
-    const where: any = {};
+    const where: any = { organizationId: ctx.organizationId };
 
     if (action) {
       where.action = action;
@@ -60,7 +60,6 @@ export async function GET(request: NextRequest) {
         where.createdAt.gte = new Date(startDate);
       }
       if (endDate) {
-        // Add one day to include the entire end date
         const end = new Date(endDate);
         end.setHours(23, 59, 59, 999);
         where.createdAt.lte = end;
@@ -97,6 +96,12 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    if (error instanceof Error && error.message.includes("not available")) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
     console.error("Error fetching audit logs:", error);
     return NextResponse.json(
       { error: "Failed to fetch audit logs" },
@@ -104,4 +109,3 @@ export async function GET(request: NextRequest) {
     );
   }
 }
-

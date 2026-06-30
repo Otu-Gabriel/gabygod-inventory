@@ -1,24 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { requireLimit } from "@/lib/entitlements";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_EMPLOYEES)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_EMPLOYEES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     const skip = (page - 1) * limit;
     const search = searchParams.get("search") || "";
 
-    const where: any = {};
+    const where: any = { organizationId: ctx.organizationId };
     if (search) {
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },
@@ -55,6 +55,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching employees:", error);
     return NextResponse.json(
       { error: "Failed to fetch employees" },
@@ -65,14 +68,16 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.CREATE_EMPLOYEES)
+      !hasPermission(ctx.session.user.permissions, Permission.CREATE_EMPLOYEES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    await requireLimit(ctx.organizationId, "employees");
+
+    const orgId = ctx.organizationId;
 
     const body = await request.json();
     const { name, email, phone, position, department, salary, address } = body;
@@ -84,9 +89,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if email already exists
-    const existingEmployee = await prisma.employee.findUnique({
-      where: { email },
+    const existingEmployee = await prisma.employee.findFirst({
+      where: { organizationId: ctx.organizationId, email },
     });
 
     if (existingEmployee) {
@@ -98,6 +102,7 @@ export async function POST(request: NextRequest) {
 
     const employee = await prisma.employee.create({
       data: {
+        organizationId: orgId,
         name,
         email,
         phone,
@@ -105,14 +110,13 @@ export async function POST(request: NextRequest) {
         department,
         salary: salary ? parseFloat(salary) : null,
         address,
-        createdById: session.user.id,
+        createdById: ctx.userId,
       },
     });
 
-    // Log audit
     const metadata = getRequestMetadata(request);
     await auditLogger.employeeCreated(
-      session.user.id,
+      ctx.userId,
       employee.id,
       employee.name,
       metadata
@@ -120,6 +124,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(employee, { status: 201 });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    if (error instanceof Error && error.message.includes("limit")) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
     console.error("Error creating employee:", error);
     return NextResponse.json(
       { error: "Failed to create employee" },
@@ -127,4 +137,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-

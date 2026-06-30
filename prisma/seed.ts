@@ -1,143 +1,210 @@
-import { PrismaClient, Permission, Role } from "@prisma/client";
+import {
+  PrismaClient,
+  Permission,
+  PlatformPermission,
+  RegistrationMode,
+  Role,
+  SubscriptionStatus,
+  UserKind,
+} from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { limitsFromPlatformFreeTier } from "../src/lib/organization-limits";
 
 const prisma = new PrismaClient();
 
-/**
- * Every `Permission` value from the generated Prisma client (mirrors `enum Permission`
- * in prisma/schema.prisma). Run `npx prisma generate` after editing the schema, then seed.
- *
- * Filters to strings so numeric reverse-keys from TS numeric enums cannot slip in.
- */
 function allPermissionsFromSchema(): Permission[] {
-  const values = Object.values(Permission).filter(
+  return Object.values(Permission).filter(
     (value): value is Permission => typeof value === "string"
   );
-  return Array.from(new Set(values));
+}
+
+function allPlatformPermissions(): PlatformPermission[] {
+  return Object.values(PlatformPermission).filter(
+    (value): value is PlatformPermission => typeof value === "string"
+  );
+}
+
+async function migrateLegacyData(defaultOrgId: string) {
+  const tables = [
+    { name: "Product", field: "organizationId" },
+    { name: "Customer", field: "organizationId" },
+    { name: "Sale", field: "organizationId" },
+    { name: "Employee", field: "organizationId" },
+    { name: "Category", field: "organizationId" },
+    { name: "Brand", field: "organizationId" },
+    { name: "AuditLog", field: "organizationId" },
+  ] as const;
+
+  for (const table of tables) {
+    try {
+      await prisma.$executeRawUnsafe(
+        `UPDATE "${table.name}" SET "${table.field}" = $1 WHERE "${table.field}" IS NULL`,
+        defaultOrgId
+      );
+    } catch {
+      // Table or column may not exist yet during first push
+    }
+  }
+
+  try {
+    await prisma.$executeRawUnsafe(
+      `UPDATE "User" SET "organizationId" = $1, "userKind" = 'TENANT_USER' WHERE "organizationId" IS NULL AND email != 'platform@reneset.com'`,
+      defaultOrgId
+    );
+  } catch {
+    // ignore
+  }
+
+  try {
+    const legacySettings = await prisma.$queryRaw<
+      Array<Record<string, unknown>>
+    >`SELECT * FROM "system_settings" WHERE id = 'system' LIMIT 1`;
+
+    if (legacySettings.length > 0) {
+      const s = legacySettings[0];
+      await prisma.organizationSettings.upsert({
+        where: { organizationId: defaultOrgId },
+        create: {
+          organizationId: defaultOrgId,
+          companyName: String(s.companyName ?? "My Business"),
+          logoUrl: (s.logoUrl as string) ?? null,
+          faviconUrl: (s.faviconUrl as string) ?? null,
+          businessAddress: (s.businessAddress as string) ?? null,
+          businessPhone: (s.businessPhone as string) ?? null,
+          currency: String(s.currency ?? "NGN"),
+          dateFormat: String(s.dateFormat ?? "MM/DD/YYYY"),
+          timeFormat: String(s.timeFormat ?? "12h"),
+          language: String(s.language ?? "en"),
+          uiFontScale: Number(s.uiFontScale ?? 90),
+        },
+        update: {},
+      });
+    }
+  } catch {
+    // legacy table may not exist
+  }
 }
 
 async function main() {
   console.log("Seeding database...");
 
   const allPermissions = allPermissionsFromSchema();
+  const allPlatformPerms = allPlatformPermissions();
 
-  // Create default admin user
+  await prisma.platformSettings.upsert({
+    where: { id: "platform" },
+    create: { id: "platform" },
+    update: {},
+  });
+
+  const defaultPlan = await prisma.plan.upsert({
+    where: { id: "default-monthly-plan" },
+    create: {
+      id: "default-monthly-plan",
+      name: "Standard Monthly",
+      description: "Full access subscription",
+      amount: 1500000,
+      currency: "NGN",
+      interval: "MONTHLY",
+      isDefault: true,
+      isActive: true,
+      maxUsers: null,
+      maxProducts: null,
+      maxEmployees: null,
+      allowExports: true,
+      allowReports: true,
+      allowInstallments: true,
+      allowAuditLogs: true,
+    },
+    update: { isDefault: true, isActive: true },
+  });
+
+  const platformSettings = await prisma.platformSettings.findUniqueOrThrow({
+    where: { id: "platform" },
+  });
+
+  const freeLimits = limitsFromPlatformFreeTier(platformSettings);
+
+  let defaultOrg = await prisma.organization.findUnique({
+    where: { slug: "default-organization" },
+  });
+
+  if (!defaultOrg) {
+    defaultOrg = await prisma.organization.create({
+      data: {
+        name: "Default Organization",
+        slug: "default-organization",
+        onboardingModeAtSignup: RegistrationMode.FREE_TIER,
+        subscriptionStatus: SubscriptionStatus.ACTIVE,
+        planId: defaultPlan.id,
+        limits: freeLimits as object,
+      },
+    });
+
+    await prisma.organizationSettings.create({
+      data: {
+        organizationId: defaultOrg.id,
+        companyName: "Default Organization",
+        currency: "NGN",
+      },
+    });
+  }
+
+  await migrateLegacyData(defaultOrg.id);
+
   const hashedPassword = await bcrypt.hash("admin123", 10);
+  const platformPassword = await bcrypt.hash("platform123", 10);
 
-  const admin = await prisma.user.upsert({
+  const tenantAdmin = await prisma.user.upsert({
     where: { email: "admin@example.com" },
     update: {
-      // Update existing admin to have all permissions including new ones
       permissions: allPermissions,
       role: Role.ADMIN,
+      userKind: UserKind.TENANT_USER,
+      organizationId: defaultOrg.id,
     },
     create: {
       email: "admin@example.com",
       password: hashedPassword,
       name: "Admin User",
       role: Role.ADMIN,
-      permissions: allPermissions, // Give admin ALL permissions including MANAGE_USERS
+      userKind: UserKind.TENANT_USER,
+      organizationId: defaultOrg.id,
+      permissions: allPermissions,
     },
   });
 
-  console.log("Created admin user:", admin.email);
+  const platformAdmin = await prisma.user.upsert({
+    where: { email: "platform@reneset.com" },
+    update: {
+      userKind: UserKind.PLATFORM_ADMIN,
+      platformPermissions: allPlatformPerms,
+      organizationId: null,
+      permissions: [],
+    },
+    create: {
+      email: "platform@reneset.com",
+      password: platformPassword,
+      name: "Platform Admin",
+      role: Role.ADMIN,
+      userKind: UserKind.PLATFORM_ADMIN,
+      platformPermissions: allPlatformPerms,
+      organizationId: null,
+      permissions: [],
+    },
+  });
 
-  // Existing rows keep their permission array until updated; newly added enum values
-  // are not appended automatically. Sync full set for admins / FULL_ACCESS accounts.
-  const privilegedSync = await prisma.user.updateMany({
+  await prisma.user.updateMany({
     where: {
       OR: [{ role: Role.ADMIN }, { permissions: { has: Permission.FULL_ACCESS } }],
+      userKind: UserKind.TENANT_USER,
     },
     data: { permissions: allPermissions },
   });
-  console.log(
-    `Synced ${allPermissions.length} permissions on ${privilegedSync.count} privileged user(s).`
-  );
 
-  // Create sample categories
-  // const categories = ["Electronics", "Fashion", "Home & Garden"];
-
-  // Create sample products
-  // const products = [
-  //   {
-  //     name: "Laptop",
-  //     description: "High-performance laptop",
-  //     sku: "LAP-001",
-  //     category: "Electronics",
-  //     price: 999.99,
-  //     cost: 600.0,
-  //     stock: 50,
-  //     minStock: 10,
-  //     unit: "pcs",
-  //   },
-  //   {
-  //     name: "T-Shirt",
-  //     description: "Cotton t-shirt",
-  //     sku: "TSH-001",
-  //     category: "Fashion",
-  //     price: 29.99,
-  //     cost: 15.0,
-  //     stock: 100,
-  //     minStock: 20,
-  //     unit: "pcs",
-  //   },
-  //   {
-  //     name: "Garden Tool Set",
-  //     description: "Complete garden tool set",
-  //     sku: "GAR-001",
-  //     category: "Home & Garden",
-  //     price: 79.99,
-  //     cost: 40.0,
-  //     stock: 30,
-  //     minStock: 5,
-  //     unit: "pcs",
-  //   },
-  // ];
-
-  // for (const product of products) {
-  //   await prisma.product.upsert({
-  //     where: { sku: product.sku },
-  //     update: {},
-  //     create: product,
-  //   });
-  // }
-
-  // console.log("Created sample products");
-
-  // Create sample employees
-  // const employees = [
-  //   {
-  //     name: "John Doe",
-  //     email: "john@example.com",
-  //     phone: "+1234567890",
-  //     position: "Sales Manager",
-  //     department: "Sales",
-  //     salary: 50000,
-  //     status: "active",
-  //   },
-  //   {
-  //     name: "Jane Smith",
-  //     email: "jane@example.com",
-  //     phone: "+1234567891",
-  //     position: "Inventory Specialist",
-  //     department: "Operations",
-  //     salary: 45000,
-  //     status: "active",
-  //   },
-  // ];
-
-  // for (const employee of employees) {
-  //   await prisma.employee.upsert({
-  //     where: { email: employee.email },
-  //     update: {},
-  //     create: {
-  //       ...employee,
-  //       createdById: admin.id,
-  //     },
-  //   });
-  // }
-
-  // console.log("Created sample employees");
+  console.log("Tenant admin:", tenantAdmin.email, "(password: admin123)");
+  console.log("Platform admin:", platformAdmin.email, "(password: platform123)");
+  console.log("Default organization:", defaultOrg.slug);
   console.log("Seeding completed!");
 }
 
@@ -149,4 +216,3 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
-

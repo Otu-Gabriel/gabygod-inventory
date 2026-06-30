@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
 import { roundMoney, installmentDue } from "@/lib/utils";
 
@@ -16,13 +15,20 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_INSTALLMENTS)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_INSTALLMENTS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const orgId = ctx.organizationId;
+
+    const plan = await prisma.installmentPlan.findFirst({
+      where: { id, sale: { organizationId: orgId } },
+    });
+    if (!plan) {
+      return NextResponse.json({ error: "Installment plan not found" }, { status: 404 });
     }
 
     const payments = await prisma.installmentPayment.findMany({
@@ -32,6 +38,9 @@ export async function GET(
 
     return NextResponse.json({ payments });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching payments:", error);
     return NextResponse.json(
       { error: "Failed to fetch payments" },
@@ -46,14 +55,14 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.RECORD_PAYMENTS)
+      !hasPermission(ctx.session.user.permissions, Permission.RECORD_PAYMENTS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const body = await request.json();
     const { paymentIds, amount, paymentMethod, notes } = body;
@@ -73,8 +82,7 @@ export async function POST(
     }
 
     // Get the installment plan
-    const plan = await prisma.installmentPlan.findUnique({
-      where: { id: id },
+    const plan = await prisma.installmentPlan.findFirst({ where: { id: id, sale: { organizationId: orgId } },
       include: {
         payments: {
           orderBy: { installmentNumber: "asc" },
@@ -183,8 +191,7 @@ export async function POST(
       }
     }
 
-    await prisma.installmentPlan.update({
-      where: { id: id },
+    await prisma.installmentPlan.update({ where: { id: id },
       data: { status: planStatus },
     });
 
@@ -208,7 +215,7 @@ export async function POST(
       
       if (paymentAmount > 0) {
         await auditLogger.paymentRecorded(
-          session.user.id,
+          ctx.userId,
           payment.id,
           id,
           paymentAmount,
@@ -222,6 +229,9 @@ export async function POST(
       payments: updatedPayments,
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error recording payment:", error);
     return NextResponse.json(
       { error: "Failed to record payment" },

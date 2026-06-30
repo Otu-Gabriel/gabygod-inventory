@@ -27,13 +27,17 @@ export function formatSaleNumberShort(saleNumber: string): string {
  */
 export async function allocateNextSaleNumber(
   prisma: PrismaClient,
+  organizationId: string,
   at: Date = new Date(),
 ): Promise<string> {
   const datePart = formatSaleRefDatePart(at);
   const prefix = `${SALE_REF_PREFIX}-${datePart}-`;
 
   const rows = await prisma.sale.findMany({
-    where: { saleNumber: { startsWith: prefix } },
+    where: {
+      organizationId,
+      saleNumber: { startsWith: prefix },
+    },
     select: { saleNumber: true },
   });
 

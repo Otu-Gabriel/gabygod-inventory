@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { requireLimit } from "@/lib/entitlements";
 import { Permission, Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
@@ -21,17 +21,17 @@ export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_INVENTORY)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_INVENTORY)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
     const canViewCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
     );
 
@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     const category = searchParams.get("category") || "";
     const stockStatus = searchParams.get("stockStatus") || "";
 
-    const where: any = {};
+    const where: any = { organizationId: orgId };
     if (search) {
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },
@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
 
     if (stockStatus === "low_stock") {
       // Low stock: stock > 0 AND stock <= minStock
-      const conditions: Prisma.Sql[] = [Prisma.sql`p.stock > 0 AND p.stock <= p."minStock"`];
+      const conditions: Prisma.Sql[] = [Prisma.sql`p."organizationId" = ${orgId}`, Prisma.sql`p.stock > 0 AND p.stock <= p."minStock"`];
       
       if (search) {
         const searchPattern = `%${search}%`;
@@ -84,7 +84,7 @@ export async function GET(request: NextRequest) {
       const countResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
         SELECT COUNT(*)::int as count
         FROM "Product" p
-        WHERE ${whereClause}
+        WHERE p."organizationId" = ${orgId} AND ${whereClause}
       `;
       total = Number(countResult[0]?.count || 0);
 
@@ -121,7 +121,7 @@ export async function GET(request: NextRequest) {
       }));
     } else if (stockStatus === "in_stock") {
       // In stock: stock > minStock
-      const conditions: Prisma.Sql[] = [Prisma.sql`p.stock > p."minStock"`];
+      const conditions: Prisma.Sql[] = [Prisma.sql`p."organizationId" = ${orgId}`, Prisma.sql`p.stock > p."minStock"`];
       
       if (search) {
         const searchPattern = `%${search}%`;
@@ -138,7 +138,7 @@ export async function GET(request: NextRequest) {
       const countResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
         SELECT COUNT(*)::int as count
         FROM "Product" p
-        WHERE ${whereClause}
+        WHERE p."organizationId" = ${orgId} AND ${whereClause}
       `;
       total = Number(countResult[0]?.count || 0);
 
@@ -202,6 +202,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching inventory:", error);
     return NextResponse.json(
       { error: "Failed to fetch inventory" },
@@ -212,21 +215,22 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.CREATE_INVENTORY)
+      !hasPermission(ctx.session.user.permissions, Permission.CREATE_INVENTORY)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+    await requireLimit(orgId, "products");
+
     const canViewCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
     );
     const canEditCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.EDIT_PRODUCT_COST
     );
 
@@ -261,8 +265,7 @@ export async function POST(request: NextRequest) {
     const derivedBaseUnit = deriveBaseUnitFromVariations(normalizedVariations);
 
     // Get category name from categoryId
-    const category = await prisma.category.findUnique({
-      where: { id: categoryId },
+    const category = await prisma.category.findFirst({ where: { id: categoryId, organizationId: orgId },
     });
 
     if (!category) {
@@ -274,8 +277,7 @@ export async function POST(request: NextRequest) {
 
     // Validate brand if provided
     if (brandId) {
-      const brand = await prisma.brand.findUnique({
-        where: { id: brandId },
+      const brand = await prisma.brand.findFirst({ where: { id: brandId, organizationId: orgId },
       });
 
       if (!brand) {
@@ -294,9 +296,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if SKU already exists
-    const existingProduct = await prisma.product.findUnique({
-      where: { sku },
-    });
+    const existingProduct = await prisma.product.findFirst({ where: { organizationId: orgId, sku } });
 
     if (existingProduct) {
       return NextResponse.json(
@@ -309,6 +309,7 @@ export async function POST(request: NextRequest) {
 
     const product = await prisma.product.create({
       data: {
+        organizationId: orgId,
         name,
         description: description || null,
         sku,
@@ -328,7 +329,7 @@ export async function POST(request: NextRequest) {
     // Log audit
     const metadata = getRequestMetadata(request);
     await auditLogger.productCreated(
-      session.user.id,
+      ctx.userId,
       product.id,
       product.name,
       metadata
@@ -343,6 +344,9 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error creating product:", error);
     return NextResponse.json(
       { error: "Failed to create product" },

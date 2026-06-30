@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
@@ -15,17 +14,16 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_CATEGORIES)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_CATEGORIES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const category = await prisma.category.findUnique({
-      where: { id: id },
+    const orgId = ctx.organizationId;
+
+    const category = await prisma.category.findFirst({ where: { id: id, organizationId: orgId },
       include: {
         _count: {
           select: { brands: true },
@@ -42,6 +40,9 @@ export async function GET(
 
     return NextResponse.json(category);
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching category:", error);
     return NextResponse.json(
       { error: "Failed to fetch category" },
@@ -56,23 +57,21 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.EDIT_CATEGORIES)
+      !hasPermission(ctx.session.user.permissions, Permission.EDIT_CATEGORIES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+
+    const orgId = ctx.organizationId;
     const body = await request.json();
     const { name, description } = body;
 
     // Check if name is being changed and if it already exists
     if (name) {
-      const existingCategory = await prisma.category.findUnique({
-        where: { name },
-      });
+      const existingCategory = await prisma.category.findFirst({ where: { organizationId: orgId, name } });
 
       if (existingCategory && existingCategory.id !== id) {
         return NextResponse.json(
@@ -83,12 +82,10 @@ export async function PUT(
     }
 
     // Get old category data for audit
-    const oldCategory = await prisma.category.findUnique({
-      where: { id: id },
+    const oldCategory = await prisma.category.findFirst({ where: { id: id, organizationId: orgId },
     });
 
-    const category = await prisma.category.update({
-      where: { id: id },
+    const category = await prisma.category.update({ where: { id: id },
       data: {
         ...(name && { name }),
         ...(description !== undefined && { description }),
@@ -112,7 +109,7 @@ export async function PUT(
         };
     }
     await auditLogger.categoryUpdated(
-      session.user.id,
+      ctx.userId,
       category.id,
       category.name,
       changes,
@@ -121,6 +118,9 @@ export async function PUT(
 
     return NextResponse.json(category);
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error updating category:", error);
     return NextResponse.json(
       { error: "Failed to update category" },
@@ -135,18 +135,17 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.DELETE_CATEGORIES)
+      !hasPermission(ctx.session.user.permissions, Permission.DELETE_CATEGORIES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
     // Check if category has brands
-    const category = await prisma.category.findUnique({
-      where: { id: id },
+    const category = await prisma.category.findFirst({ where: { id: id, organizationId: orgId },
       include: {
         _count: {
           select: { brands: true },
@@ -171,8 +170,7 @@ export async function DELETE(
       );
     }
 
-    await prisma.category.delete({
-      where: { id: id },
+    await prisma.category.delete({ where: { id: id },
     });
 
     // Log audit
@@ -182,7 +180,7 @@ export async function DELETE(
       userAgent: rawMetadata.userAgent ?? undefined,
     };
     await auditLogger.categoryDeleted(
-      session.user.id,
+      ctx.userId,
       category.id,
       category.name,
       metadata
@@ -190,6 +188,9 @@ export async function DELETE(
 
     return NextResponse.json({ message: "Category deleted successfully" });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error deleting category:", error);
     return NextResponse.json(
       { error: "Failed to delete category" },

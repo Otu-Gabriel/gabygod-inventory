@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -123,14 +122,14 @@ const TEMPLATE_CSV = buildTemplateCsv();
 
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.CREATE_INVENTORY)
+      !hasPermission(ctx.session.user.permissions, Permission.CREATE_INVENTORY)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     return new NextResponse(TEMPLATE_CSV, {
       status: 200,
@@ -141,6 +140,9 @@ export async function GET() {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error serving import template:", error);
     return NextResponse.json(
       { error: "Failed to generate template" },

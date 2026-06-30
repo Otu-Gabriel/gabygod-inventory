@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
@@ -24,17 +23,16 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_INVENTORY)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_INVENTORY)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const product = await prisma.product.findUnique({
-      where: { id: id },
+    const orgId = ctx.organizationId;
+
+    const product = await prisma.product.findFirst({ where: { id: id, organizationId: orgId },
       include: {
         brand: {
           select: {
@@ -50,7 +48,7 @@ export async function GET(
     }
 
     const canViewCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
     );
 
@@ -62,6 +60,9 @@ export async function GET(
           })
     );
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching product:", error);
     return NextResponse.json(
       { error: "Failed to fetch product" },
@@ -76,21 +77,21 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.EDIT_INVENTORY)
+      !hasPermission(ctx.session.user.permissions, Permission.EDIT_INVENTORY)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+
+    const orgId = ctx.organizationId;
     const canViewCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
     );
     const canEditCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.EDIT_PRODUCT_COST
     );
 
@@ -113,9 +114,7 @@ export async function PUT(
 
     // Check if SKU is being changed and if it already exists
     if (sku) {
-      const existingProduct = await prisma.product.findUnique({
-        where: { sku },
-      });
+      const existingProduct = await prisma.product.findFirst({ where: { organizationId: orgId, sku } });
 
       if (existingProduct && existingProduct.id !== id) {
         return NextResponse.json(
@@ -128,8 +127,7 @@ export async function PUT(
     // Get category name from categoryId if provided
     let categoryName = undefined;
     if (categoryId) {
-      const category = await prisma.category.findUnique({
-        where: { id: categoryId },
+      const category = await prisma.category.findFirst({ where: { id: categoryId, organizationId: orgId },
       });
 
       if (!category) {
@@ -143,8 +141,7 @@ export async function PUT(
 
     // Validate brand if provided
     if (brandId) {
-      const brand = await prisma.brand.findUnique({
-        where: { id: brandId },
+      const brand = await prisma.brand.findFirst({ where: { id: brandId, organizationId: orgId },
       });
 
       if (!brand) {
@@ -157,8 +154,7 @@ export async function PUT(
       // Get current product to check category if categoryId not provided
       let targetCategoryId = categoryId;
       if (!targetCategoryId) {
-        const currentProduct = await prisma.product.findUnique({
-          where: { id: id },
+        const currentProduct = await prisma.product.findFirst({ where: { id: id, organizationId: orgId },
         });
         if (currentProduct) {
           // Find category by name
@@ -182,8 +178,7 @@ export async function PUT(
     }
 
     // Get old product data for audit
-    const oldProduct = await prisma.product.findUnique({
-      where: { id: id },
+    const oldProduct = await prisma.product.findFirst({ where: { id: id, organizationId: orgId },
     });
 
     let variationsPayload: Prisma.InputJsonValue | undefined;
@@ -209,8 +204,7 @@ export async function PUT(
       derivedPrice = derivePrimaryPriceFromVariations(normalized);
     }
 
-    const product = await prisma.product.update({
-      where: { id: id },
+    const product = await prisma.product.update({ where: { id: id },
       data: {
         ...(name && { name }),
         ...(description !== undefined && { description }),
@@ -259,7 +253,7 @@ export async function PUT(
       }
     }
     await auditLogger.productUpdated(
-      session.user.id,
+      ctx.userId,
       product.id,
       product.name,
       changes,
@@ -274,6 +268,9 @@ export async function PUT(
           })
     );
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error updating product:", error);
     return NextResponse.json(
       { error: "Failed to update product" },
@@ -288,32 +285,30 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.DELETE_INVENTORY)
+      !hasPermission(ctx.session.user.permissions, Permission.DELETE_INVENTORY)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
     // Get product data before deletion for audit
-    const product = await prisma.product.findUnique({
-      where: { id: id },
+    const product = await prisma.product.findFirst({ where: { id: id, organizationId: orgId },
     });
 
     if (!product) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
-    await prisma.product.delete({
-      where: { id: id },
+    await prisma.product.delete({ where: { id: id },
     });
 
     // Log audit
     const metadata = getRequestMetadata(request);
     await auditLogger.productDeleted(
-      session.user.id,
+      ctx.userId,
       product.id,
       product.name,
       metadata
@@ -321,6 +316,9 @@ export async function DELETE(
 
     return NextResponse.json({ message: "Product deleted successfully" });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error deleting product:", error);
     return NextResponse.json(
       { error: "Failed to delete product" },

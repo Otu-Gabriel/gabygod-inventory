@@ -1,25 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionContext } from "@/lib/tenant";
+import { getOrganizationSettings } from "@/lib/settings";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const settings = await prisma.systemSettings.findUnique({
-      where: { id: "system" },
-    });
+    const queryOrgId = request.nextUrl.searchParams.get("organizationId");
+    const ctx = await getSessionContext();
+    const organizationId =
+      queryOrgId || ctx?.organizationId || null;
 
-    const faviconUrl = settings?.faviconUrl;
+    let faviconUrl: string | null = null;
+
+    if (organizationId) {
+      const settings = await getOrganizationSettings(organizationId);
+      faviconUrl = settings.faviconUrl;
+    } else {
+      const settings = await prisma.organizationSettings.findFirst({
+        where: { faviconUrl: { not: null } },
+        orderBy: { updatedAt: "asc" },
+        select: { faviconUrl: true },
+      });
+      faviconUrl = settings?.faviconUrl ?? null;
+    }
 
     if (!faviconUrl) {
-      // Return 404 to fall back to static favicon
       return new NextResponse(null, { status: 404 });
     }
 
-    // Fetch the favicon from the URL and proxy it
     const faviconResponse = await fetch(faviconUrl);
-    
+
     if (!faviconResponse.ok) {
       return new NextResponse(null, { status: 404 });
     }
@@ -34,7 +47,6 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    // Silently fallback to static favicon on error
     return new NextResponse(null, { status: 404 });
   }
 }

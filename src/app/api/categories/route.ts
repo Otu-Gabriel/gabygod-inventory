@@ -1,24 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_CATEGORIES)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_CATEGORIES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
@@ -26,7 +25,7 @@ export async function GET(request: NextRequest) {
     const skip = (page - 1) * limit;
     const search = searchParams.get("search") || "";
 
-    const where: any = {};
+    const where: any = { organizationId: ctx.organizationId };
     if (search) {
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },
@@ -59,6 +58,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching categories:", error);
     return NextResponse.json(
       { error: "Failed to fetch categories" },
@@ -69,14 +71,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.CREATE_CATEGORIES)
+      !hasPermission(ctx.session.user.permissions, Permission.CREATE_CATEGORIES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const body = await request.json();
     const { name, description } = body;
@@ -88,9 +90,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if category already exists
-    const existingCategory = await prisma.category.findUnique({
-      where: { name },
+    const existingCategory = await prisma.category.findFirst({
+      where: { organizationId: ctx.organizationId, name },
     });
 
     if (existingCategory) {
@@ -102,15 +103,15 @@ export async function POST(request: NextRequest) {
 
     const category = await prisma.category.create({
       data: {
+        organizationId: ctx.organizationId,
         name,
         description: description || null,
       },
     });
 
-    // Log audit
     const metadata = getRequestMetadata(request);
     await auditLogger.categoryCreated(
-      session.user.id,
+      ctx.userId,
       category.id,
       category.name,
       {
@@ -121,6 +122,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(category, { status: 201 });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error creating category:", error);
     return NextResponse.json(
       { error: "Failed to create category" },
@@ -128,4 +132,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-

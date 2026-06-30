@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission, Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
@@ -11,14 +10,14 @@ export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_BRANDS)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_BRANDS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
@@ -28,7 +27,7 @@ export async function GET(request: NextRequest) {
     const categoryId = searchParams.get("categoryId") || "";
 
     const forCategoryId = searchParams.get("forCategoryId") || "";
-    const conditions: Prisma.BrandWhereInput[] = [];
+    const conditions: Prisma.BrandWhereInput[] = [{ organizationId: orgId }];
 
     if (search) {
       conditions.push({
@@ -78,6 +77,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching brands:", error);
     return NextResponse.json(
       { error: "Failed to fetch brands" },
@@ -88,14 +90,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.CREATE_BRANDS)
+      !hasPermission(ctx.session.user.permissions, Permission.CREATE_BRANDS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const body = await request.json();
     const { name, description, categoryId } = body;
@@ -112,8 +114,7 @@ export async function POST(request: NextRequest) {
       categoryId && String(categoryId).trim() ? String(categoryId).trim() : null;
 
     if (parsedCategoryId) {
-      const category = await prisma.category.findUnique({
-        where: { id: parsedCategoryId },
+      const category = await prisma.category.findFirst({ where: { id: parsedCategoryId, organizationId: orgId },
       });
       if (!category) {
         return NextResponse.json(
@@ -125,6 +126,7 @@ export async function POST(request: NextRequest) {
 
     const existingBrand = await prisma.brand.findFirst({
       where: {
+        organizationId: orgId,
         name: trimmed,
         categoryId: parsedCategoryId,
       },
@@ -143,6 +145,7 @@ export async function POST(request: NextRequest) {
 
     const brand = await prisma.brand.create({
       data: {
+        organizationId: orgId,
         name: trimmed,
         description: description || null,
         categoryId: parsedCategoryId,
@@ -164,7 +167,7 @@ export async function POST(request: NextRequest) {
       userAgent: rawMetadata.userAgent ?? undefined,
     };
     await auditLogger.brandCreated(
-      session.user.id,
+      ctx.userId,
       brand.id,
       brand.name,
       metadata
@@ -172,6 +175,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(brand, { status: 201 });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error creating brand:", error);
     return NextResponse.json(
       { error: "Failed to create brand" },

@@ -1,23 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.CREATE_CUSTOMERS)
+      !hasPermission(ctx.session.user.permissions, Permission.CREATE_CUSTOMERS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get all sales with customer information
+    const orgId = ctx.organizationId;
+
     const allSales = await prisma.sale.findMany({
+      where: { organizationId: orgId },
       select: {
         customerName: true,
         customerEmail: true,
@@ -26,7 +25,6 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Create a map to track unique customer combinations
     const uniqueCustomers = new Map<
       string,
       {
@@ -36,11 +34,9 @@ export async function POST(request: NextRequest) {
       }
     >();
 
-    // Extract unique customer combinations
     for (const sale of allSales) {
       if (!sale.customerName) continue;
 
-      // Create a unique key based on name, email, and phone
       const key = `${sale.customerName.toLowerCase()}|${sale.customerEmail?.toLowerCase() || ""}|${sale.customerPhone || ""}`;
 
       if (!uniqueCustomers.has(key)) {
@@ -66,9 +62,9 @@ export async function POST(request: NextRequest) {
       }
 
       try {
-        // Check if customer already exists by name, email, or phone
         const existing = await prisma.customer.findFirst({
           where: {
+            organizationId: orgId,
             OR: [
               { name: { equals: sale.customerName, mode: "insensitive" } },
               ...(sale.customerEmail ? [{ email: sale.customerEmail }] : []),
@@ -83,9 +79,9 @@ export async function POST(request: NextRequest) {
           customerId = existing.id;
           skipped++;
         } else {
-          // Create new customer
           const customer = await prisma.customer.create({
             data: {
+              organizationId: orgId,
               name: sale.customerName,
               email: sale.customerEmail || null,
               phone: sale.customerPhone || null,
@@ -96,9 +92,9 @@ export async function POST(request: NextRequest) {
           created++;
         }
 
-        // Link all sales with this customer info to the customer
         const updateResult = await prisma.sale.updateMany({
           where: {
+            organizationId: orgId,
             customerName: sale.customerName,
             ...(sale.customerEmail
               ? { customerEmail: sale.customerEmail }
@@ -133,9 +129,12 @@ export async function POST(request: NextRequest) {
         salesLinked: linked,
         errors: errors.length,
       },
-      errors: errors.slice(0, 10), // Return first 10 errors
+      errors: errors.slice(0, 10),
     });
   } catch (error: any) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error during customer extraction:", error);
     return NextResponse.json(
       { error: error.message || "Failed to extract customers" },

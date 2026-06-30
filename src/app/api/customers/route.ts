@@ -1,24 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_CUSTOMERS)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_CUSTOMERS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
@@ -27,7 +26,7 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search") || "";
     const status = searchParams.get("status") || "";
 
-    const where: any = {};
+    const where: any = { organizationId: ctx.organizationId };
     if (search) {
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },
@@ -54,11 +53,10 @@ export async function GET(request: NextRequest) {
       prisma.customer.count({ where }),
     ]);
 
-    // Calculate statistics for each customer
     const customersWithStats = await Promise.all(
       customers.map(async (customer) => {
         const sales = await prisma.sale.findMany({
-          where: { customerId: customer.id },
+          where: { organizationId: ctx.organizationId, customerId: customer.id },
           select: { totalAmount: true, saleDate: true },
         });
 
@@ -88,6 +86,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching customers:", error);
     return NextResponse.json(
       { error: "Failed to fetch customers" },
@@ -98,14 +99,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.CREATE_CUSTOMERS)
+      !hasPermission(ctx.session.user.permissions, Permission.CREATE_CUSTOMERS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const body = await request.json();
     const {
@@ -129,10 +130,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if customer with same email or phone already exists
     if (email || phone) {
       const existing = await prisma.customer.findFirst({
         where: {
+          organizationId: ctx.organizationId,
           OR: [
             ...(email ? [{ email }] : []),
             ...(phone ? [{ phone }] : []),
@@ -150,6 +151,7 @@ export async function POST(request: NextRequest) {
 
     const customer = await prisma.customer.create({
       data: {
+        organizationId: orgId,
         name,
         email: email || null,
         phone: phone || null,
@@ -164,10 +166,9 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Log audit
     const metadata = getRequestMetadata(request);
     await auditLogger.customerCreated(
-      session.user.id,
+      ctx.userId,
       customer.id,
       customer.name,
       metadata
@@ -175,6 +176,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(customer, { status: 201 });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error creating customer:", error);
     return NextResponse.json(
       { error: "Failed to create customer" },
@@ -182,11 +186,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-
-
-
-
-
-
-
-

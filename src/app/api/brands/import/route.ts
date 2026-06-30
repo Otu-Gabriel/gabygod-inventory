@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
@@ -12,14 +11,14 @@ export const runtime = 'nodejs';
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.CREATE_BRANDS)
+      !hasPermission(ctx.session.user.permissions, Permission.CREATE_BRANDS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const formData = await request.formData();
     const file = formData.get("file") as File;
@@ -71,8 +70,8 @@ export async function POST(request: NextRequest) {
 
       try {
         // Find category by name
-        const category = await prisma.category.findUnique({
-          where: { name: String(categoryName).trim() },
+        const category = await prisma.category.findFirst({
+          where: { organizationId: orgId, name: String(categoryName).trim() },
         });
 
         if (!category) {
@@ -84,12 +83,11 @@ export async function POST(request: NextRequest) {
         }
 
         // Check if brand already exists in this category
-        const existing = await prisma.brand.findUnique({
+        const existing = await prisma.brand.findFirst({
           where: {
-            name_categoryId: {
-              name: String(name).trim(),
-              categoryId: category.id,
-            },
+            organizationId: orgId,
+            name: String(name).trim(),
+            categoryId: category.id,
           },
         });
 
@@ -103,6 +101,7 @@ export async function POST(request: NextRequest) {
 
         const brand = await prisma.brand.create({
           data: {
+            organizationId: orgId,
             name: String(name).trim(),
             description: description ? String(description).trim() : null,
             categoryId: category.id,
@@ -110,17 +109,20 @@ export async function POST(request: NextRequest) {
         });
 
         await auditLogger.brandCreated(
-          session.user.id,
+          ctx.userId,
           brand.id,
           brand.name,
           metadata
         );
 
         results.success++;
-      } catch (error: any) {
+      } catch (error) {
+        if (error instanceof TenantAccessError) {
+          return NextResponse.json({ error: error.message }, { status: error.status });
+        }
         results.failed++;
         results.errors.push(
-          `Row ${i + 2}: ${error.message || "Unknown error"}`
+          `Row ${i + 2}: ${error instanceof Error ? error.message : "Unknown error"}`
         );
       }
     }
@@ -129,10 +131,13 @@ export async function POST(request: NextRequest) {
       message: `Import completed: ${results.success} succeeded, ${results.failed} failed`,
       results,
     });
-  } catch (error: any) {
+  } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error importing brands:", error);
     return NextResponse.json(
-      { error: error.message || "Failed to import brands" },
+      { error: error instanceof Error ? error.message : "Failed to import brands" },
       { status: 500 }
     );
   }

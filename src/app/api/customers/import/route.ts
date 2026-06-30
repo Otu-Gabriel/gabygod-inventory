@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
@@ -12,14 +11,14 @@ export const runtime = 'nodejs';
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.CREATE_CUSTOMERS)
+      !hasPermission(ctx.session.user.permissions, Permission.CREATE_CUSTOMERS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const formData = await request.formData();
     const file = formData.get("file") as File;
@@ -89,6 +88,7 @@ export async function POST(request: NextRequest) {
 
         const customer = await prisma.customer.create({
           data: {
+        organizationId: orgId,
             name,
             email,
             phone,
@@ -106,23 +106,29 @@ export async function POST(request: NextRequest) {
         // Log audit
         const metadata = getRequestMetadata(request);
         await auditLogger.customerCreated(
-          session.user.id,
+          ctx.userId,
           customer.id,
           customer.name,
           metadata
         );
 
         results.success++;
-      } catch (error: any) {
+      } catch (error) {
+        if (error instanceof TenantAccessError) {
+          return NextResponse.json({ error: error.message }, { status: error.status });
+        }
         results.failed++;
         results.errors.push(
-          `Row ${rowNum}: ${error.message || "Unknown error"}`
+          `Row ${rowNum}: ${error instanceof Error ? error.message : "Unknown error"}`
         );
       }
     }
 
     return NextResponse.json({ results });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error importing customers:", error);
     return NextResponse.json(
       { error: "Failed to import customers" },

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { signIn } from "next-auth/react";
+import { signIn, getSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,7 +49,16 @@ export function LoginClient({ showIdleExpired }: Props) {
       if (result?.error) {
         setError("Invalid email or password");
       } else {
-        router.push("/");
+        const session = await getSession();
+        if (session?.user?.userKind === "PLATFORM_ADMIN") {
+          router.push("/platform");
+        } else if (
+          session?.user?.subscriptionStatus === "PENDING_PAYMENT"
+        ) {
+          router.push("/billing");
+        } else {
+          router.push("/");
+        }
         router.refresh();
       }
     } catch {
@@ -162,6 +171,12 @@ export function LoginClient({ showIdleExpired }: Props) {
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? "Signing in..." : "Sign In"}
             </Button>
+            <p className="text-center text-sm text-muted-foreground">
+              New business?{" "}
+              <a href="/register" className="text-primary underline">
+                Create an account
+              </a>
+            </p>
           </form>
         </CardContent>
       </Card>

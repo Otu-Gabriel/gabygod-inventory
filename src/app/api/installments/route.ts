@@ -1,24 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { requireLimit } from "@/lib/entitlements";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_INSTALLMENTS)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_INSTALLMENTS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
+
+    await requireLimit(orgId, "installments");
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "10");
@@ -29,6 +31,7 @@ export async function GET(request: NextRequest) {
     // Build where clause
     const where: any = {
       sale: {
+        organizationId: orgId,
         ...(search && {
           OR: [
             { customerName: { contains: search, mode: "insensitive" as any } },
@@ -112,6 +115,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching installments:", error);
     return NextResponse.json(
       { error: "Failed to fetch installments" },

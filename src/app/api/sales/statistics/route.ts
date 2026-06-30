@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 
@@ -10,14 +9,14 @@ export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_SALES)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_SALES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const now = new Date();
     const todayStart = new Date(now);
@@ -71,8 +70,7 @@ export async function GET(request: NextRequest) {
         (a, b) => (b._sum.quantity ?? 0) - (a._sum.quantity ?? 0)
       );
       const top = sorted[0];
-      const product = await prisma.product.findUnique({
-        where: { id: top.productId },
+      const product = await prisma.product.findFirst({ where: { id: top.productId, organizationId: orgId },
         select: { name: true },
       });
       bestSellingProduct = {
@@ -98,6 +96,9 @@ export async function GET(request: NextRequest) {
       bestSellingProduct,
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching sales statistics:", error);
     return NextResponse.json(
       { error: "Failed to fetch statistics" },

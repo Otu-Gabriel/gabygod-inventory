@@ -4,6 +4,7 @@ import { formatCurrencyWithSettings } from "@/lib/formatting";
 
 interface AuditLogData {
   userId: string;
+  organizationId?: string | null;
   action: AuditAction;
   entity: AuditEntity;
   entityId?: string;
@@ -19,8 +20,18 @@ interface AuditLogData {
  */
 export async function createAuditLog(data: AuditLogData): Promise<void> {
   try {
+    let organizationId = data.organizationId;
+    if (organizationId === undefined) {
+      const user = await prisma.user.findUnique({
+        where: { id: data.userId },
+        select: { organizationId: true },
+      });
+      organizationId = user?.organizationId ?? null;
+    }
+
     await prisma.auditLog.create({
       data: {
+        organizationId: organizationId ?? null,
         userId: data.userId,
         action: data.action,
         entity: data.entity,

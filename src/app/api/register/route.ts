@@ -1,0 +1,155 @@
+import { NextRequest, NextResponse } from "next/server";
+import { registerOrganization } from "@/lib/registration";
+import { validatePassword } from "@/lib/password-policy";
+import { getPlatformSettings } from "@/lib/platform-settings";
+import { prisma } from "@/lib/prisma";
+import { RegistrationMode } from "@prisma/client";
+import {
+  generatePaymentReference,
+  getPaystackPublicKey,
+  initializeTransaction,
+} from "@/lib/paystack";
+
+export async function GET() {
+  const settings = await getPlatformSettings();
+  const plans = await prisma.plan.findMany({
+    where: { isActive: true },
+    orderBy: { amount: "asc" },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      amount: true,
+      currency: true,
+      interval: true,
+      isDefault: true,
+    },
+  });
+
+  return NextResponse.json({
+    registrationOpen: settings.registrationOpen,
+    registrationMode: settings.registrationMode,
+    trialDays: settings.trialDays,
+    platformName: settings.platformName,
+    supportEmail: settings.supportEmail,
+    freeTierLimits: {
+      maxUsers: settings.freeTierMaxUsers,
+      maxProducts: settings.freeTierMaxProducts,
+      maxEmployees: settings.freeTierMaxEmployees,
+      allowExports: settings.freeTierAllowExports,
+      allowReports: settings.freeTierAllowReports,
+      allowInstallments: settings.freeTierAllowInstallments,
+      allowAuditLogs: settings.freeTierAllowAuditLogs,
+    },
+    plans,
+    paystackPublicKey: getPaystackPublicKey(),
+  });
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const {
+      organizationName,
+      ownerName,
+      email,
+      password,
+      couponCode,
+      planId,
+    } = body;
+
+    if (!organizationName || !ownerName || !email || !password) {
+      return NextResponse.json(
+        { error: "Missing required fields" },
+        { status: 400 }
+      );
+    }
+
+    const passwordValidation = validatePassword(password);
+    if (!passwordValidation.isValid) {
+      return NextResponse.json(
+        {
+          error: "Password does not meet requirements",
+          details: passwordValidation.errors,
+        },
+        { status: 400 }
+      );
+    }
+
+    const result = await registerOrganization({
+      organizationName,
+      ownerName,
+      email,
+      password,
+      couponCode,
+      planId,
+    });
+
+    const settings = await getPlatformSettings();
+
+    if (
+      settings.registrationMode === RegistrationMode.PAY_BEFORE_ACCESS &&
+      result.plan
+    ) {
+      const reference = generatePaymentReference("reg");
+      let amount = result.plan.amount;
+      if (couponCode) {
+        const coupon = await prisma.coupon.findUnique({
+          where: { code: couponCode.trim().toUpperCase() },
+        });
+        if (coupon?.discountPercent) {
+          amount = Math.round(amount * (1 - coupon.discountPercent / 100));
+        } else if (coupon?.discountAmount) {
+          amount = Math.max(0, amount - coupon.discountAmount);
+        }
+      }
+
+      const callbackUrl = `${process.env.NEXTAUTH_URL}/register/complete?reference=${reference}`;
+      const paystack = await initializeTransaction({
+        email: email.toLowerCase().trim(),
+        amount,
+        reference,
+        callbackUrl,
+        plan: result.plan.paystackPlanCode ?? undefined,
+        metadata: {
+          organizationId: result.organizationId,
+          planId: result.plan.id,
+          type: "registration",
+        },
+      });
+
+      await prisma.subscriptionPayment.create({
+        data: {
+          organizationId: result.organizationId,
+          paystackReference: reference,
+          paystackAccessCode: paystack.access_code,
+          amount,
+          currency: result.plan.currency,
+          planId: result.plan.id,
+          metadata: { email: email.toLowerCase().trim() },
+        },
+      });
+
+      return NextResponse.json({
+        success: true,
+        requiresPayment: true,
+        authorizationUrl: paystack.authorization_url,
+        reference,
+        organizationId: result.organizationId,
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      requiresPayment: false,
+      organizationId: result.organizationId,
+      subscriptionStatus: result.subscriptionStatus,
+      trialEndsAt: result.trialEndsAt,
+      message: "Registration successful. You can now sign in.",
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Registration failed";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}

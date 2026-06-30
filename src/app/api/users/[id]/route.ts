@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission, Role } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import bcrypt from "bcryptjs";
@@ -17,17 +16,16 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.MANAGE_USERS)
+      !hasPermission(ctx.session.user.permissions, Permission.MANAGE_USERS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: id },
+    const orgId = ctx.organizationId;
+
+    const user = await prisma.user.findFirst({ where: { id: id, organizationId: orgId },
       select: {
         id: true,
         name: true,
@@ -50,6 +48,9 @@ export async function GET(
 
     return NextResponse.json(user);
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching user:", error);
     return NextResponse.json(
       { error: "Failed to fetch user" },
@@ -64,17 +65,17 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.MANAGE_USERS)
+      !hasPermission(ctx.session.user.permissions, Permission.MANAGE_USERS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+
+    const orgId = ctx.organizationId;
     // Prevent users from modifying themselves (optional security measure)
-    if (session.user.id === id) {
+    if (ctx.userId === id) {
       return NextResponse.json(
         { error: "You cannot modify your own account from this page" },
         { status: 400 }
@@ -85,8 +86,7 @@ export async function PUT(
     const { name, email, password, role, permissions } = body;
 
     // Check if user exists
-    const existingUser = await prisma.user.findUnique({
-      where: { id: id },
+    const existingUser = await prisma.user.findFirst({ where: { id: id, organizationId: orgId },
     });
 
     if (!existingUser) {
@@ -128,8 +128,7 @@ export async function PUT(
       updateData.password = await bcrypt.hash(password, 10);
     }
 
-    const user = await prisma.user.update({
-      where: { id: id },
+    const user = await prisma.user.update({ where: { id: id },
       data: updateData,
       select: {
         id: true,
@@ -158,7 +157,7 @@ export async function PUT(
       const newPerms = (permissions as Permission[]).map((p) => p.toString());
       if (JSON.stringify(oldPerms.sort()) !== JSON.stringify(newPerms.sort())) {
         await auditLogger.permissionChanged(
-          session.user.id,
+          ctx.userId,
           id,
           user.name,
           oldPerms,
@@ -169,7 +168,7 @@ export async function PUT(
     }
     if (Object.keys(changes).length > 0) {
       await auditLogger.userUpdated(
-        session.user.id,
+        ctx.userId,
         user.id,
         user.name,
         changes,
@@ -179,6 +178,9 @@ export async function PUT(
 
     return NextResponse.json(user);
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error updating user:", error);
     return NextResponse.json(
       { error: "Failed to update user" },
@@ -193,39 +195,37 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.MANAGE_USERS)
+      !hasPermission(ctx.session.user.permissions, Permission.MANAGE_USERS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     // Prevent users from deleting themselves
-    if (session.user.id === id) {
+    if (ctx.userId === id) {
       return NextResponse.json(
         { error: "You cannot delete your own account" },
         { status: 400 }
       );
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: id },
+    const orgId = ctx.organizationId;
+
+    const user = await prisma.user.findFirst({ where: { id: id, organizationId: orgId },
     });
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    await prisma.user.delete({
-      where: { id: id },
+    await prisma.user.delete({ where: { id: id },
     });
 
     // Log audit
     const metadata = getRequestMetadata(request);
     await auditLogger.userDeleted(
-      session.user.id,
+      ctx.userId,
       user.id,
       user.name,
       metadata
@@ -233,6 +233,9 @@ export async function DELETE(
 
     return NextResponse.json({ message: "User deleted successfully" });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error deleting user:", error);
     return NextResponse.json(
       { error: "Failed to delete user" },

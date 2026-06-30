@@ -1,23 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_DASHBOARD)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_DASHBOARD)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const searchParams = request.nextUrl.searchParams;
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
@@ -34,6 +33,7 @@ export async function GET(request: NextRequest) {
     todayEnd.setHours(23, 59, 59, 999);
 
     const where = {
+      organizationId: ctx.organizationId,
       saleDate: {
         gte: todayStart,
         lte: todayEnd,
@@ -67,6 +67,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Dashboard today-transactions:", error);
     return NextResponse.json(
       { error: "Failed to load transactions" },

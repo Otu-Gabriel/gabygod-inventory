@@ -1,34 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-/**
- * Migration endpoint to update existing admin users with all permissions
- * This ensures admins have MANAGE_USERS and all other permissions
- */
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.MANAGE_USERS)
+      !hasPermission(ctx.session.user.permissions, Permission.MANAGE_USERS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get all available permissions
+    const orgId = ctx.organizationId;
+
     const allPermissions = Object.values(Permission);
 
-    // Update all admin users to have all permissions
     const result = await prisma.user.updateMany({
       where: {
+        organizationId: ctx.organizationId,
         role: "ADMIN",
       },
       data: {
@@ -41,6 +35,9 @@ export async function POST(request: NextRequest) {
       permissions: allPermissions,
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error migrating admin permissions:", error);
     return NextResponse.json(
       { error: "Failed to migrate admin permissions" },
@@ -48,17 +45,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-

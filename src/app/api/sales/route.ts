@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
@@ -20,17 +19,17 @@ export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_SALES)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_SALES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
     const canViewCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
     );
 
@@ -43,7 +42,7 @@ export async function GET(request: NextRequest) {
     const productId = searchParams.get("productId") || "";
 
     // Build where clause
-    const where: any = {};
+    const where: any = { organizationId: orgId };
 
     if (search) {
       where.OR = [
@@ -104,6 +103,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching sales:", error);
     return NextResponse.json(
       { error: "Failed to fetch sales" },
@@ -114,29 +116,28 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.CREATE_SALES)
+      !hasPermission(ctx.session.user.permissions, Permission.CREATE_SALES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
     const canViewCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
     );
 
     // Verify the user exists in the database
-    const userExists = await prisma.user.findUnique({
-      where: { id: session.user.id },
+    const userExists = await prisma.user.findFirst({ where: { id: ctx.userId, organizationId: orgId },
       select: { id: true },
     });
 
     if (!userExists) {
       console.error(
-        `User ID ${session.user.id} from session does not exist in database`
+        `User ID ${ctx.userId} from session does not exist in database`
       );
       return NextResponse.json(
         {
@@ -174,8 +175,7 @@ export async function POST(request: NextRequest) {
 
     if (customerId) {
       // Verify customer exists
-      const customer = await prisma.customer.findUnique({
-        where: { id: customerId },
+      const customer = await prisma.customer.findFirst({ where: { id: customerId, organizationId: orgId },
       });
       if (!customer) {
         return NextResponse.json(
@@ -197,6 +197,7 @@ export async function POST(request: NextRequest) {
       // Try to find existing customer by name, email, or phone
       const existingCustomer = await prisma.customer.findFirst({
         where: {
+          organizationId: orgId,
           OR: [
             { name: { equals: trimmedName, mode: "insensitive" } },
             ...(customerEmail ? [{ email: customerEmail.trim() }] : []),
@@ -231,6 +232,7 @@ export async function POST(request: NextRequest) {
         try {
           const newCustomer = await prisma.customer.create({
             data: {
+        organizationId: orgId,
               name: trimmedName,
               email: customerEmail?.trim() || null,
               phone: customerPhone?.trim() || null,
@@ -243,7 +245,7 @@ export async function POST(request: NextRequest) {
           const metadata = getRequestMetadata(request);
           try {
             await auditLogger.customerCreated(
-              session.user.id,
+              ctx.userId,
               newCustomer.id,
               newCustomer.name,
               metadata
@@ -282,7 +284,7 @@ export async function POST(request: NextRequest) {
       )
     );
     const products = await prisma.product.findMany({
-      where: { id: { in: uniqueProductIds } },
+      where: { organizationId: orgId, id: { in: uniqueProductIds } },
     });
     const productById = new Map(products.map((p) => [p.id, p]));
 
@@ -331,7 +333,7 @@ export async function POST(request: NextRequest) {
     const maxAttempts = 10;
 
     do {
-      saleNumber = await allocateNextSaleNumber(prisma);
+      saleNumber = await allocateNextSaleNumber(prisma, orgId);
 
       // Ensure customerId is set when customerName was provided
       // This is a safety check - customerIdToUse should always be set at this point
@@ -352,6 +354,7 @@ export async function POST(request: NextRequest) {
       try {
         const sale = await prisma.sale.create({
           data: {
+        organizationId: orgId,
             saleNumber,
             customerId: customerIdToUse,
             customerName: finalCustomerName,
@@ -361,7 +364,7 @@ export async function POST(request: NextRequest) {
             status,
             paymentMethod,
             notes,
-            userId: session.user.id,
+            userId: ctx.userId,
             items: {
               create: saleItems,
             },
@@ -519,7 +522,7 @@ export async function POST(request: NextRequest) {
         // Log audit
         const metadata = getRequestMetadata(request);
         await auditLogger.saleCreated(
-          session.user.id,
+          ctx.userId,
           sale.id,
           sale.saleNumber,
           sale.totalAmount,
@@ -536,11 +539,15 @@ export async function POST(request: NextRequest) {
           ),
           { status: 201 }
         );
-      } catch (error: any) {
+      } catch (error: unknown) {
+        if (error instanceof TenantAccessError) {
+          return NextResponse.json({ error: error.message }, { status: error.status });
+        }
         // If it's a unique constraint error and we haven't exceeded max attempts, retry
+        const prismaError = error as { code?: string; meta?: { target?: string[] } };
         if (
-          error.code === "P2002" &&
-          error.meta?.target?.includes("saleNumber") &&
+          prismaError.code === "P2002" &&
+          prismaError.meta?.target?.includes("saleNumber") &&
           attempts < maxAttempts
         ) {
           attempts++;
@@ -559,6 +566,9 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error creating sale:", error);
     return NextResponse.json(
       { error: "Failed to create sale" },

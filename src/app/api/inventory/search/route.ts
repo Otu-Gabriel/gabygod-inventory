@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { redactProductsCosts } from "@/lib/product-cost-access";
@@ -11,17 +10,17 @@ export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_INVENTORY)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_INVENTORY)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
     const canViewCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
     );
 
@@ -163,6 +162,9 @@ export async function GET(request: NextRequest) {
       ),
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error searching products:", error);
     return NextResponse.json(
       { error: "Failed to search products" },

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { requireLimit } from "@/lib/entitlements";
 import { Permission, Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
@@ -53,17 +53,19 @@ type ParsedRow = { rowIndex: number; map: Map<string, string> };
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.CREATE_INVENTORY)
+      !hasPermission(ctx.session.user.permissions, Permission.CREATE_INVENTORY)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
+
+    await requireLimit(orgId, "products");
     const canEditProductCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.EDIT_PRODUCT_COST
     );
 
@@ -339,9 +341,7 @@ export async function POST(request: NextRequest) {
           ?.price ?? normalizedVariations[0].price;
 
       try {
-        const existingSku = await prisma.product.findUnique({
-          where: { sku },
-        });
+        const existingSku = await prisma.product.findFirst({ where: { organizationId: orgId, sku } });
 
         if (existingSku) {
           results.failed++;
@@ -349,13 +349,13 @@ export async function POST(request: NextRequest) {
           continue;
         }
 
-        let category = await prisma.category.findUnique({
-          where: { name: categoryName },
+        let category = await prisma.category.findFirst({
+          where: { organizationId: orgId, name: categoryName },
         });
 
         if (!category) {
           category = await prisma.category.create({
-            data: { name: categoryName },
+            data: { organizationId: orgId, name: categoryName },
           });
         }
 
@@ -363,6 +363,7 @@ export async function POST(request: NextRequest) {
         if (brandName) {
           const inCategory = await prisma.brand.findFirst({
             where: {
+              organizationId: orgId,
               name: brandName,
               categoryId: category.id,
             },
@@ -378,6 +379,7 @@ export async function POST(request: NextRequest) {
           if (!brand) {
             const newBrand = await prisma.brand.create({
               data: {
+        organizationId: orgId,
                 name: brandName,
                 categoryId: category.id,
               },
@@ -390,6 +392,7 @@ export async function POST(request: NextRequest) {
 
         const product = await prisma.product.create({
           data: {
+        organizationId: orgId,
             name: productName,
             sku,
             category: category.name,
@@ -407,17 +410,20 @@ export async function POST(request: NextRequest) {
         });
 
         await auditLogger.productCreated(
-          session.user.id,
+          ctx.userId,
           product.id,
           product.name,
           metadata
         );
 
         results.success++;
-      } catch (error: any) {
+      } catch (error) {
+        if (error instanceof TenantAccessError) {
+          return NextResponse.json({ error: error.message }, { status: error.status });
+        }
         results.failed++;
         results.errors.push(
-          `SKU "${sku}": ${error.message || "Unknown error"}`
+          `SKU "${sku}": ${error instanceof Error ? error.message : "Unknown error"}`
         );
       }
     }
@@ -426,10 +432,13 @@ export async function POST(request: NextRequest) {
       message: `Import completed: ${results.success} succeeded, ${results.failed} failed`,
       results,
     });
-  } catch (error: any) {
+  } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error importing products:", error);
     return NextResponse.json(
-      { error: error.message || "Failed to import products" },
+      { error: error instanceof Error ? error.message : "Failed to import products" },
       { status: 500 }
     );
   }

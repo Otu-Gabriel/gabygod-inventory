@@ -29,6 +29,16 @@ export async function GET(request: NextRequest) {
   }
 
   const result = await runDailySalesSummaryJob();
+  if ("results" in result) {
+    const sentCount = result.results.filter((r) => r.sent).length;
+    return NextResponse.json({
+      ok: true,
+      sent: sentCount > 0,
+      sentCount,
+      total: result.results.length,
+      results: result.results,
+    });
+  }
   if ("error" in result && result.error) {
     return NextResponse.json(
       { ok: false, sent: false, error: result.error },

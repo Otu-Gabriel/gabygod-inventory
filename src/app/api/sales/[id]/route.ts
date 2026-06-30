@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
@@ -22,22 +21,21 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_SALES)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_SALES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
     const canViewCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
     );
 
-    const sale = await prisma.sale.findUnique({
-      where: { id: id },
+    const sale = await prisma.sale.findFirst({ where: { id: id, organizationId: orgId },
       include: {
         items: {
           include: {
@@ -61,6 +59,9 @@ export async function GET(
       redactSaleForClient(sale as unknown as Record<string, unknown>, canViewCost)
     );
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching sale:", error);
     return NextResponse.json(
       { error: "Failed to fetch sale" },
@@ -75,23 +76,22 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.EDIT_SALES)
+      !hasPermission(ctx.session.user.permissions, Permission.EDIT_SALES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+
+    const orgId = ctx.organizationId;
     const canViewCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
     );
 
     // Get existing sale with items
-    const existingSale = await prisma.sale.findUnique({
-      where: { id: id },
+    const existingSale = await prisma.sale.findFirst({ where: { id: id, organizationId: orgId },
       include: {
         items: {
           include: {
@@ -126,8 +126,7 @@ export async function PUT(
       const saleItems = [];
 
       for (const item of items) {
-        const product = await prisma.product.findUnique({
-          where: { id: item.productId },
+        const product = await prisma.product.findFirst({ where: { id: item.productId, organizationId: orgId },
         });
 
         if (!product) {
@@ -183,8 +182,7 @@ export async function PUT(
       if (newStatus === "completed") {
         // Check stock availability for all new items
         for (const newItem of saleItems) {
-          const product = await prisma.product.findUnique({
-            where: { id: newItem.productId },
+          const product = await prisma.product.findFirst({ where: { id: newItem.productId, organizationId: orgId },
           });
           if (product && product.stock < (newItem.baseQuantity || newItem.quantity)) {
             // If insufficient stock, restore what we already restored and return error
@@ -230,8 +228,7 @@ export async function PUT(
       }
 
       // Update sale with new items
-      const sale = await prisma.sale.update({
-        where: { id: id },
+      const sale = await prisma.sale.update({ where: { id: id },
         data: {
           customerName: customerName || existingSale.customerName,
           customerEmail: customerEmail ?? existingSale.customerEmail,
@@ -265,7 +262,7 @@ export async function PUT(
       if (oldStatus !== newStatus) changes.status = { from: oldStatus, to: newStatus };
       if (customerName && customerName !== existingSale.customerName) changes.customerName = { from: existingSale.customerName, to: customerName };
       await auditLogger.saleUpdated(
-        session.user.id,
+        ctx.userId,
         sale.id,
         sale.saleNumber,
         changes,
@@ -305,8 +302,7 @@ export async function PUT(
       ) {
         // Check stock availability first
         for (const item of existingSale.items) {
-          const product = await prisma.product.findUnique({
-            where: { id: item.productId },
+          const product = await prisma.product.findFirst({ where: { id: item.productId, organizationId: orgId },
           });
           if (product && product.stock < (item.baseQuantity || item.quantity)) {
             return NextResponse.json(
@@ -332,8 +328,7 @@ export async function PUT(
       }
 
       // Update sale without changing items
-      const sale = await prisma.sale.update({
-        where: { id: id },
+      const sale = await prisma.sale.update({ where: { id: id },
         data: {
           customerName: customerName || existingSale.customerName,
           customerEmail: customerEmail ?? existingSale.customerEmail,
@@ -362,7 +357,7 @@ export async function PUT(
       const changes: Record<string, any> = {};
       if (oldStatus !== newStatus) changes.status = { from: oldStatus, to: newStatus };
       await auditLogger.saleUpdated(
-        session.user.id,
+        ctx.userId,
         sale.id,
         sale.saleNumber,
         changes,
@@ -374,6 +369,9 @@ export async function PUT(
       );
     }
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error updating sale:", error);
     return NextResponse.json(
       { error: "Failed to update sale" },
@@ -388,32 +386,30 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.DELETE_SALES)
+      !hasPermission(ctx.session.user.permissions, Permission.DELETE_SALES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
     // Get sale data before deletion for audit
-    const sale = await prisma.sale.findUnique({
-      where: { id: id },
+    const sale = await prisma.sale.findFirst({ where: { id: id, organizationId: orgId },
     });
 
     if (!sale) {
       return NextResponse.json({ error: "Sale not found" }, { status: 404 });
     }
 
-    await prisma.sale.delete({
-      where: { id: id },
+    await prisma.sale.delete({ where: { id: id },
     });
 
     // Log audit
     const metadata = getRequestMetadata(request);
     await auditLogger.saleDeleted(
-      session.user.id,
+      ctx.userId,
       sale.id,
       sale.saleNumber,
       metadata
@@ -421,6 +417,9 @@ export async function DELETE(
 
     return NextResponse.json({ message: "Sale deleted successfully" });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error deleting sale:", error);
     return NextResponse.json(
       { error: "Failed to delete sale" },

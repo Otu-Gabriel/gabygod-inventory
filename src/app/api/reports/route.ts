@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { requireLimit } from "@/lib/entitlements";
 import { saleItemLineCogs } from "@/lib/product-variations";
 import { redactSaleForClient } from "@/lib/product-cost-access";
 
@@ -12,17 +12,19 @@ export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_REPORTS)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_REPORTS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
+
+    await requireLimit(orgId, "reports");
     const canViewProductCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
     );
 
@@ -58,8 +60,7 @@ export async function GET(request: NextRequest) {
     switch (reportType) {
       case "sales": {
         const sales = await prisma.sale.findMany({
-          where: {
-            ...(dateFilter && { saleDate: dateFilter }),
+          where: { organizationId: orgId, ...(dateFilter && { saleDate: dateFilter }),
           },
           include: {
             items: {
@@ -315,8 +316,7 @@ export async function GET(request: NextRequest) {
 
         const employeeSales = await Promise.all(
           salesByEmployee.map(async (sale) => {
-            const user = await prisma.user.findUnique({
-              where: { id: sale.userId },
+            const user = await prisma.user.findFirst({ where: { id: sale.userId, organizationId: orgId },
               select: { name: true, email: true },
             });
             return {
@@ -502,6 +502,9 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: "Invalid report type" }, { status: 400 });
     }
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching report:", error);
     return NextResponse.json(
       { error: "Failed to fetch report" },

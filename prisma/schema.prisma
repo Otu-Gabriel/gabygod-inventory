@@ -5,8 +5,6 @@ generator client {
   provider = "prisma-client-js"
 }
 
-// Seed configuration
-
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -55,48 +53,213 @@ enum Permission {
   FULL_ACCESS
 }
 
+enum PlatformPermission {
+  VIEW_PLATFORM_DASHBOARD
+  MANAGE_TENANTS
+  MANAGE_PLATFORM_SETTINGS
+  MANAGE_PLANS
+  MANAGE_COUPONS
+  VIEW_PLATFORM_ANALYTICS
+  FULL_PLATFORM_ACCESS
+}
+
 enum Role {
   ADMIN
   MANAGER
   EMPLOYEE
 }
 
+enum UserKind {
+  PLATFORM_ADMIN
+  TENANT_USER
+}
+
+enum RegistrationMode {
+  FREE_TIER
+  FREE_TRIAL
+  PAY_BEFORE_ACCESS
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  TRIALING
+  PENDING_PAYMENT
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+enum PlanInterval {
+  MONTHLY
+  YEARLY
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_PAYMENT
+}
+
+model Organization {
+  id                       String               @id @default(cuid())
+  name                     String
+  slug                     String               @unique
+  status                   OrganizationStatus   @default(ACTIVE)
+  onboardingModeAtSignup   RegistrationMode
+  subscriptionStatus       SubscriptionStatus   @default(PENDING_PAYMENT)
+  trialEndsAt              DateTime?
+  planId                   String?
+  plan                     Plan?                @relation(fields: [planId], references: [id], onDelete: SetNull)
+  paystackCustomerCode     String?
+  paystackSubscriptionCode String?
+  /// Snapshot of limits at signup / plan change
+  limits                   Json?
+  couponId                 String?
+  coupon                   Coupon?              @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  createdAt                DateTime             @default(now())
+  updatedAt                DateTime             @updatedAt
+  users                    User[]
+  products                 Product[]
+  customers                Customer[]
+  sales                    Sale[]
+  employees                Employee[]
+  categories               Category[]
+  brands                   Brand[]
+  auditLogs                AuditLog[]
+  settings                 OrganizationSettings?
+  payments                 SubscriptionPayment[]
+
+  @@index([status])
+  @@index([subscriptionStatus])
+  @@index([createdAt])
+}
+
+model PlatformSettings {
+  id                       String           @id @default("platform")
+  registrationOpen         Boolean          @default(true)
+  registrationMode         RegistrationMode @default(FREE_TIER)
+  trialDays                Int              @default(14)
+  /// Free tier restrictions (admin-configurable)
+  freeTierMaxUsers         Int              @default(2)
+  freeTierMaxProducts      Int              @default(50)
+  freeTierMaxEmployees     Int              @default(5)
+  freeTierAllowExports     Boolean          @default(false)
+  freeTierAllowReports     Boolean          @default(true)
+  freeTierAllowInstallments Boolean         @default(false)
+  freeTierAllowAuditLogs   Boolean          @default(false)
+  /// Platform branding on login/register
+  platformName             String           @default("Reneset Management System")
+  supportEmail             String?
+  updatedAt                DateTime         @updatedAt
+
+  @@map("platform_settings")
+}
+
+model Plan {
+  id               String        @id @default(cuid())
+  name             String
+  description      String?
+  amount           Int
+  currency         String        @default("NGN")
+  interval         PlanInterval  @default(MONTHLY)
+  paystackPlanCode String?
+  isActive         Boolean       @default(true)
+  isDefault        Boolean       @default(false)
+  /// Paid plan limits (null = unlimited)
+  maxUsers         Int?
+  maxProducts      Int?
+  maxEmployees     Int?
+  allowExports     Boolean       @default(true)
+  allowReports     Boolean       @default(true)
+  allowInstallments Boolean      @default(true)
+  allowAuditLogs   Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  organizations    Organization[]
+}
+
+model Coupon {
+  id               String         @id @default(cuid())
+  code             String         @unique
+  description      String?
+  discountPercent  Int?
+  /// Fixed discount in smallest currency unit (kobo)
+  discountAmount   Int?
+  extraTrialDays   Int            @default(0)
+  maxUses          Int?
+  usedCount        Int            @default(0)
+  expiresAt        DateTime?
+  isActive         Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  organizations    Organization[]
+}
+
+model SubscriptionPayment {
+  id                 String       @id @default(cuid())
+  organizationId     String
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  paystackReference  String       @unique
+  paystackAccessCode String?
+  amount             Int
+  currency           String       @default("NGN")
+  status             String       @default("pending")
+  planId             String?
+  metadata           Json?
+  paidAt             DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  @@index([organizationId])
+  @@index([status])
+}
+
 model User {
-  id            String       @id @default(cuid())
-  email         String       @unique
-  password      String
-  name          String
-  role          Role         @default(EMPLOYEE)
-  permissions   Permission[]
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  sales         Sale[]
-  createdBy     Employee[]   @relation("CreatedBy")
-  updatedBy     Employee[]   @relation("UpdatedBy")
-  auditLogs     AuditLog[]
-  updatedSettings SystemSettings[] @relation("SettingsUpdatedBy")
+  id                  String               @id @default(cuid())
+  email               String               @unique
+  password            String
+  name                String
+  role                Role                 @default(EMPLOYEE)
+  permissions         Permission[]
+  userKind            UserKind             @default(TENANT_USER)
+  platformPermissions PlatformPermission[]
+  organizationId      String?
+  organization        Organization?        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  sales               Sale[]
+  createdBy           Employee[]           @relation("CreatedBy")
+  updatedBy           Employee[]           @relation("UpdatedBy")
+  auditLogs           AuditLog[]
+  updatedSettings     OrganizationSettings[] @relation("SettingsUpdatedBy")
+
+  @@index([organizationId])
 }
 
 model Product {
-  id          String    @id @default(cuid())
-  name        String
-  description String?
-  sku         String    @unique
-  category    String
-  brandId     String?
-  brand       Brand?    @relation(fields: [brandId], references: [id], onDelete: SetNull)
-  price       Float
-  cost        Float?
-  baseUnit    String    @default("item")
-  variations  Json?
-  imageUrl    String?
-  stock       Int       @default(0)
-  minStock    Int       @default(0)
-  unit        String    @default("pcs")
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  saleItems   SaleItem[]
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  sku            String
+  category       String
+  brandId        String?
+  brand          Brand?       @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  price          Float
+  cost           Float?
+  baseUnit       String       @default("item")
+  variations     Json?
+  imageUrl       String?
+  stock          Int          @default(0)
+  minStock       Int          @default(0)
+  unit           String       @default("pcs")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  saleItems      SaleItem[]
 
+  @@unique([organizationId, sku])
+  @@index([organizationId])
   @@index([category])
   @@index([brandId])
   @@index([stock])
@@ -104,22 +267,25 @@ model Product {
 }
 
 model Customer {
-  id            String     @id @default(cuid())
-  name          String
-  email         String?
-  phone         String?
-  address       String?
-  city          String?
-  state         String?
-  country       String?
-  postalCode    String?
-  notes         String?
-  tags          String[]   @default([])
-  status        String     @default("active") // active, inactive, blocked
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
-  sales         Sale[]
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  email          String?
+  phone          String?
+  address        String?
+  city           String?
+  state          String?
+  country        String?
+  postalCode     String?
+  notes          String?
+  tags           String[]     @default([])
+  status         String       @default("active")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  sales          Sale[]
 
+  @@index([organizationId])
   @@index([email])
   @@index([phone])
   @@index([name])
@@ -127,25 +293,29 @@ model Customer {
 }
 
 model Sale {
-  id            String     @id @default(cuid())
-  saleNumber    String     @unique
-  customerId    String?
-  customer      Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  customerName  String     // Keep for backward compatibility
-  customerEmail String?
-  customerPhone String?
-  totalAmount   Float
-  status        String     @default("completed")
-  paymentMethod String?    @default("cash")
-  notes         String?
-  saleDate      DateTime   @default(now())
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
-  userId        String
-  user          User       @relation(fields: [userId], references: [id])
-  items         SaleItem[]
+  id              String           @id @default(cuid())
+  organizationId  String
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  saleNumber      String
+  customerId      String?
+  customer        Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerName    String
+  customerEmail   String?
+  customerPhone   String?
+  totalAmount     Float
+  status          String           @default("completed")
+  paymentMethod   String?          @default("cash")
+  notes           String?
+  saleDate        DateTime         @default(now())
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  userId          String
+  user            User             @relation(fields: [userId], references: [id])
+  items           SaleItem[]
   installmentPlan InstallmentPlan?
 
+  @@unique([organizationId, saleNumber])
+  @@index([organizationId])
   @@index([customerId])
   @@index([userId])
   @@index([saleDate])
@@ -154,45 +324,47 @@ model Sale {
 }
 
 model SaleItem {
-  id          String   @id @default(cuid())
-  saleId      String
-  sale        Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  productId   String
-  product     Product  @relation(fields: [productId], references: [id])
-  quantity    Int
-  baseQuantity Int     @default(0)
-  saleUnit    String   @default("item")
-  price       Float
-  discount    Float    @default(0)
-  subtotal    Float
-  /// Cost per sale unit at time of sale (variation cost or product fallback)
-  unitCost    Float?
-  /// unitCost × quantity — snapshot for P&L; null = legacy rows before migration
-  lineCOGS    Float?
-  createdAt   DateTime @default(now())
+  id           String   @id @default(cuid())
+  saleId       String
+  sale         Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id])
+  quantity     Int
+  baseQuantity Int      @default(0)
+  saleUnit     String   @default("item")
+  price        Float
+  discount     Float    @default(0)
+  subtotal     Float
+  unitCost     Float?
+  lineCOGS     Float?
+  createdAt    DateTime @default(now())
 
   @@index([saleId])
   @@index([productId])
 }
 
 model Employee {
-  id          String   @id @default(cuid())
-  name        String
-  email       String   @unique
-  phone       String?
-  position    String
-  department  String?
-  salary      Float?
-  hireDate    DateTime @default(now())
-  status      String   @default("active")
-  address     String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  createdById String?
-  createdBy   User?    @relation("CreatedBy", fields: [createdById], references: [id])
-  updatedById String?
-  updatedBy   User?    @relation("UpdatedBy", fields: [updatedById], references: [id])
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  email          String
+  phone          String?
+  position       String
+  department     String?
+  salary         Float?
+  hireDate       DateTime     @default(now())
+  status         String       @default("active")
+  address        String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  createdById    String?
+  createdBy      User?        @relation("CreatedBy", fields: [createdById], references: [id])
+  updatedById    String?
+  updatedBy      User?        @relation("UpdatedBy", fields: [updatedById], references: [id])
 
+  @@unique([organizationId, email])
+  @@index([organizationId])
   @@index([status])
   @@index([department])
   @@index([position])
@@ -200,44 +372,51 @@ model Employee {
 }
 
 model Category {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  description String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  brands      Brand[]
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  brands         Brand[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
 }
 
 model Brand {
-  id          String    @id @default(cuid())
-  name        String
-  description String?
-  /// Optional. When set, brand is associated with that category; when null, brand is global / standalone. Existing rows keep their value.
-  categoryId  String?
-  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  products    Product[]
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  categoryId     String?
+  category       Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  products       Product[]
 
-  @@unique([name, categoryId])
+  @@unique([organizationId, name, categoryId])
+  @@index([organizationId])
 }
 
 model InstallmentPlan {
-  id                String              @id @default(cuid())
-  saleId            String              @unique
-  sale              Sale                @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  totalAmount       Float
-  downPayment       Float               @default(0)
-  remainingAmount   Float
+  id                   String               @id @default(cuid())
+  saleId               String               @unique
+  sale                 Sale                 @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  totalAmount          Float
+  downPayment          Float                @default(0)
+  remainingAmount      Float
   numberOfInstallments Int
-  installmentAmount Float
-  frequency         String              // weekly, bi-weekly, monthly
-  startDate         DateTime
-  status            String              @default("active") // active, completed, defaulted, cancelled
-  notes             String?
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
-  payments          InstallmentPayment[]
+  installmentAmount    Float
+  frequency            String
+  startDate            DateTime
+  status               String               @default("active")
+  notes                String?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  payments             InstallmentPayment[]
 
   @@index([status])
   @@index([saleId])
@@ -249,10 +428,10 @@ model InstallmentPayment {
   installmentPlan   InstallmentPlan @relation(fields: [installmentPlanId], references: [id], onDelete: Cascade)
   installmentNumber Int
   dueDate           DateTime
-  amount            Float           // Expected payment amount
-  paidAmount        Float           @default(0) // Actual payment (allows partial)
+  amount            Float
+  paidAmount        Float           @default(0)
   paymentDate       DateTime?
-  status            String          @default("pending") // pending, paid, overdue, partial
+  status            String          @default("pending")
   paymentMethod     String?
   notes             String?
   createdAt         DateTime        @default(now())
@@ -293,18 +472,21 @@ enum AuditEntity {
 }
 
 model AuditLog {
-  id          String       @id @default(cuid())
-  userId      String
-  user        User         @relation(fields: [userId], references: [id])
-  action      AuditAction
-  entity      AuditEntity
-  entityId    String?
-  description String
-  details     Json?        // Store additional context like old/new values, changes, etc.
-  ipAddress   String?
-  userAgent   String?
-  createdAt   DateTime     @default(now())
+  id             String       @id @default(cuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id])
+  action         AuditAction
+  entity         AuditEntity
+  entityId       String?
+  description    String
+  details        Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime     @default(now())
 
+  @@index([organizationId])
   @@index([userId])
   @@index([action])
   @@index([entity])
@@ -312,32 +494,28 @@ model AuditLog {
   @@index([createdAt])
 }
 
-model SystemSettings {
-  id              String   @id @default("system") // Singleton - only one record
-  companyName     String   @default("GabyGod Technologies")
-  logoUrl         String?
-  faviconUrl      String?
-  businessAddress String?
-  businessPhone   String?
-  currency        String   @default("USD")
-  dateFormat      String   @default("MM/DD/YYYY")
-  timeFormat      String   @default("12h")
-  language        String   @default("en")
-  /// App-wide root font size as % of browser default (1rem). e.g. 90 ≈ 14.4px at 16px default.
-  uiFontScale     Int      @default(90)
-  /// Daily email report: recipient (Gmail or any SMTP address)
-  dailySummaryEnabled    Boolean  @default(false)
+model OrganizationSettings {
+  id                     String       @id @default(cuid())
+  organizationId         String       @unique
+  organization           Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  companyName            String       @default("My Business")
+  logoUrl                String?
+  faviconUrl             String?
+  businessAddress        String?
+  businessPhone          String?
+  currency               String       @default("NGN")
+  dateFormat             String       @default("MM/DD/YYYY")
+  timeFormat             String       @default("12h")
+  language               String       @default("en")
+  uiFontScale            Int          @default(90)
+  dailySummaryEnabled    Boolean      @default(false)
   dailySummaryEmail      String?
-  /// 24h "HH:MM" in dailySummaryTimezone
-  dailySummaryTime       String   @default("09:00")
-  /// IANA time zone, e.g. "Africa/Accra", "America/New_York"
-  dailySummaryTimezone   String   @default("UTC")
-  /// YYYY-MM-DD in dailySummaryTimezone — last time the daily job successfully sent
+  dailySummaryTime       String       @default("09:00")
+  dailySummaryTimezone   String       @default("UTC")
   lastDailySummarySentOn String?
-  updatedAt       DateTime @updatedAt
-  updatedById     String?
-  updatedBy       User?    @relation("SettingsUpdatedBy", fields: [updatedById], references: [id])
+  updatedAt              DateTime     @updatedAt
+  updatedById            String?
+  updatedBy              User?        @relation("SettingsUpdatedBy", fields: [updatedById], references: [id])
 
-  @@map("system_settings")
+  @@map("organization_settings")
 }
-

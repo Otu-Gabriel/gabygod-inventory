@@ -1,25 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { Permission } from "@prisma/client";
-import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
+    const ctx = await requireTenantSession();
 
-    // Users can always view their own profile
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { id: session.user.id },
+    const user = await prisma.user.findFirst({
+      where: { id: ctx.userId, organizationId: ctx.organizationId },
       select: {
         id: true,
         name: true,
@@ -40,10 +32,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    // Get user statistics
     const salesCount = user._count.sales;
     const totalSalesRevenue = await prisma.sale.aggregate({
-      where: { userId: user.id },
+      where: { userId: user.id, organizationId: ctx.organizationId },
       _sum: {
         totalAmount: true,
       },
@@ -57,6 +48,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching profile:", error);
     return NextResponse.json(
       { error: "Failed to fetch profile" },
@@ -67,19 +61,12 @@ export async function GET(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
-    // Users can always edit their own profile (EDIT_OWN_PROFILE is implicit for own profile)
-    // But we check if they have the permission for additional validation
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const ctx = await requireTenantSession();
 
     const body = await request.json();
     const { name, email } = body;
 
-    // Check if email is being changed and if it already exists
-    if (email && email !== session.user.email) {
+    if (email && email !== ctx.session.user.email) {
       const existingUser = await prisma.user.findUnique({
         where: { email },
       });
@@ -92,14 +79,13 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    // Get old user data for audit
-    const oldUser = await prisma.user.findUnique({
-      where: { id: session.user.id },
+    const oldUser = await prisma.user.findFirst({
+      where: { id: ctx.userId, organizationId: ctx.organizationId },
       select: { name: true, email: true },
     });
 
     const updatedUser = await prisma.user.update({
-      where: { id: session.user.id },
+      where: { id: ctx.userId },
       data: {
         ...(name && { name }),
         ...(email && { email }),
@@ -114,17 +100,19 @@ export async function PUT(request: NextRequest) {
       },
     });
 
-    // Log audit
     const metadata = getRequestMetadata(request);
     const changes: Record<string, any> = {};
     if (oldUser) {
       if (name && name !== oldUser.name) changes.name = { from: oldUser.name, to: name };
       if (email && email !== oldUser.email) changes.email = { from: oldUser.email, to: email };
     }
-    await auditLogger.profileUpdated(session.user.id, changes, metadata);
+    await auditLogger.profileUpdated(ctx.userId, changes, metadata);
 
     return NextResponse.json(updatedUser);
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error updating profile:", error);
     return NextResponse.json(
       { error: "Failed to update profile" },
@@ -132,4 +120,3 @@ export async function PUT(request: NextRequest) {
     );
   }
 }
-

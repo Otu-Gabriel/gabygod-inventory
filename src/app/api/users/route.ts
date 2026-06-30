@@ -1,26 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { Permission, Role } from "@prisma/client";
+import { Permission, Role, UserKind } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
 import { validatePassword } from "@/lib/password-policy";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { requireLimit } from "@/lib/entitlements";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.MANAGE_USERS)
+      !hasPermission(ctx.session.user.permissions, Permission.MANAGE_USERS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
@@ -29,8 +29,10 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search") || "";
     const role = searchParams.get("role") || "";
 
-    // Build where clause
-    const where: any = {};
+    const where: any = {
+      organizationId: ctx.organizationId,
+      userKind: UserKind.TENANT_USER,
+    };
 
     if (search) {
       where.OR = [
@@ -77,6 +79,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching users:", error);
     return NextResponse.json(
       { error: "Failed to fetch users" },
@@ -87,14 +92,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.MANAGE_USERS)
+      !hasPermission(ctx.session.user.permissions, Permission.MANAGE_USERS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    await requireLimit(ctx.organizationId, "users");
 
     const body = await request.json();
     const { name, email, password, role, permissions } = body;
@@ -106,7 +111,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate password policy
     const passwordValidation = validatePassword(password);
     if (!passwordValidation.isValid) {
       return NextResponse.json(
@@ -118,7 +122,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if user already exists
     const existingUser = await prisma.user.findUnique({
       where: { email },
     });
@@ -130,10 +133,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Create user
     const user = await prisma.user.create({
       data: {
         name,
@@ -141,6 +142,8 @@ export async function POST(request: NextRequest) {
         password: hashedPassword,
         role: role as Role,
         permissions: (permissions || []) as Permission[],
+        organizationId: ctx.organizationId,
+        userKind: UserKind.TENANT_USER,
       },
       select: {
         id: true,
@@ -158,10 +161,9 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Log audit
     const metadata = getRequestMetadata(request);
     await auditLogger.userCreated(
-      session.user.id,
+      ctx.userId,
       user.id,
       user.name,
       metadata
@@ -169,6 +171,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(user, { status: 201 });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    if (error instanceof Error && error.message.includes("limit")) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
     console.error("Error creating user:", error);
     return NextResponse.json(
       { error: "Failed to create user" },
@@ -176,4 +184,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-

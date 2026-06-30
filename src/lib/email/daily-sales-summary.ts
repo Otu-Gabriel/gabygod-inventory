@@ -64,6 +64,7 @@ function formatMoney(amount: number, currency: string): string {
 export type TodayWindowStats = Awaited<ReturnType<typeof computeTodayWindowSalesStats>>;
 
 export async function computeTodayWindowSalesStats(
+  organizationId: string,
   timeZone: string,
   scheduleHm: string,
   reportYmd?: string
@@ -76,6 +77,7 @@ export async function computeTodayWindowSalesStats(
   const [agg, topProducts] = await Promise.all([
     prisma.sale.aggregate({
       where: {
+        organizationId,
         saleDate: { gte: start, lte: end },
       },
       _sum: { totalAmount: true },
@@ -84,7 +86,10 @@ export async function computeTodayWindowSalesStats(
     prisma.saleItem.groupBy({
       by: ["productId"],
       where: {
-        sale: { saleDate: { gte: start, lte: end } },
+        sale: {
+          organizationId,
+          saleDate: { gte: start, lte: end },
+        },
       },
       _sum: { subtotal: true, quantity: true },
       orderBy: { _sum: { subtotal: "desc" } },
@@ -95,7 +100,10 @@ export async function computeTodayWindowSalesStats(
   const productNames: Record<string, string> = {};
   if (topProducts.length) {
     const products = await prisma.product.findMany({
-      where: { id: { in: topProducts.map((p) => p.productId) } },
+      where: {
+        organizationId,
+        id: { in: topProducts.map((p) => p.productId) },
+      },
       select: { id: true, name: true },
     });
     for (const p of products) productNames[p.id] = p.name;
@@ -208,16 +216,22 @@ export type SendResult =
   | { sent: false; reason: string }
   | { sent: false; error: string };
 
+export type OrgSendResult = SendResult & { organizationId?: string };
+
 /**
- * Run from daily cron (Hobby: once/day UTC). Sends one pending report if the local
- * reporting window for that calendar day has closed. Ignores schedule guards if forceTest.
+ * Run daily summary for a single organization.
  */
-export async function runDailySalesSummaryJob(options: { forceTest?: boolean } = {}): Promise<SendResult> {
+export async function runDailySalesSummaryForOrg(
+  organizationId: string,
+  options: { forceTest?: boolean } = {}
+): Promise<SendResult> {
   if (!isSmtpConfigured()) {
     return { sent: false, reason: "smtp_not_configured" };
   }
 
-  const row = await prisma.systemSettings.findUnique({ where: { id: "system" } });
+  const row = await prisma.organizationSettings.findUnique({
+    where: { organizationId },
+  });
   if (!row) {
     return { sent: false, reason: "no_settings" };
   }
@@ -244,7 +258,12 @@ export async function runDailySalesSummaryJob(options: { forceTest?: boolean } =
     reportYmd = pending.reportYmd;
   }
 
-  const stats = await computeTodayWindowSalesStats(tz, timeStr, reportYmd);
+  const stats = await computeTodayWindowSalesStats(
+    organizationId,
+    tz,
+    timeStr,
+    reportYmd
+  );
   const company = row.companyName || "Inventory";
   const currency = row.currency || "USD";
 
@@ -265,8 +284,8 @@ Total: ${formatMoney(stats.total, currency)}
     });
 
     if (!options.forceTest) {
-      await prisma.systemSettings.update({
-        where: { id: "system" },
+      await prisma.organizationSettings.update({
+        where: { organizationId },
         data: { lastDailySummarySentOn: stats.dateYmd },
       });
     }
@@ -276,4 +295,42 @@ Total: ${formatMoney(stats.total, currency)}
     const msg = e instanceof Error ? e.message : "send_failed";
     return { sent: false, error: msg };
   }
+}
+
+/**
+ * Run from daily cron (Hobby: once/day UTC). Loops all organizations with daily summary enabled.
+ */
+export async function runDailySalesSummaryJob(
+  options: { forceTest?: boolean; organizationId?: string } = {}
+): Promise<SendResult | { results: OrgSendResult[] }> {
+  if (options.organizationId) {
+    return runDailySalesSummaryForOrg(options.organizationId, options);
+  }
+
+  const orgSettings = await prisma.organizationSettings.findMany({
+    where: options.forceTest
+      ? { dailySummaryEmail: { not: null } }
+      : { dailySummaryEnabled: true, dailySummaryEmail: { not: null } },
+    select: { organizationId: true },
+  });
+
+  const results: OrgSendResult[] = [];
+  for (const { organizationId } of orgSettings) {
+    const result = await runDailySalesSummaryForOrg(organizationId, options);
+    results.push({ ...result, organizationId });
+  }
+
+  if (results.length === 0) {
+    return { sent: false, reason: "no_organizations" };
+  }
+
+  const sent = results.some((r) => r.sent);
+  const errorMessages = results
+    .filter((r): r is OrgSendResult & { sent: false; error: string } => "error" in r)
+    .map((e) => e.error);
+  if (errorMessages.length > 0 && !sent) {
+    return { sent: false, error: errorMessages.join("; ") };
+  }
+
+  return { results };
 }

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
@@ -15,17 +14,16 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_BRANDS)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_BRANDS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const brand = await prisma.brand.findUnique({
-      where: { id: id },
+    const orgId = ctx.organizationId;
+
+    const brand = await prisma.brand.findFirst({ where: { id: id, organizationId: orgId },
       include: {
         category: {
           select: {
@@ -42,6 +40,9 @@ export async function GET(
 
     return NextResponse.json(brand);
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching brand:", error);
     return NextResponse.json(
       { error: "Failed to fetch brand" },
@@ -56,20 +57,19 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.EDIT_BRANDS)
+      !hasPermission(ctx.session.user.permissions, Permission.EDIT_BRANDS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+
+    const orgId = ctx.organizationId;
     const body = await request.json();
     const { name, description, categoryId: categoryIdFromBody } = body;
 
-    const currentBrand = await prisma.brand.findUnique({
-      where: { id: id },
+    const currentBrand = await prisma.brand.findFirst({ where: { id: id, organizationId: orgId },
     });
     if (!currentBrand) {
       return NextResponse.json({ error: "Brand not found" }, { status: 404 });
@@ -82,8 +82,7 @@ export async function PUT(
     if (Object.prototype.hasOwnProperty.call(body, "categoryId")) {
       if (categoryIdFromBody && String(categoryIdFromBody).trim()) {
         nextCategoryId = String(categoryIdFromBody).trim();
-        const category = await prisma.category.findUnique({
-          where: { id: nextCategoryId },
+        const category = await prisma.category.findFirst({ where: { id: nextCategoryId, organizationId: orgId },
         });
         if (!category) {
           return NextResponse.json(
@@ -116,8 +115,7 @@ export async function PUT(
 
     const oldBrand = currentBrand;
 
-    const brand = await prisma.brand.update({
-      where: { id: id },
+    const brand = await prisma.brand.update({ where: { id: id },
       data: {
         ...(name && String(name).trim() ? { name: String(name).trim() } : {}),
         ...(description !== undefined && { description }),
@@ -153,7 +151,7 @@ export async function PUT(
       }
     }
     await auditLogger.brandUpdated(
-      session.user.id,
+      ctx.userId,
       brand.id,
       brand.name,
       changes,
@@ -162,6 +160,9 @@ export async function PUT(
 
     return NextResponse.json(brand);
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error updating brand:", error);
     return NextResponse.json(
       { error: "Failed to update brand" },
@@ -176,26 +177,24 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.DELETE_BRANDS)
+      !hasPermission(ctx.session.user.permissions, Permission.DELETE_BRANDS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
     // Get brand data before deletion for audit
-    const brand = await prisma.brand.findUnique({
-      where: { id: id },
+    const brand = await prisma.brand.findFirst({ where: { id: id, organizationId: orgId },
     });
 
     if (!brand) {
       return NextResponse.json({ error: "Brand not found" }, { status: 404 });
     }
 
-    await prisma.brand.delete({
-      where: { id: id },
+    await prisma.brand.delete({ where: { id: id },
     });
 
     // Log audit
@@ -205,7 +204,7 @@ export async function DELETE(
       userAgent: rawMetadata.userAgent ?? undefined,
     };
     await auditLogger.brandDeleted(
-      session.user.id,
+      ctx.userId,
       brand.id,
       brand.name,
       metadata
@@ -213,6 +212,9 @@ export async function DELETE(
 
     return NextResponse.json({ message: "Brand deleted successfully" });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error deleting brand:", error);
     return NextResponse.json(
       { error: "Failed to delete brand" },

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
@@ -15,17 +14,16 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_EMPLOYEES)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_EMPLOYEES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const employee = await prisma.employee.findUnique({
-      where: { id: id },
+    const orgId = ctx.organizationId;
+
+    const employee = await prisma.employee.findFirst({ where: { id: id, organizationId: orgId },
     });
 
     if (!employee) {
@@ -37,6 +35,9 @@ export async function GET(
 
     return NextResponse.json(employee);
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching employee:", error);
     return NextResponse.json(
       { error: "Failed to fetch employee" },
@@ -51,15 +52,15 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.EDIT_EMPLOYEES)
+      !hasPermission(ctx.session.user.permissions, Permission.EDIT_EMPLOYEES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+
+    const orgId = ctx.organizationId;
     const body = await request.json();
     const {
       name,
@@ -74,9 +75,7 @@ export async function PUT(
 
     // Check if email is being changed and if it already exists
     if (email) {
-      const existingEmployee = await prisma.employee.findUnique({
-        where: { email },
-      });
+      const existingEmployee = await prisma.employee.findFirst({ where: { organizationId: orgId, email } });
 
       if (existingEmployee && existingEmployee.id !== id) {
         return NextResponse.json(
@@ -87,12 +86,10 @@ export async function PUT(
     }
 
     // Get old employee data for audit
-    const oldEmployee = await prisma.employee.findUnique({
-      where: { id: id },
+    const oldEmployee = await prisma.employee.findFirst({ where: { id: id, organizationId: orgId },
     });
 
-    const employee = await prisma.employee.update({
-      where: { id: id },
+    const employee = await prisma.employee.update({ where: { id: id },
       data: {
         ...(name && { name }),
         ...(email && { email }),
@@ -104,7 +101,7 @@ export async function PUT(
         }),
         ...(status && { status }),
         ...(address !== undefined && { address }),
-        updatedById: session.user.id,
+        updatedById: ctx.userId,
       },
     });
 
@@ -117,7 +114,7 @@ export async function PUT(
       if (position && position !== oldEmployee.position) changes.position = { from: oldEmployee.position, to: position };
     }
     await auditLogger.employeeUpdated(
-      session.user.id,
+      ctx.userId,
       employee.id,
       employee.name,
       changes,
@@ -126,6 +123,9 @@ export async function PUT(
 
     return NextResponse.json(employee);
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error updating employee:", error);
     return NextResponse.json(
       { error: "Failed to update employee" },
@@ -140,32 +140,30 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.DELETE_EMPLOYEES)
+      !hasPermission(ctx.session.user.permissions, Permission.DELETE_EMPLOYEES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
     // Get employee data before deletion for audit
-    const employee = await prisma.employee.findUnique({
-      where: { id: id },
+    const employee = await prisma.employee.findFirst({ where: { id: id, organizationId: orgId },
     });
 
     if (!employee) {
       return NextResponse.json({ error: "Employee not found" }, { status: 404 });
     }
 
-    await prisma.employee.delete({
-      where: { id: id },
+    await prisma.employee.delete({ where: { id: id },
     });
 
     // Log audit
     const metadata = getRequestMetadata(request);
     await auditLogger.employeeDeleted(
-      session.user.id,
+      ctx.userId,
       employee.id,
       employee.name,
       metadata
@@ -173,6 +171,9 @@ export async function DELETE(
 
     return NextResponse.json({ message: "Employee deleted successfully" });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error deleting employee:", error);
     return NextResponse.json(
       { error: "Failed to delete employee" },

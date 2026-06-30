@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { v2 as cloudinary } from "cloudinary";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-// Configure Cloudinary
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
@@ -17,18 +15,15 @@ cloudinary.config({
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      (!hasPermission(session.user.permissions, Permission.CREATE_INVENTORY) &&
-        !hasPermission(
-          session.user.permissions,
-          Permission.MANAGE_SYSTEM_SETTINGS
-        ))
+      !hasPermission(ctx.session.user.permissions, Permission.CREATE_INVENTORY) &&
+      !hasPermission(ctx.session.user.permissions, Permission.MANAGE_SYSTEM_SETTINGS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const orgId = ctx.organizationId;
 
     const formData = await request.formData();
     const file = formData.get("file") as File;
@@ -40,23 +35,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Convert file to buffer
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
-
-    // Convert buffer to base64
     const base64 = buffer.toString("base64");
     const dataURI = `data:${file.type};base64,${base64}`;
 
-    // Upload to Cloudinary
     const result = await new Promise((resolve, reject) => {
       cloudinary.uploader.upload(
         dataURI,
         {
-          folder: "reneset-products",
+          folder: `reneset-products/${ctx.organizationId}`,
           resource_type: "image",
           transformation: [
-            { width: 2000, height: 2000, crop: "limit" }, // Limit size for logos/favicons
+            { width: 2000, height: 2000, crop: "limit" },
             { quality: "auto" },
           ],
         },
@@ -72,6 +63,9 @@ export async function POST(request: NextRequest) {
       publicId: (result as any).public_id,
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error uploading image:", error);
     return NextResponse.json(
       { error: "Failed to upload image" },
@@ -79,19 +73,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -14,17 +13,16 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_INSTALLMENTS)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_INSTALLMENTS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const plan = await prisma.installmentPlan.findUnique({
-      where: { id: id },
+    const orgId = ctx.organizationId;
+
+    const plan = await prisma.installmentPlan.findFirst({ where: { id: id, sale: { organizationId: orgId } },
       include: {
         sale: {
           include: {
@@ -78,6 +76,9 @@ export async function GET(
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error fetching installment plan:", error);
     return NextResponse.json(
       { error: "Failed to fetch installment plan" },
@@ -92,11 +93,9 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.MANAGE_INSTALLMENTS)
+      !hasPermission(ctx.session.user.permissions, Permission.MANAGE_INSTALLMENTS)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -104,8 +103,7 @@ export async function PUT(
     const body = await request.json();
     const { status, notes } = body;
 
-    const updatedPlan = await prisma.installmentPlan.update({
-      where: { id: id },
+    const updatedPlan = await prisma.installmentPlan.update({ where: { id: id },
       data: {
         ...(status && { status }),
         ...(notes !== undefined && { notes }),
@@ -120,6 +118,9 @@ export async function PUT(
 
     return NextResponse.json(updatedPlan);
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error updating installment plan:", error);
     return NextResponse.json(
       { error: "Failed to update installment plan" },

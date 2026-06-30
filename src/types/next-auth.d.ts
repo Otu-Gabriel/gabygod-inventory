@@ -1,4 +1,4 @@
-import { Permission, Role } from "@prisma/client";
+import { Permission, PlatformPermission, Role, SubscriptionStatus, UserKind } from "@prisma/client";
 import "next-auth";
 
 declare module "next-auth" {
@@ -9,6 +9,11 @@ declare module "next-auth" {
       name: string;
       role: Role;
       permissions: Permission[];
+      userKind: UserKind;
+      platformPermissions: PlatformPermission[];
+      organizationId: string | null;
+      organizationName: string | null;
+      subscriptionStatus: SubscriptionStatus | null;
     };
   }
 
@@ -18,6 +23,12 @@ declare module "next-auth" {
     name: string;
     role: Role;
     permissions: Permission[];
+    userKind: UserKind;
+    platformPermissions: PlatformPermission[];
+    organizationId: string | null;
+    organizationName?: string | null;
+    organizationSlug?: string | null;
+    subscriptionStatus?: SubscriptionStatus | null;
   }
 }
 
@@ -26,6 +37,10 @@ declare module "next-auth/jwt" {
     id: string;
     role: Role;
     permissions: Permission[];
+    userKind: UserKind;
+    platformPermissions: PlatformPermission[];
+    organizationId: string | null;
+    organizationName: string | null;
+    subscriptionStatus: SubscriptionStatus | null;
   }
 }
-

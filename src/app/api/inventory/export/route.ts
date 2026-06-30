@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { requireLimit } from "@/lib/entitlements";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 
@@ -10,17 +10,19 @@ export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
+    const ctx = await requireTenantSession();
     if (
-      !session ||
-      !hasPermission(session.user.permissions, Permission.VIEW_INVENTORY)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_INVENTORY)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
+
+
+    await requireLimit(orgId, "exports");
     const canViewCost = hasPermission(
-      session.user.permissions,
+      ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
     );
 
@@ -30,7 +32,7 @@ export async function GET(request: NextRequest) {
     const stockStatus = searchParams.get("stockStatus") || "";
 
     // Build where clause (same logic as GET /api/inventory)
-    const where: any = {};
+    const where: any = { organizationId: orgId };
     if (search) {
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },
@@ -127,6 +129,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error exporting inventory:", error);
     return NextResponse.json(
       { error: "Failed to export inventory" },
