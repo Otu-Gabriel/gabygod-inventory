@@ -81,11 +81,15 @@ export async function getSystemSettings(organizationId?: string) {
   if (organizationId) {
     return getOrganizationSettings(organizationId);
   }
-  const first = await prisma.organizationSettings.findFirst({
-    orderBy: { organizationId: "asc" },
-  });
-  if (first) {
-    return getOrganizationSettings(first.organizationId);
+  try {
+    const first = await prisma.organizationSettings.findFirst({
+      orderBy: { organizationId: "asc" },
+    });
+    if (first) {
+      return getOrganizationSettings(first.organizationId);
+    }
+  } catch (error) {
+    console.error("Error fetching system settings, using defaults:", error);
   }
   return {
     organizationId: "",

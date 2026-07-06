@@ -41,30 +41,36 @@ export async function getPlatformSettings(): Promise<PlatformSettingsData> {
     return cached;
   }
 
-  let row = await prisma.platformSettings.findUnique({
-    where: { id: "platform" },
-  });
+  try {
+    let row = await prisma.platformSettings.findUnique({
+      where: { id: "platform" },
+    });
 
-  if (!row) {
-    row = await prisma.platformSettings.create({ data: { id: "platform" } });
+    if (!row) {
+      row = await prisma.platformSettings.create({ data: { id: "platform" } });
+    }
+
+    cached = {
+      registrationOpen: row.registrationOpen,
+      registrationMode: row.registrationMode,
+      trialDays: row.trialDays,
+      freeTierMaxUsers: row.freeTierMaxUsers,
+      freeTierMaxProducts: row.freeTierMaxProducts,
+      freeTierMaxEmployees: row.freeTierMaxEmployees,
+      freeTierAllowExports: row.freeTierAllowExports,
+      freeTierAllowReports: row.freeTierAllowReports,
+      freeTierAllowInstallments: row.freeTierAllowInstallments,
+      freeTierAllowAuditLogs: row.freeTierAllowAuditLogs,
+      platformName: row.platformName,
+      supportEmail: row.supportEmail,
+    };
+    cacheTimestamp = now;
+    return cached;
+  } catch (error) {
+    // Build time (e.g. Vercel) may not have a reachable database — use safe defaults.
+    console.error("Error fetching platform settings, using defaults:", error);
+    return defaults;
   }
-
-  cached = {
-    registrationOpen: row.registrationOpen,
-    registrationMode: row.registrationMode,
-    trialDays: row.trialDays,
-    freeTierMaxUsers: row.freeTierMaxUsers,
-    freeTierMaxProducts: row.freeTierMaxProducts,
-    freeTierMaxEmployees: row.freeTierMaxEmployees,
-    freeTierAllowExports: row.freeTierAllowExports,
-    freeTierAllowReports: row.freeTierAllowReports,
-    freeTierAllowInstallments: row.freeTierAllowInstallments,
-    freeTierAllowAuditLogs: row.freeTierAllowAuditLogs,
-    platformName: row.platformName,
-    supportEmail: row.supportEmail,
-  };
-  cacheTimestamp = now;
-  return cached;
 }
 
 export function clearPlatformSettingsCache() {

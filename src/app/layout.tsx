@@ -2,13 +2,17 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "@/styles/theme.css";
 import { Providers } from "./providers";
-import { getPlatformSettings } from "@/lib/platform-settings";
+import {
+  getPlatformSettings,
+  platformSettingsDefaults,
+} from "@/lib/platform-settings";
 
 const inter = Inter({ subsets: ["latin"] });
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getPlatformSettings();
-  const companyName = settings.platformName || "Reneset Management System";
+  const companyName =
+    settings.platformName || platformSettingsDefaults.platformName;
 
   return {
     title: `${companyName} - Inventory Management System`,
@@ -19,12 +23,11 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const settings = await getPlatformSettings();
   const fontPercent = 90;
 
   return (
@@ -39,4 +42,3 @@ export default async function RootLayout({
     </html>
   );
 }
-
