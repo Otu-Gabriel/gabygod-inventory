@@ -99,7 +99,7 @@ export async function createPaystackPlan(params: {
       name: params.name,
       amount: params.amount,
       interval: params.interval,
-      currency: params.currency ?? "NGN",
+      currency: params.currency ?? "GHS",
     }),
   });
 }

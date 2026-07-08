@@ -1,202 +1,444 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Loader2, Shield, Mail, Calendar, Coins } from "lucide-react";
+import { useSession } from "next-auth/react";
+import { PlatformPermission } from "@prisma/client";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { PasswordInput } from "@/components/ui/password-input";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
 import { PlatformPageHeader } from "../components/PlatformPageHeader";
+import { validatePassword, getPasswordPolicyText } from "@/lib/password-policy";
+import { formatDate } from "@/lib/utils";
+import { toast } from "sonner";
+import { PLATFORM_CURRENCIES, getCurrencyMeta } from "@/lib/platform-currency";
+import type { PlatformSettingsData } from "@/lib/platform-settings";
 
-type Settings = {
-  registrationOpen: boolean;
-  registrationMode: string;
-  trialDays: number;
-  freeTierMaxUsers: number;
-  freeTierMaxProducts: number;
-  freeTierMaxEmployees: number;
-  freeTierAllowExports: boolean;
-  freeTierAllowReports: boolean;
-  freeTierAllowInstallments: boolean;
-  freeTierAllowAuditLogs: boolean;
-  platformName: string;
-  supportEmail: string | null;
-};
+interface PlatformAccount {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  userKind: string;
+  platformPermissions: PlatformPermission[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+function AccountInfoSkeleton() {
+  return (
+    <Card>
+      <CardHeader>
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-4 w-64 mt-2" />
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-10 w-full max-w-md" />
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function PlatformSettingsPage() {
-  const [settings, setSettings] = useState<Settings | null>(null);
+  const { data: session, update } = useSession();
+  const [account, setAccount] = useState<PlatformAccount | null>(null);
+  const [platformSettings, setPlatformSettings] =
+    useState<PlatformSettingsData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [billingLoading, setBillingLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingBilling, setSavingBilling] = useState(false);
+  const [profile, setProfile] = useState({ name: "", email: "" });
+  const [passwordData, setPasswordData] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
 
   useEffect(() => {
-    fetch("/api/platform/settings")
-      .then((r) => r.json())
-      .then(setSettings)
-      .catch(console.error);
+    Promise.all([
+      fetch("/api/platform/account")
+        .then((r) => r.json())
+        .then((data: PlatformAccount) => {
+          setAccount(data);
+          setProfile({ name: data.name, email: data.email });
+        }),
+      fetch("/api/platform/settings")
+        .then((r) => r.json())
+        .then((data: PlatformSettingsData) => setPlatformSettings(data)),
+    ])
+      .catch(console.error)
+      .finally(() => {
+        setLoading(false);
+        setBillingLoading(false);
+      });
   }, []);
 
-  const save = async () => {
-    if (!settings) return;
+  const handleProfileUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch("/api/platform/settings", {
+      const res = await fetch("/api/platform/account", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
+        body: JSON.stringify(profile),
       });
-      if (!res.ok) throw new Error("Save failed");
-      toast.success("Platform settings saved");
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to update profile");
+        return;
+      }
+      setAccount(data);
+      toast.success("Profile updated");
+      if (data.email !== session?.user?.email) await update();
     } catch {
-      toast.error("Failed to save settings");
+      toast.error("Failed to update profile");
     } finally {
       setSaving(false);
     }
   };
 
-  if (!settings) return <p>Loading...</p>;
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passwordData.newPassword !== passwordData.confirmPassword) {
+      toast.error("Passwords don't match");
+      return;
+    }
+    const validation = validatePassword(passwordData.newPassword);
+    if (!validation.isValid) {
+      toast.error(validation.errors.join(". "));
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch("/api/platform/account/password", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: passwordData.currentPassword,
+          newPassword: passwordData.newPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to change password");
+        return;
+      }
+      toast.success("Password updated");
+      setPasswordData({
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+      });
+    } catch {
+      toast.error("Failed to change password");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleBillingSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!platformSettings) return;
+    setSavingBilling(true);
+    try {
+      const res = await fetch("/api/platform/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(platformSettings),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        toast.error(data.error || "Failed to save billing settings");
+        return;
+      }
+      const data = await res.json();
+      setPlatformSettings(data);
+      toast.success("Billing currency updated");
+    } catch {
+      toast.error("Failed to save billing settings");
+    } finally {
+      setSavingBilling(false);
+    }
+  };
+
+  const currencyMeta = getCurrencyMeta(platformSettings?.currency ?? "GHS");
 
   return (
     <div className="space-y-6">
       <PlatformPageHeader
-        title="Registration & limits"
-        description="Control how new tenants sign up and what free-tier restrictions apply."
-      >
-        <Button onClick={save} disabled={saving}>
-          {saving ? "Saving..." : "Save changes"}
-        </Button>
-      </PlatformPageHeader>
+        title="Settings"
+        description="Manage your platform admin account, profile, password, and billing currency."
+      />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Registration mode</CardTitle>
-          <CardDescription>
-            Applies to new sign-ups only. Existing tenants keep their original entitlement.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="registrationOpen"
-              checked={settings.registrationOpen}
-              onCheckedChange={(v) =>
-                setSettings({ ...settings, registrationOpen: Boolean(v) })
-              }
-            />
-            <Label htmlFor="registrationOpen">Registration open</Label>
-          </div>
+      <Tabs defaultValue="profile" className="space-y-6">
+        <TabsList className="grid w-full max-w-lg grid-cols-3">
+          <TabsTrigger value="profile">Profile</TabsTrigger>
+          <TabsTrigger value="account">Account</TabsTrigger>
+          <TabsTrigger value="billing">Billing</TabsTrigger>
+        </TabsList>
 
-          <div className="space-y-2">
-            <Label>Onboarding mode for new tenants</Label>
-            <select
-              className="flex h-10 w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-sm"
-              value={settings.registrationMode}
-              onChange={(e) =>
-                setSettings({ ...settings, registrationMode: e.target.value })
-              }
-            >
-              <option value="FREE_TIER">Free tier (with restrictions)</option>
-              <option value="FREE_TRIAL">Free trial</option>
-              <option value="PAY_BEFORE_ACCESS">Pay before access</option>
-            </select>
-          </div>
+        <TabsContent value="profile" className="space-y-6">
+          {loading && !account ? (
+            <AccountInfoSkeleton />
+          ) : (
+            <>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Profile information</CardTitle>
+                  <CardDescription>
+                    Update your name and email address
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={handleProfileUpdate} className="space-y-4 max-w-md">
+                    <div className="space-y-2">
+                      <Label htmlFor="name">Full name</Label>
+                      <Input
+                        id="name"
+                        value={profile.name}
+                        onChange={(e) =>
+                          setProfile({ ...profile, name: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="email">Email address</Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        value={profile.email}
+                        onChange={(e) =>
+                          setProfile({ ...profile, email: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <Button type="submit" disabled={saving}>
+                      {saving ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Saving…
+                        </>
+                      ) : (
+                        "Update profile"
+                      )}
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
 
-          {settings.registrationMode === "FREE_TRIAL" && (
-            <div className="space-y-2">
-              <Label htmlFor="trialDays">Trial length (days)</Label>
-              <Input
-                id="trialDays"
-                type="number"
-                min={1}
-                className="max-w-xs"
-                value={settings.trialDays}
-                onChange={(e) =>
-                  setSettings({ ...settings, trialDays: Number(e.target.value) })
-                }
-              />
-            </div>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Change password</CardTitle>
+                  <CardDescription>
+                    Keep your platform admin account secure
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={handlePasswordChange} className="space-y-4 max-w-md">
+                    <div className="space-y-2">
+                      <Label htmlFor="currentPassword">Current password</Label>
+                      <PasswordInput
+                        id="currentPassword"
+                        value={passwordData.currentPassword}
+                        onChange={(e) =>
+                          setPasswordData({
+                            ...passwordData,
+                            currentPassword: e.target.value,
+                          })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="newPassword">New password</Label>
+                      <PasswordInput
+                        id="newPassword"
+                        value={passwordData.newPassword}
+                        onChange={(e) =>
+                          setPasswordData({
+                            ...passwordData,
+                            newPassword: e.target.value,
+                          })
+                        }
+                        required
+                        showPolicy
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        {getPasswordPolicyText()}
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="confirmPassword">Confirm new password</Label>
+                      <PasswordInput
+                        id="confirmPassword"
+                        value={passwordData.confirmPassword}
+                        onChange={(e) =>
+                          setPasswordData({
+                            ...passwordData,
+                            confirmPassword: e.target.value,
+                          })
+                        }
+                        required
+                      />
+                    </div>
+                    <Button type="submit" disabled={saving}>
+                      {saving ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Changing…
+                        </>
+                      ) : (
+                        "Change password"
+                      )}
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+            </>
           )}
+        </TabsContent>
 
-          <div className="space-y-2">
-            <Label htmlFor="platformName">Platform name</Label>
-            <Input
-              id="platformName"
-              value={settings.platformName}
-              onChange={(e) =>
-                setSettings({ ...settings, platformName: e.target.value })
-              }
-            />
-          </div>
-        </CardContent>
-      </Card>
+        <TabsContent value="account">
+          {loading && !account ? (
+            <AccountInfoSkeleton />
+          ) : account ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Account details</CardTitle>
+                <CardDescription>
+                  Your platform administrator account information
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex items-center gap-3 rounded-lg border p-4">
+                    <Shield className="h-5 w-5 text-primary" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Account type</p>
+                      <p className="font-medium">Platform administrator</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 rounded-lg border p-4">
+                    <Mail className="h-5 w-5 text-primary" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Email</p>
+                      <p className="font-medium truncate">{account.email}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 rounded-lg border p-4">
+                    <Calendar className="h-5 w-5 text-primary" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Member since</p>
+                      <p className="font-medium">
+                        {formatDate(account.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 rounded-lg border p-4">
+                    <Calendar className="h-5 w-5 text-primary" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Last updated</p>
+                      <p className="font-medium">
+                        {formatDate(account.updatedAt)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Free tier restrictions</CardTitle>
-          <CardDescription>
-            Used when registration mode is Free tier. Platform admin can adjust these anytime for new free-tier sign-ups.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label>Max users</Label>
-            <Input
-              type="number"
-              value={settings.freeTierMaxUsers}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  freeTierMaxUsers: Number(e.target.value),
-                })
-              }
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Max products</Label>
-            <Input
-              type="number"
-              value={settings.freeTierMaxProducts}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  freeTierMaxProducts: Number(e.target.value),
-                })
-              }
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Max employees</Label>
-            <Input
-              type="number"
-              value={settings.freeTierMaxEmployees}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  freeTierMaxEmployees: Number(e.target.value),
-                })
-              }
-            />
-          </div>
-          <div className="space-y-3 sm:col-span-2">
-            {[
-              ["freeTierAllowExports", "Allow exports"],
-              ["freeTierAllowReports", "Allow reports"],
-              ["freeTierAllowInstallments", "Allow installments"],
-              ["freeTierAllowAuditLogs", "Allow audit logs"],
-            ].map(([key, label]) => (
-              <div key={key} className="flex items-center gap-2">
-                <Checkbox
-                  id={key}
-                  checked={settings[key as keyof Settings] as boolean}
-                  onCheckedChange={(v) =>
-                    setSettings({ ...settings, [key]: Boolean(v) })
-                  }
-                />
-                <Label htmlFor={key}>{label}</Label>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+                <div>
+                  <p className="mb-2 text-sm font-medium">Platform permissions</p>
+                  <div className="flex flex-wrap gap-2">
+                    {account.platformPermissions.map((perm) => (
+                      <Badge key={perm} variant="secondary" className="text-xs">
+                        {perm.replace(/_/g, " ").toLowerCase()}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
+        </TabsContent>
+
+        <TabsContent value="billing">
+          {billingLoading && !platformSettings ? (
+            <AccountInfoSkeleton />
+          ) : platformSettings ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Coins className="h-5 w-5 text-primary" />
+                  Billing currency
+                </CardTitle>
+                <CardDescription>
+                  Default currency for subscription plans, Paystack checkout, and
+                  tenant registration pricing. New plans use this currency
+                  automatically.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form
+                  onSubmit={handleBillingSave}
+                  className="space-y-4 max-w-md"
+                >
+                  <div className="space-y-2">
+                    <Label htmlFor="currency">Platform billing currency</Label>
+                    <select
+                      id="currency"
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                      value={platformSettings.currency}
+                      onChange={(e) =>
+                        setPlatformSettings({
+                          ...platformSettings,
+                          currency: e.target.value,
+                        })
+                      }
+                    >
+                      {PLATFORM_CURRENCIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="rounded-lg border bg-muted/40 px-4 py-3 text-sm">
+                    <p className="text-muted-foreground">Current selection</p>
+                    <p className="mt-1 font-medium">
+                      {currencyMeta.label}
+                    </p>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Example: {currencyMeta.symbol}150.00 / month on plans and
+                      checkout.
+                    </p>
+                  </div>
+
+                  <Button type="submit" disabled={savingBilling}>
+                    {savingBilling ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Saving…
+                      </>
+                    ) : (
+                      "Save currency"
+                    )}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+          ) : null}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

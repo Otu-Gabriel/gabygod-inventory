@@ -71,7 +71,7 @@ async function migrateLegacyData(defaultOrgId: string) {
           faviconUrl: (s.faviconUrl as string) ?? null,
           businessAddress: (s.businessAddress as string) ?? null,
           businessPhone: (s.businessPhone as string) ?? null,
-          currency: String(s.currency ?? "NGN"),
+          currency: String(s.currency ?? "GHS"),
           dateFormat: String(s.dateFormat ?? "MM/DD/YYYY"),
           timeFormat: String(s.timeFormat ?? "12h"),
           language: String(s.language ?? "en"),
@@ -93,8 +93,15 @@ async function main() {
 
   await prisma.platformSettings.upsert({
     where: { id: "platform" },
-    create: { id: "platform" },
-    update: {},
+    create: {
+      id: "platform",
+      allowFreeTierRegistration: true,
+      allowPayBeforeAccessRegistration: true,
+    },
+    update: {
+      allowFreeTierRegistration: true,
+      allowPayBeforeAccessRegistration: true,
+    },
   });
 
   const defaultPlan = await prisma.plan.upsert({
@@ -104,7 +111,7 @@ async function main() {
       name: "Standard Monthly",
       description: "Full access subscription",
       amount: 1500000,
-      currency: "NGN",
+      currency: "GHS",
       interval: "MONTHLY",
       isDefault: true,
       isActive: true,
@@ -145,7 +152,7 @@ async function main() {
       data: {
         organizationId: defaultOrg.id,
         companyName: "Default Organization",
-        currency: "NGN",
+        currency: "GHS",
       },
     });
   }

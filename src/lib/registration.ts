@@ -16,6 +16,10 @@ import {
   type OrganizationLimits,
 } from "./organization-limits";
 import { allocateUniqueOrgSlug } from "./tenant";
+import {
+  resolveRegistrationChoice,
+  type RegistrationModeValue,
+} from "./registration-modes";
 
 function allTenantPermissions(): Permission[] {
   return Object.values(Permission).filter(
@@ -30,6 +34,7 @@ export interface RegisterInput {
   password: string;
   couponCode?: string;
   planId?: string;
+  registrationChoice?: RegistrationModeValue | string;
 }
 
 export interface RegisterResult {
@@ -77,27 +82,40 @@ export async function registerOrganization(
   }
 
   const coupon = await resolveCoupon(input.couponCode);
-  const plan = await resolvePlan(input.planId);
-  const mode = platform.registrationMode;
-  const limits = limitsForRegistrationMode(mode, platform, plan);
+  const mode = resolveRegistrationChoice(platform, input.registrationChoice);
+  const plan =
+    mode === "FREE_TIER" ? null : await resolvePlan(input.planId);
+
+  if (
+    (mode === "PAY_BEFORE_ACCESS" || mode === "FREE_TRIAL") &&
+    !plan
+  ) {
+    throw new Error("Please select a subscription plan");
+  }
+
+  const limits = limitsForRegistrationMode(
+    mode as RegistrationMode,
+    platform,
+    plan
+  );
 
   let subscriptionStatus: SubscriptionStatus;
   let trialEndsAt: Date | null = null;
   let orgStatus: OrganizationStatus = OrganizationStatus.ACTIVE;
-  const requiresPayment = mode === RegistrationMode.PAY_BEFORE_ACCESS;
+  const requiresPayment = mode === "PAY_BEFORE_ACCESS";
 
   switch (mode) {
-    case RegistrationMode.FREE_TIER:
+    case "FREE_TIER":
       subscriptionStatus = SubscriptionStatus.ACTIVE;
       break;
-    case RegistrationMode.FREE_TRIAL: {
+    case "FREE_TRIAL": {
       subscriptionStatus = SubscriptionStatus.TRIALING;
       const days = platform.trialDays + (coupon?.extraTrialDays ?? 0);
       trialEndsAt = new Date();
       trialEndsAt.setDate(trialEndsAt.getDate() + days);
       break;
     }
-    case RegistrationMode.PAY_BEFORE_ACCESS:
+    case "PAY_BEFORE_ACCESS":
       subscriptionStatus = SubscriptionStatus.PENDING_PAYMENT;
       orgStatus = OrganizationStatus.PENDING_PAYMENT;
       break;
@@ -114,7 +132,7 @@ export async function registerOrganization(
         name: input.organizationName.trim(),
         slug,
         status: orgStatus,
-        onboardingModeAtSignup: mode,
+        onboardingModeAtSignup: mode as RegistrationMode,
         subscriptionStatus,
         trialEndsAt,
         planId: plan?.id ?? null,
@@ -127,7 +145,7 @@ export async function registerOrganization(
       data: {
         organizationId: org.id,
         companyName: input.organizationName.trim(),
-        currency: plan?.currency ?? "NGN",
+        currency: plan?.currency ?? platform.currency,
       },
     });
 

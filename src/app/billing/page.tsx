@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Loader2 } from "lucide-react";
+import { formatPlatformMoney } from "@/lib/platform-currency";
 
 export default function BillingPage() {
   const { data: session } = useSession();
@@ -59,15 +61,22 @@ export default function BillingPage() {
           )}
           {info?.plan && (
             <p className="text-sm">
-              Plan: {info.plan.name} — {(info.plan.amount / 100).toLocaleString()}{" "}
-              {info.plan.currency}
+              Plan: {info.plan.name} —{" "}
+              {formatPlatformMoney(info.plan.amount, info.plan.currency)}
             </p>
           )}
           {(status === "PENDING_PAYMENT" ||
             status === "EXPIRED" ||
             status === "TRIALING") && (
             <Button onClick={payNow} disabled={loading} className="w-full">
-              {loading ? "Redirecting..." : "Subscribe / Pay now"}
+              {loading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Redirecting…
+                </>
+              ) : (
+                "Subscribe / Pay now"
+              )}
             </Button>
           )}
         </CardContent>

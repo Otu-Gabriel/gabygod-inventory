@@ -4,6 +4,7 @@ import { hasPlatformPermission } from "@/lib/auth";
 import { PlanInterval, PlatformPermission } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createPaystackPlan } from "@/lib/paystack";
+import { getPlatformSettings } from "@/lib/platform-settings";
 
 export async function GET() {
   try {
@@ -17,7 +18,10 @@ export async function GET() {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const plans = await prisma.plan.findMany({ orderBy: { createdAt: "desc" } });
+    const plans = await prisma.plan.findMany({
+      orderBy: { createdAt: "desc" },
+      include: { _count: { select: { organizations: true } } },
+    });
     return NextResponse.json(plans);
   } catch (error) {
     const status = error instanceof Error && "status" in error ? (error as { status: number }).status : 500;
@@ -41,11 +45,12 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
+    const platform = await getPlatformSettings();
     const {
       name,
       description,
       amount,
-      currency = "NGN",
+      currency = platform.currency,
       interval = "MONTHLY",
       isDefault = false,
       maxUsers,

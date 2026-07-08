@@ -137,7 +137,9 @@ model Organization {
 model PlatformSettings {
   id                       String           @id @default("platform")
   registrationOpen         Boolean          @default(true)
-  registrationMode         RegistrationMode @default(FREE_TIER)
+  allowFreeTierRegistration         Boolean  @default(true)
+  allowFreeTrialRegistration        Boolean  @default(false)
+  allowPayBeforeAccessRegistration  Boolean  @default(false)
   trialDays                Int              @default(14)
   /// Free tier restrictions (admin-configurable)
   freeTierMaxUsers         Int              @default(2)
@@ -149,6 +151,8 @@ model PlatformSettings {
   freeTierAllowAuditLogs   Boolean          @default(false)
   /// Platform branding on login/register
   platformName             String           @default("Reneset Management System")
+  /// Billing currency for plans & Paystack (ISO code, e.g. GHS, NGN)
+  currency                 String           @default("GHS")
   supportEmail             String?
   updatedAt                DateTime         @updatedAt
 
@@ -160,7 +164,7 @@ model Plan {
   name             String
   description      String?
   amount           Int
-  currency         String        @default("NGN")
+  currency         String        @default("GHS")
   interval         PlanInterval  @default(MONTHLY)
   paystackPlanCode String?
   isActive         Boolean       @default(true)
@@ -202,7 +206,7 @@ model SubscriptionPayment {
   paystackReference  String       @unique
   paystackAccessCode String?
   amount             Int
-  currency           String       @default("NGN")
+  currency           String       @default("GHS")
   status             String       @default("pending")
   planId             String?
   metadata           Json?
@@ -503,7 +507,7 @@ model OrganizationSettings {
   faviconUrl             String?
   businessAddress        String?
   businessPhone          String?
-  currency               String       @default("NGN")
+  currency               String       @default("GHS")
   dateFormat             String       @default("MM/DD/YYYY")
   timeFormat             String       @default("12h")
   language               String       @default("en")

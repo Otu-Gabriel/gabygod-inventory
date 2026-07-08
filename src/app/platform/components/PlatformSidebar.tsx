@@ -10,6 +10,7 @@ import {
   CreditCard,
   Ticket,
   Shield,
+  SlidersHorizontal,
   ChevronLeft,
   ChevronRight,
   X,
@@ -28,8 +29,8 @@ const navigation = [
   },
   {
     name: "Registration",
-    href: "/platform/settings",
-    icon: Settings,
+    href: "/platform/registration",
+    icon: SlidersHorizontal,
     exact: false,
   },
   {
@@ -48,6 +49,12 @@ const navigation = [
     name: "Coupons",
     href: "/platform/coupons",
     icon: Ticket,
+    exact: false,
+  },
+  {
+    name: "Settings",
+    href: "/platform/settings",
+    icon: Settings,
     exact: false,
   },
 ];
