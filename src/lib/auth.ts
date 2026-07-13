@@ -104,7 +104,7 @@ export const authOptions: NextAuthOptions = {
         token.organizationId = user.organizationId ?? null;
         token.organizationName = user.organizationName ?? null;
         token.subscriptionStatus = user.subscriptionStatus ?? null;
-        token.emailVerified = user.emailVerified ?? false;
+        token.emailVerified = Boolean(user.emailVerified);
       }
       return token;
     },

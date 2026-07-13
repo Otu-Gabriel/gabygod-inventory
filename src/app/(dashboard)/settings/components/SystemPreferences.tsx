@@ -638,7 +638,10 @@ export function SystemPreferences() {
               }
             />
             <div className="space-y-1">
-              <Label className="text-xs" htmlFor="dailySummaryEnabled" className="text-base font-medium leading-none cursor-pointer">
+              <Label
+                htmlFor="dailySummaryEnabled"
+                className="text-base font-medium leading-none cursor-pointer"
+              >
                 Send a daily sales summary by email
               </Label>
               <p className="text-sm text-muted-foreground">
