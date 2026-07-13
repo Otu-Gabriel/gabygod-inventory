@@ -10,6 +10,8 @@ import {
   dashboardKpiCardContentClass,
   dashboardKpiCardHeaderClass,
   dashboardKpiCardTitleClass,
+  dashboardKpiValueClass,
+  dashboardKpiIconClass,
 } from "@/lib/dashboard-card";
 import { StatCardsSkeleton } from "@/components/ui/table-skeletons";
 
@@ -58,7 +60,8 @@ export function CustomerStatisticsCards() {
   const iconWrap = (Icon: LucideIcon, tone: string) => (
     <div
       className={cn(
-        "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+        "flex shrink-0 items-center justify-center rounded-md",
+        dashboardKpiIconClass,
         tone
       )}
     >
@@ -67,7 +70,7 @@ export function CustomerStatisticsCards() {
   );
 
   return (
-    <div className="grid min-w-0 gap-3 md:grid-cols-2 lg:grid-cols-4">
+    <div className="grid min-w-0 gap-2.5 md:grid-cols-2 lg:grid-cols-4">
       <Card className={dashboardKpiCardClass}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
           <CardTitle className={dashboardKpiCardTitleClass}>
@@ -79,7 +82,7 @@ export function CustomerStatisticsCards() {
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className="text-base font-bold tabular-nums text-foreground sm:text-lg">
+          <div className={dashboardKpiValueClass}>
             {stats.totalCustomers}
           </div>
           <p className="mt-1 text-[0.625rem] font-medium text-muted-foreground sm:text-[0.6875rem]">
@@ -99,7 +102,7 @@ export function CustomerStatisticsCards() {
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className="text-base font-bold tabular-nums text-foreground sm:text-lg">
+          <div className={dashboardKpiValueClass}>
             {stats.newCustomersThisMonth}
           </div>
           <p className="mt-1 text-[0.625rem] font-medium text-muted-foreground sm:text-[0.6875rem]">
@@ -121,7 +124,7 @@ export function CustomerStatisticsCards() {
         <CardContent className={dashboardKpiCardContentClass}>
           {stats.topCustomers.length > 0 ? (
             <>
-              <div className="text-base font-bold tabular-nums text-foreground sm:text-lg">
+              <div className={dashboardKpiValueClass}>
                 {stats.topCustomers[0].name}
               </div>
               <p className="mt-1 text-[0.625rem] font-medium text-muted-foreground sm:text-[0.6875rem]">
@@ -130,7 +133,7 @@ export function CustomerStatisticsCards() {
             </>
           ) : (
             <>
-              <div className="text-base font-bold tabular-nums text-foreground sm:text-lg">
+              <div className={dashboardKpiValueClass}>
                 -
               </div>
               <p className="mt-1 text-[0.625rem] font-medium text-muted-foreground sm:text-[0.6875rem]">
@@ -152,7 +155,7 @@ export function CustomerStatisticsCards() {
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className="text-base font-bold tabular-nums text-foreground sm:text-lg">
+          <div className={dashboardKpiValueClass}>
             {stats.customersWithPendingPayments}
           </div>
           <p className="mt-1 text-[0.625rem] font-medium text-muted-foreground sm:text-[0.6875rem]">

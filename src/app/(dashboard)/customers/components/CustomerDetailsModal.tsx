@@ -156,7 +156,7 @@ export function CustomerDetailsModal({
               <TabsTrigger value="installments">Installments</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="overview" className="space-y-6">
+            <TabsContent value="overview" className="space-y-4">
               {/* Customer Information */}
               <Card>
                 <CardHeader>

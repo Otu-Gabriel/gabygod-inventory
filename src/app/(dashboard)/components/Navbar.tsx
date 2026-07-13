@@ -11,7 +11,7 @@ export function Navbar() {
   const { isCollapsed, toggleSidebar, toggleMobile } = useSidebar();
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-sidebar-border bg-sidebar px-4 sm:px-6 text-sidebar-foreground">
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar px-3 sm:px-4 text-sidebar-foreground">
       <div className="flex flex-1 items-center gap-2 sm:gap-4">
         {/* Mobile menu button */}
         <Button
@@ -46,7 +46,7 @@ export function Navbar() {
           <Input
             type="search"
             placeholder="Search"
-            className="pl-9 w-full border-border/60 bg-background text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:ring-primary dark:border-border dark:bg-card dark:text-card-foreground dark:placeholder:text-muted-foreground"
+            className="h-9 pl-9 text-sm w-full border-border/60 bg-background text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:ring-primary dark:border-border dark:bg-card dark:text-card-foreground dark:placeholder:text-muted-foreground"
           />
         </div>
       </div>

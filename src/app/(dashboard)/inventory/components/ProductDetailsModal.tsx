@@ -58,7 +58,7 @@ export function ProductDetailsModal({
           <DialogTitle>{product.name}</DialogTitle>
           <DialogDescription>Product Details</DialogDescription>
         </DialogHeader>
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Product Image */}
           {product.imageUrl && (
             <div className="relative w-full h-64 rounded-lg overflow-hidden bg-muted">

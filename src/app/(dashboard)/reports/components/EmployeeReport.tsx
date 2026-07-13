@@ -136,11 +136,11 @@ export function EmployeeReport({ startDate, endDate }: EmployeeReportProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header with refresh button */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-xl">Employee Report</h2>
+          <h2 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">Employee Report</h2>
           <p className="text-xs text-muted-foreground mt-1 sm:text-sm">
             {startDate || endDate 
               ? `Showing employees hired between ${startDate || "start"} and ${endDate || "end"}`

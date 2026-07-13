@@ -202,9 +202,9 @@ export function HistoryPageClient() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div>
-        <h1 className="text-base font-semibold tracking-tight text-foreground sm:text-xl">
+        <h1 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
           Activity History
         </h1>
         <p className="text-muted-foreground">

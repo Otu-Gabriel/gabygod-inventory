@@ -24,7 +24,7 @@ export function EmployeesHeader({
   return (
     <div className="flex items-center justify-between">
       <div>
-        <h1 className="text-base font-semibold tracking-tight text-foreground sm:text-xl">
+        <h1 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
           Employees
         </h1>
         <p className="text-muted-foreground">Manage your employees</p>

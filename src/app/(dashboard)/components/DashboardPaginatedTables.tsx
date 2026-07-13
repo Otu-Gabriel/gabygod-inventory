@@ -144,7 +144,7 @@ export function DashboardPaginatedTables() {
   }, [fetchLowStock]);
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+    <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-2">
       <Card className={dashboardSectionCardClass}>
         <CardHeader className={dashboardSectionCardHeaderClass}>
           <CardTitle className={dashboardSectionCardTitleClass}>

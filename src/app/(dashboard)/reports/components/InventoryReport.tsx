@@ -98,7 +98,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Summary Cards */}
       <div
         className={cn(

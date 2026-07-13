@@ -4,10 +4,14 @@ import type { ReactNode } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
+import {
+  dashboardKpiCardHeaderClass,
+  dashboardKpiCardTitleClass,
+  dashboardKpiValueClass,
+  dashboardKpiIconClass,
+} from "@/lib/dashboard-card";
 
-/** Slightly smaller than legacy `text-xl sm:text-2xl` for dense report grids */
-export const reportMetricValueClass =
-  "text-base font-bold tabular-nums tracking-tight text-foreground sm:text-lg";
+export const reportMetricValueClass = dashboardKpiValueClass;
 
 interface ReportMetricCardProps {
   title: string;
@@ -30,20 +34,19 @@ export function ReportMetricCard({
 }: ReportMetricCardProps) {
   return (
     <Card className={cn("bg-card", className)}>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-xs font-medium text-muted-foreground sm:text-sm">
-          {title}
-        </CardTitle>
+      <CardHeader className={cn(dashboardKpiCardHeaderClass, "pb-1")}>
+        <CardTitle className={dashboardKpiCardTitleClass}>{title}</CardTitle>
         <div
           className={cn(
-            "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
+            "flex shrink-0 items-center justify-center rounded-md",
+            dashboardKpiIconClass,
             iconClassName
           )}
         >
-          <Icon className="h-4 w-4" aria-hidden />
+          <Icon className="h-3 w-3" aria-hidden />
         </div>
       </CardHeader>
-      <CardContent>{children}</CardContent>
+      <CardContent className="px-2.5 pb-2.5 pt-0">{children}</CardContent>
     </Card>
   );
 }

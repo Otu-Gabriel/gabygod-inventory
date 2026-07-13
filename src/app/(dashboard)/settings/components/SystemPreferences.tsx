@@ -25,7 +25,16 @@ import { useSystemSettings } from "@/hooks/useSystemSettings";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { isMidnightEndWindowTime } from "@/lib/daily-summary-time";
+import {
+  dashboardFormCardClass,
+  dashboardFormCardContentClass,
+  dashboardFormCardDescriptionClass,
+  dashboardFormCardHeaderClass,
+  dashboardFormCardTitleClass,
+  dashboardPageSpacingClass,
+} from "@/lib/dashboard-card";
 
 const UI_FONT_SCALE_OPTIONS: { value: string; label: string }[] = [
   { value: "75", label: "75% — Minimum" },
@@ -351,18 +360,18 @@ export function SystemPreferences() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className={dashboardPageSpacingClass}>
       {/* Company Branding */}
-      <Card className="bg-card">
-        <CardHeader>
-          <CardTitle>Company Branding</CardTitle>
-          <CardDescription>
+      <Card className={dashboardFormCardClass}>
+        <CardHeader className={dashboardFormCardHeaderClass}>
+          <CardTitle className={dashboardFormCardTitleClass}>Company Branding</CardTitle>
+          <CardDescription className={dashboardFormCardDescriptionClass}>
             Customize your company name, logo, and favicon
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className={dashboardFormCardContentClass}>
           <div className="space-y-2">
-            <Label htmlFor="companyName">Company Name *</Label>
+            <Label className="text-xs" htmlFor="companyName">Company Name *</Label>
             <Input
               id="companyName"
               value={preferences.companyName}
@@ -375,7 +384,7 @@ export function SystemPreferences() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="logo">Company Logo</Label>
+            <Label className="text-xs" htmlFor="logo">Company Logo</Label>
             <div className="flex items-start gap-4">
               <div className="flex-1">
                 <div className="flex items-center gap-2">
@@ -422,7 +431,7 @@ export function SystemPreferences() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="favicon">Favicon</Label>
+            <Label className="text-xs" htmlFor="favicon">Favicon</Label>
             <div className="flex items-start gap-4">
               <div className="flex-1">
                 <div className="flex items-center gap-2">
@@ -471,16 +480,16 @@ export function SystemPreferences() {
       </Card>
 
       {/* Business Information */}
-      <Card className="bg-card">
-        <CardHeader>
-          <CardTitle>Business Information</CardTitle>
-          <CardDescription>
+      <Card className={dashboardFormCardClass}>
+        <CardHeader className={dashboardFormCardHeaderClass}>
+          <CardTitle className={dashboardFormCardTitleClass}>Business Information</CardTitle>
+          <CardDescription className={dashboardFormCardDescriptionClass}>
             Set your business address and contact information (used on receipts)
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className={dashboardFormCardContentClass}>
           <div className="space-y-2">
-            <Label htmlFor="businessAddress">Business Address</Label>
+            <Label className="text-xs" htmlFor="businessAddress">Business Address</Label>
             <Textarea
               id="businessAddress"
               value={preferences.businessAddress || ""}
@@ -495,7 +504,7 @@ export function SystemPreferences() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="businessPhone">Business Phone</Label>
+            <Label className="text-xs" htmlFor="businessPhone">Business Phone</Label>
             <Input
               id="businessPhone"
               value={preferences.businessPhone || ""}
@@ -515,16 +524,16 @@ export function SystemPreferences() {
       </Card>
 
       {/* Date & Time Format */}
-      <Card className="bg-card">
-        <CardHeader>
-          <CardTitle>Date & Time Format</CardTitle>
-          <CardDescription>
+      <Card className={dashboardFormCardClass}>
+        <CardHeader className={dashboardFormCardHeaderClass}>
+          <CardTitle className={dashboardFormCardTitleClass}>Date & Time Format</CardTitle>
+          <CardDescription className={dashboardFormCardDescriptionClass}>
             Customize how dates and times are displayed throughout the system
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className={dashboardFormCardContentClass}>
           <div className="space-y-2">
-            <Label htmlFor="dateFormat">Date Format</Label>
+            <Label className="text-xs" htmlFor="dateFormat">Date Format</Label>
             <Select
               value={preferences.dateFormat}
               onValueChange={(value) =>
@@ -543,7 +552,7 @@ export function SystemPreferences() {
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="timeFormat">Time Format</Label>
+            <Label className="text-xs" htmlFor="timeFormat">Time Format</Label>
             <Select
               value={preferences.timeFormat}
               onValueChange={(value) =>
@@ -563,16 +572,16 @@ export function SystemPreferences() {
       </Card>
 
       {/* Currency & Language */}
-      <Card className="bg-card">
-        <CardHeader>
-          <CardTitle>Regional Settings</CardTitle>
-          <CardDescription>
+      <Card className={dashboardFormCardClass}>
+        <CardHeader className={dashboardFormCardHeaderClass}>
+          <CardTitle className={dashboardFormCardTitleClass}>Regional Settings</CardTitle>
+          <CardDescription className={dashboardFormCardDescriptionClass}>
             Set your preferred currency and language
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className={dashboardFormCardContentClass}>
           <div className="space-y-2">
-            <Label htmlFor="currency">Currency</Label>
+            <Label className="text-xs" htmlFor="currency">Currency</Label>
             <Select
               value={preferences.currency}
               onValueChange={(value) =>
@@ -594,7 +603,7 @@ export function SystemPreferences() {
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="language">Language</Label>
+            <Label className="text-xs" htmlFor="language">Language</Label>
             <Select
               value={preferences.language}
               onValueChange={(value) =>
@@ -618,17 +627,17 @@ export function SystemPreferences() {
       </Card>
 
       {/* UI density — root rem scale (all users) */}
-      <Card className="bg-card">
-        <CardHeader>
-          <CardTitle>Interface & density</CardTitle>
-          <CardDescription>
+      <Card className={dashboardFormCardClass}>
+        <CardHeader className={dashboardFormCardHeaderClass}>
+          <CardTitle className={dashboardFormCardTitleClass}>Interface & density</CardTitle>
+          <CardDescription className={dashboardFormCardDescriptionClass}>
             Adjust app-wide text size. This scales the whole interface proportionally
             for everyone. Changes apply after you save and the page reloads.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className={dashboardFormCardContentClass}>
           <div className="space-y-2">
-            <Label htmlFor="uiFontScale">Text / UI size</Label>
+            <Label className="text-xs" htmlFor="uiFontScale">Text / UI size</Label>
             <Select
               value={String(preferences.uiFontScale)}
               onValueChange={(value) =>
@@ -665,20 +674,20 @@ export function SystemPreferences() {
       </Card>
 
       {/* Daily sales email (SMTP from server .env) */}
-      <Card className="bg-card">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Mail className="h-5 w-5 text-primary" aria-hidden />
+      <Card className={dashboardFormCardClass}>
+        <CardHeader className={dashboardFormCardHeaderClass}>
+          <CardTitle className={cn(dashboardFormCardTitleClass, "flex items-center gap-2")}>
+            <Mail className="h-3.5 w-3.5 text-primary" aria-hidden />
             Daily sales summary (email)
           </CardTitle>
-          <CardDescription>
+          <CardDescription className={dashboardFormCardDescriptionClass}>
            When enabled, at the time you set each day (in the time zone you select), the system
             emails sales from that same calendar day:{" "}
             <strong>from midnight (00:00) through your send time</strong> (e.g. 6:00pm →
             12:00am–6:00pm that day in Accra).
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-5">
+        <CardContent className={cn(dashboardFormCardContentClass, "space-y-4")}>
           <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/30 p-4">
             <Checkbox
               id="dailySummaryEnabled"
@@ -691,7 +700,7 @@ export function SystemPreferences() {
               }
             />
             <div className="space-y-1">
-              <Label htmlFor="dailySummaryEnabled" className="text-base font-medium leading-none cursor-pointer">
+              <Label className="text-xs" htmlFor="dailySummaryEnabled" className="text-base font-medium leading-none cursor-pointer">
                 Send a daily sales summary by email
               </Label>
               <p className="text-sm text-muted-foreground">
@@ -703,7 +712,7 @@ export function SystemPreferences() {
 
           <div className="grid gap-4 sm:grid-cols-2 max-w-3xl">
             <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="dailySummaryEmail">Recipient email</Label>
+              <Label className="text-xs" htmlFor="dailySummaryEmail">Recipient email</Label>
               <Input
                 id="dailySummaryEmail"
                 type="email"
@@ -719,7 +728,7 @@ export function SystemPreferences() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="dailySummaryTime">Local send time (24h)</Label>
+              <Label className="text-xs" htmlFor="dailySummaryTime">Local send time (24h)</Label>
               <Input
                 id="dailySummaryTime"
                 type="time"
@@ -737,7 +746,7 @@ export function SystemPreferences() {
               </p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="dailySummaryTimezone">Time zone</Label>
+              <Label className="text-xs" htmlFor="dailySummaryTimezone">Time zone</Label>
               <Select
                 value={preferences.dailySummaryTimezone}
                 onValueChange={(value) =>

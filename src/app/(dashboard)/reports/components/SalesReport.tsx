@@ -139,7 +139,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-3">
         <ReportMetricCard

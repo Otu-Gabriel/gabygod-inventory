@@ -62,7 +62,7 @@ export function UserDetailsModal({
           <DialogTitle>User Details - {user.name}</DialogTitle>
           <DialogDescription>Complete user information and permissions</DialogDescription>
         </DialogHeader>
-        <div className="space-y-6">
+        <div className="space-y-4">
           <div className="flex items-center gap-4 pb-4 border-b">
             <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center">
               <User className="h-8 w-8 text-primary" />

@@ -11,6 +11,11 @@ import { hasPermission } from "@/lib/auth";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import {
+  dashboardPageSpacingClass,
+  dashboardPageTitleClass,
+  dashboardPageSubtitleClass,
+} from "@/lib/dashboard-card";
 
 async function getDayGrossProfit(dayStart: Date, dayEnd: Date): Promise<number> {
   const result = await prisma.$queryRaw<Array<{ profit: number }>>`
@@ -255,19 +260,17 @@ export default async function DashboardPage() {
     ]);
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className={dashboardPageSpacingClass}>
       <div>
-        <h1 className="text-base font-semibold tracking-tight text-foreground sm:text-xl">
-          Dashboard - Today
-        </h1>
-        <p className="text-xs text-muted-foreground sm:text-sm">
+        <h1 className={dashboardPageTitleClass}>Dashboard - Today</h1>
+        <p className={dashboardPageSubtitleClass}>
           Overview of today&apos;s sales and performance
         </p>
       </div>
 
       <StatsCards stats={stats} adminProfit={adminProfit} />
 
-      <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-3">
         <SalesOverview data={salesOverview} />
         <SalesByCategory data={categorySales} />
         <TopProductsToday data={topProductsToday} />

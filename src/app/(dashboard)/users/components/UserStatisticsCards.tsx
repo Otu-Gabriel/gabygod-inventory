@@ -9,6 +9,8 @@ import {
   dashboardKpiCardContentClass,
   dashboardKpiCardHeaderClass,
   dashboardKpiCardTitleClass,
+  dashboardKpiValueClass,
+  dashboardKpiIconClass,
 } from "@/lib/dashboard-card";
 import { StatCardsSkeleton } from "@/components/ui/table-skeletons";
 
@@ -69,7 +71,8 @@ export function UserStatisticsCards() {
   const iconWrap = (Icon: LucideIcon, tone: string) => (
     <div
       className={cn(
-        "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+        "flex shrink-0 items-center justify-center rounded-md",
+        dashboardKpiIconClass,
         tone
       )}
     >
@@ -78,7 +81,7 @@ export function UserStatisticsCards() {
   );
 
   return (
-    <div className="grid min-w-0 gap-3 md:grid-cols-2 lg:grid-cols-4">
+    <div className="grid min-w-0 gap-2.5 md:grid-cols-2 lg:grid-cols-4">
       <Card className={dashboardKpiCardClass}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
           <CardTitle className={dashboardKpiCardTitleClass}>Total Users</CardTitle>
@@ -88,7 +91,7 @@ export function UserStatisticsCards() {
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className="text-base font-bold tabular-nums text-foreground sm:text-lg">
+          <div className={dashboardKpiValueClass}>
             {stats.total}
           </div>
           <p className="mt-1 text-[0.625rem] font-medium text-muted-foreground sm:text-[0.6875rem]">
@@ -106,7 +109,7 @@ export function UserStatisticsCards() {
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className="text-base font-bold tabular-nums text-foreground sm:text-lg">
+          <div className={dashboardKpiValueClass}>
             {stats.byRole.admin}
           </div>
           <p className="mt-1 text-[0.625rem] font-medium text-muted-foreground sm:text-[0.6875rem]">
@@ -124,7 +127,7 @@ export function UserStatisticsCards() {
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className="text-base font-bold tabular-nums text-foreground sm:text-lg">
+          <div className={dashboardKpiValueClass}>
             {stats.withFullAccess}
           </div>
           <p className="mt-1 text-[0.625rem] font-medium text-muted-foreground sm:text-[0.6875rem]">
@@ -142,7 +145,7 @@ export function UserStatisticsCards() {
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className="text-base font-bold tabular-nums text-foreground sm:text-lg">
+          <div className={dashboardKpiValueClass}>
             {stats.activeUsers}
           </div>
           <p className="mt-1 text-[0.625rem] font-medium text-muted-foreground sm:text-[0.6875rem]">

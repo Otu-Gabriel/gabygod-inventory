@@ -11,13 +11,28 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { formatDate } from "@/lib/utils";
+import { formatDate, cn } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
 import { Loader2, Shield, User, Mail, Calendar, TrendingUp, DollarSign, Link as LinkIcon } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { Permission } from "@prisma/client";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import {
+  dashboardFormCardClass,
+  dashboardFormCardContentClass,
+  dashboardFormCardDescriptionClass,
+  dashboardFormCardHeaderClass,
+  dashboardFormCardTitleClass,
+  dashboardKpiCardClass,
+  dashboardKpiCardContentClass,
+  dashboardKpiCardHeaderClass,
+  dashboardKpiSubtextClass,
+  dashboardKpiCardTitleClass,
+  dashboardKpiIconClass,
+  dashboardKpiValueClass,
+  dashboardPageSpacingClass,
+} from "@/lib/dashboard-card";
 
 interface AccountInfo {
   id: string;
@@ -109,65 +124,75 @@ export function AccountInformation() {
     session?.user?.permissions?.includes(Permission.FULL_ACCESS);
 
   return (
-    <div className="space-y-6">
+    <div className={dashboardPageSpacingClass}>
       {/* Account Overview Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="bg-card">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-medium sm:text-sm">Role</CardTitle>
-            <Shield className="h-4 w-4 text-muted-foreground" />
+      <div className="grid gap-2.5 md:grid-cols-2 lg:grid-cols-4">
+        <Card className={dashboardKpiCardClass}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <CardTitle className={dashboardKpiCardTitleClass}>Role</CardTitle>
+            <div className={cn(dashboardKpiIconClass, "flex items-center justify-center rounded-md bg-muted/60")}>
+              <Shield className="h-3 w-3 text-muted-foreground" />
+            </div>
           </CardHeader>
-          <CardContent>
-            <div className="text-xl font-bold tabular-nums sm:text-2xl">{accountInfo.role}</div>
-            <Badge className={getRoleBadgeColor(accountInfo.role)}>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <div className={dashboardKpiValueClass}>{accountInfo.role}</div>
+            <Badge className={cn("mt-1", getRoleBadgeColor(accountInfo.role))}>
               {accountInfo.role}
             </Badge>
           </CardContent>
         </Card>
 
-        <Card className="bg-card">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-medium sm:text-sm">Total Sales</CardTitle>
-            <TrendingUp className="h-4 w-4 text-muted-foreground" />
+        <Card className={dashboardKpiCardClass}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <CardTitle className={dashboardKpiCardTitleClass}>Total Sales</CardTitle>
+            <div className={cn(dashboardKpiIconClass, "flex items-center justify-center rounded-md bg-muted/60")}>
+              <TrendingUp className="h-3 w-3 text-muted-foreground" />
+            </div>
           </CardHeader>
-          <CardContent>
-            <div className="text-xl font-bold tabular-nums sm:text-2xl">{accountInfo.statistics.salesCount}</div>
-            <p className="text-xs text-muted-foreground">Sales transactions</p>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <div className={dashboardKpiValueClass}>{accountInfo.statistics.salesCount}</div>
+            <p className={dashboardKpiSubtextClass}>Sales transactions</p>
           </CardContent>
         </Card>
 
-        <Card className="bg-card">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-medium sm:text-sm">Total Revenue</CardTitle>
-            <DollarSign className="h-4 w-4 text-muted-foreground" />
+        <Card className={dashboardKpiCardClass}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <CardTitle className={dashboardKpiCardTitleClass}>Total Revenue</CardTitle>
+            <div className={cn(dashboardKpiIconClass, "flex items-center justify-center rounded-md bg-muted/60")}>
+              <DollarSign className="h-3 w-3 text-muted-foreground" />
+            </div>
           </CardHeader>
-          <CardContent>
-            <div className="text-xl font-bold tabular-nums sm:text-2xl">
+          <CardContent className={dashboardKpiCardContentClass}>
+            <div className={dashboardKpiValueClass}>
               {formatCurrency(accountInfo.statistics.totalRevenue)}
             </div>
-            <p className="text-xs text-muted-foreground">From your sales</p>
+            <p className={dashboardKpiSubtextClass}>From your sales</p>
           </CardContent>
         </Card>
 
-        <Card className="bg-card">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-medium sm:text-sm">Permissions</CardTitle>
-            <Shield className="h-4 w-4 text-muted-foreground" />
+        <Card className={dashboardKpiCardClass}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <CardTitle className={dashboardKpiCardTitleClass}>Permissions</CardTitle>
+            <div className={cn(dashboardKpiIconClass, "flex items-center justify-center rounded-md bg-muted/60")}>
+              <Shield className="h-3 w-3 text-muted-foreground" />
+            </div>
           </CardHeader>
-          <CardContent>
-            <div className="text-xl font-bold tabular-nums sm:text-2xl">{accountInfo.permissions.length}</div>
-            <p className="text-xs text-muted-foreground">Active permissions</p>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <div className={dashboardKpiValueClass}>{accountInfo.permissions.length}</div>
+            <p className={dashboardKpiSubtextClass}>Active permissions</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Account Details */}
-      <Card className="bg-card">
-        <CardHeader>
-          <CardTitle>Account Details</CardTitle>
-          <CardDescription>Your account information and statistics</CardDescription>
+      <Card className={dashboardFormCardClass}>
+        <CardHeader className={dashboardFormCardHeaderClass}>
+          <CardTitle className={dashboardFormCardTitleClass}>Account Details</CardTitle>
+          <CardDescription className={dashboardFormCardDescriptionClass}>
+            Your account information and statistics
+          </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className={dashboardFormCardContentClass}>
           <Table>
             <TableBody>
               <TableRow>
@@ -215,17 +240,19 @@ export function AccountInformation() {
       </Card>
 
       {/* Permissions */}
-      <Card className="bg-card">
-        <CardHeader>
-          <CardTitle>Permissions</CardTitle>
-          <CardDescription>Your assigned permissions and access levels</CardDescription>
+      <Card className={dashboardFormCardClass}>
+        <CardHeader className={dashboardFormCardHeaderClass}>
+          <CardTitle className={dashboardFormCardTitleClass}>Permissions</CardTitle>
+          <CardDescription className={dashboardFormCardDescriptionClass}>
+            Your assigned permissions and access levels
+          </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className={dashboardFormCardContentClass}>
           {Object.keys(groupedPermissions).length > 0 ? (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {Object.entries(groupedPermissions).map(([category, perms]) => (
                 <div key={category}>
-                  <h4 className="text-sm font-medium mb-2 text-muted-foreground">
+                  <h4 className="mb-1.5 text-xs font-medium text-muted-foreground sm:text-sm">
                     {category} Permissions
                   </h4>
                   <div className="flex flex-wrap gap-2">
@@ -243,21 +270,23 @@ export function AccountInformation() {
               ))}
             </div>
           ) : (
-            <p className="text-muted-foreground">No permissions assigned</p>
+            <p className="text-xs text-muted-foreground sm:text-sm">No permissions assigned</p>
           )}
         </CardContent>
       </Card>
 
       {/* Quick Links */}
       {canManageUsers && (
-        <Card className="bg-card">
-          <CardHeader>
-            <CardTitle>Quick Links</CardTitle>
-            <CardDescription>Administrative tools and resources</CardDescription>
+        <Card className={dashboardFormCardClass}>
+          <CardHeader className={dashboardFormCardHeaderClass}>
+            <CardTitle className={dashboardFormCardTitleClass}>Quick Links</CardTitle>
+            <CardDescription className={dashboardFormCardDescriptionClass}>
+              Administrative tools and resources
+            </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className={dashboardFormCardContentClass}>
             <Link href="/users">
-              <Button variant="outline" className="w-full justify-start">
+              <Button variant="outline" size="sm" className="w-full justify-start">
                 <LinkIcon className="mr-2 h-4 w-4" />
                 User Management
               </Button>

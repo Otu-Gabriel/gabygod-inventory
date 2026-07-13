@@ -33,7 +33,7 @@ export function InventoryTableWithAddButton({
     <>
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-base font-semibold tracking-tight text-foreground sm:text-xl">
+          <h1 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
           Inventory
         </h1>
           <p className="text-muted-foreground">Manage your product inventory</p>

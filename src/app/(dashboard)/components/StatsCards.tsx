@@ -17,6 +17,9 @@ import {
   dashboardKpiCardContentClass,
   dashboardKpiCardHeaderClass,
   dashboardKpiCardTitleClass,
+  dashboardKpiIconClass,
+  dashboardKpiValueClass,
+  dashboardKpiSubtextClass,
 } from "@/lib/dashboard-card";
 
 interface StatCardProps {
@@ -41,7 +44,7 @@ export function StatCard({
   const formatCurrency = useCurrency();
   const isPositive = change >= 0;
   const formattedValue = isCurrency ? formatCurrency(Number(value)) : value;
-  const trendSize = compact ? "h-3 w-3" : "h-3.5 w-3.5";
+  const trendSize = compact ? "h-2.5 w-2.5" : "h-3 w-3";
 
   return (
     <Card className={dashboardKpiCardClass}>
@@ -62,7 +65,7 @@ export function StatCard({
         <div
           className={cn(
             "flex shrink-0 items-center justify-center rounded-md",
-            compact ? "h-7 w-7" : "h-9 w-9",
+            compact ? dashboardKpiIconClass : "h-8 w-8",
             iconClassName
           )}
         >
@@ -70,18 +73,13 @@ export function StatCard({
         </div>
       </CardHeader>
       <CardContent className={compact ? dashboardKpiCardContentClass : undefined}>
-        <div
-          className={cn(
-            "font-bold tabular-nums tracking-tight text-foreground",
-            compact ? "text-base sm:text-lg" : "text-xl sm:text-2xl"
-          )}
-        >
+        <div className={cn(dashboardKpiValueClass, !compact && "text-base sm:text-lg")}>
           {formattedValue}
         </div>
         <div
           className={cn(
-            "mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5",
-            compact ? "text-[0.625rem] sm:text-[0.6875rem]" : "text-xs"
+            "flex flex-wrap items-center gap-x-1 gap-y-0.5",
+            compact ? dashboardKpiSubtextClass : "text-xs"
           )}
         >
           <span className="font-medium text-primary">vs yesterday</span>
@@ -130,13 +128,13 @@ interface StatsCardsProps {
   };
 }
 
-const iconSm = "h-3.5 w-3.5";
+const iconSm = "h-3 w-3";
 
 export function StatsCards({ stats, adminProfit }: StatsCardsProps) {
   return (
     <div
       className={cn(
-        "grid min-w-0 gap-3 sm:grid-cols-2",
+        "grid min-w-0 gap-2.5 sm:grid-cols-2",
         adminProfit ? "lg:grid-cols-4" : "md:grid-cols-3"
       )}
     >

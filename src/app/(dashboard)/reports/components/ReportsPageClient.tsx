@@ -57,10 +57,10 @@ export function ReportsPageClient() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-base font-semibold tracking-tight text-foreground sm:text-xl">
+          <h1 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
             Reports
           </h1>
           <p className="text-muted-foreground">

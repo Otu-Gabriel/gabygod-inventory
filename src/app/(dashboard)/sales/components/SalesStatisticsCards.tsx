@@ -16,6 +16,9 @@ import {
   dashboardKpiCardContentClass,
   dashboardKpiCardHeaderClass,
   dashboardKpiCardTitleClass,
+  dashboardKpiValueClass,
+  dashboardKpiSubtextClass,
+  dashboardKpiIconClass,
 } from "@/lib/dashboard-card";
 import { StatCardsSkeleton } from "@/components/ui/table-skeletons";
 
@@ -66,7 +69,8 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
   const iconTile = (icon: ReactNode, className: string) => (
     <div
       className={cn(
-        "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+        "flex shrink-0 items-center justify-center rounded-md",
+        dashboardKpiIconClass,
         className
       )}
     >
@@ -75,7 +79,7 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
   );
 
   return (
-    <div className="grid min-w-0 gap-3 md:grid-cols-2 lg:grid-cols-4">
+    <div className="grid min-w-0 gap-2.5 md:grid-cols-2 lg:grid-cols-4">
       <Card className={dashboardKpiCardClass}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
           <CardTitle className={dashboardKpiCardTitleClass}>
@@ -87,10 +91,10 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className="text-base font-bold tabular-nums tracking-tight text-foreground sm:text-lg">
+          <div className={dashboardKpiValueClass}>
             {formatCurrency(stats.today.total)}
           </div>
-          <p className="mt-1 text-xs font-medium text-primary">
+          <p className={cn(dashboardKpiSubtextClass, "text-primary")}>
             {stats.today.count} {stats.today.count === 1 ? "sale" : "sales"}
           </p>
         </CardContent>
@@ -105,10 +109,10 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className="text-base font-bold tabular-nums tracking-tight text-foreground sm:text-lg">
+          <div className={dashboardKpiValueClass}>
             {formatCurrency(stats.week.total)}
           </div>
-          <p className="mt-1 text-xs font-medium text-primary">
+          <p className={cn(dashboardKpiSubtextClass, "text-primary")}>
             {stats.week.count} {stats.week.count === 1 ? "sale" : "sales"}
           </p>
         </CardContent>
@@ -123,10 +127,10 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className="text-base font-bold tabular-nums tracking-tight text-foreground sm:text-lg">
+          <div className={dashboardKpiValueClass}>
             {formatCurrency(stats.month.total)}
           </div>
-          <p className="mt-1 text-xs font-medium text-primary">
+          <p className={cn(dashboardKpiSubtextClass, "text-primary")}>
             {stats.month.count} {stats.month.count === 1 ? "sale" : "sales"}
           </p>
         </CardContent>
@@ -146,7 +150,7 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
           <div className="text-base font-bold leading-snug text-foreground sm:text-lg">
             {stats.bestSellingProduct.name}
           </div>
-          <p className="mt-1 text-xs font-medium text-primary">
+          <p className={cn(dashboardKpiSubtextClass, "text-primary")}>
             {stats.bestSellingProduct.quantity} units sold
           </p>
           <p className="text-xs font-medium text-primary">

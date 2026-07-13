@@ -465,7 +465,7 @@ export function InventoryTable({
               <CardTitle className={dashboardSectionCardTitleClass}>
                 Products
               </CardTitle>
-              <p className="text-xs text-muted-foreground sm:text-sm">
+              <p className="text-[0.65rem] text-muted-foreground sm:text-xs">
                 Search, filter, and manage inventory &amp; stock levels
               </p>
             </div>

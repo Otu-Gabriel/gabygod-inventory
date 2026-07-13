@@ -22,7 +22,7 @@ export default async function SalesPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <SalesPageClient canCreate={canCreate} />
     </div>
   );

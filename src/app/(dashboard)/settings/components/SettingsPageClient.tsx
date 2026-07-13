@@ -5,6 +5,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ProfileSettings } from "./ProfileSettings";
 import { AccountInformation } from "./AccountInformation";
 import { SystemPreferences } from "./SystemPreferences";
+import {
+  dashboardPageSpacingClass,
+  dashboardPageTitleClass,
+  dashboardPageSubtitleClass,
+  dashboardSettingsTabContentClass,
+} from "@/lib/dashboard-card";
 
 interface SettingsPageClientProps {
   canViewAccountInfo: boolean;
@@ -27,12 +33,10 @@ export function SettingsPageClient({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className={dashboardPageSpacingClass}>
       <div>
-        <h1 className="text-base font-semibold tracking-tight text-foreground sm:text-xl">
-          Settings
-        </h1>
-        <p className="text-muted-foreground">
+        <h1 className={dashboardPageTitleClass}>Settings</h1>
+        <p className={dashboardPageSubtitleClass}>
           Manage your profile and account settings
         </p>
       </div>
@@ -54,18 +58,18 @@ export function SettingsPageClient({
           ))}
         </TabsList>
 
-        <TabsContent value="profile" className="mt-6">
+        <TabsContent value="profile" className={dashboardSettingsTabContentClass}>
           <ProfileSettings />
         </TabsContent>
 
         {canViewAccountInfo && (
-          <TabsContent value="account" className="mt-6">
+          <TabsContent value="account" className={dashboardSettingsTabContentClass}>
             <AccountInformation />
           </TabsContent>
         )}
 
         {canManageSystemSettings && (
-          <TabsContent value="preferences" className="mt-6">
+          <TabsContent value="preferences" className={dashboardSettingsTabContentClass}>
             <SystemPreferences />
           </TabsContent>
         )}

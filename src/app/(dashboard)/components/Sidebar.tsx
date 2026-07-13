@@ -155,8 +155,8 @@ export function Sidebar() {
         {/* Header */}
         <div
           className={cn(
-            "flex h-16 min-w-0 items-center border-b border-sidebar-border transition-all duration-300",
-            isCollapsed ? "justify-center px-0" : "justify-between px-4 sm:px-6"
+            "flex h-14 min-w-0 items-center border-b border-sidebar-border transition-all duration-300",
+            isCollapsed ? "justify-center px-0" : "justify-between px-3 sm:px-4"
           )}
         >
           <div
@@ -211,7 +211,7 @@ export function Sidebar() {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4 min-h-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3.5 min-h-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {allNavigation.map((item) => {
             const isActive =
               pathname === item.href || pathname.startsWith(item.href + "/");
@@ -226,14 +226,14 @@ export function Sidebar() {
                   }
                 }}
                 className={cn(
-                  "group relative flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium transition-colors sm:text-sm",
+                  "group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                   isActive
                     ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
                     : "text-sidebar-muted hover:bg-foreground/5 hover:text-sidebar-foreground"
                 )}
                 title={isCollapsed ? item.name : undefined}
               >
-                <item.icon className="h-5 w-5 flex-shrink-0" />
+                <item.icon className="h-[1.125rem] w-[1.125rem] flex-shrink-0" />
                 <span
                   className={cn(
                     "transition-all duration-300 whitespace-nowrap",
@@ -285,10 +285,10 @@ export function Sidebar() {
                   aria-hidden
                 />
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <p className="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-primary">
+                  <p className="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-primary">
                     Operations hub
                   </p>
-                  <p className="text-xs leading-relaxed text-sidebar-muted">
+                  <p className="text-xs leading-relaxed text-sidebar-muted sm:text-sm">
                     Inventory, sales, and reporting in one place.
                   </p>
                   <p className="truncate pt-0.5 text-[0.625rem] text-sidebar-muted/70">

@@ -23,6 +23,8 @@ import {
   dashboardSectionCardHeaderClass,
   dashboardSectionCardTitleClass,
   dashboardSectionChartContentClass,
+  dashboardChartHeight,
+  dashboardSectionIconClass,
 } from "@/lib/dashboard-card";
 
 interface SalesOverviewProps {
@@ -43,7 +45,8 @@ export function SalesOverview({ data }: SalesOverviewProps) {
         </CardTitle>
         <div
           className={cn(
-            "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+            "flex shrink-0 items-center justify-center rounded-md",
+            dashboardSectionIconClass,
             "bg-amber-500/15 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300"
           )}
         >
@@ -51,13 +54,13 @@ export function SalesOverview({ data }: SalesOverviewProps) {
         </div>
       </CardHeader>
       <CardContent className={dashboardSectionChartContentClass}>
-        <ResponsiveContainer width="100%" height={200}>
+        <ResponsiveContainer width="100%" height={dashboardChartHeight}>
           <LineChart data={data} margin={{ top: 4, right: 4, left: -18, bottom: 4 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--muted))" />
             <XAxis
               dataKey="hour"
               stroke="hsl(var(--muted-foreground))"
-              tick={{ fontSize: "0.75rem" }}
+              tick={{ fontSize: "0.65rem" }}
               angle={-40}
               textAnchor="end"
               height={46}
@@ -65,7 +68,7 @@ export function SalesOverview({ data }: SalesOverviewProps) {
             />
             <YAxis
               stroke="hsl(var(--muted-foreground))"
-              tick={{ fontSize: "0.75rem" }}
+              tick={{ fontSize: "0.65rem" }}
               width={36}
             />
             <Tooltip
@@ -107,7 +110,8 @@ export function TopProductsToday({ data }: TopProductsTodayProps) {
           </CardTitle>
           <div
             className={cn(
-              "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+              "flex shrink-0 items-center justify-center rounded-md",
+            dashboardSectionIconClass,
               "bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"
             )}
           >
@@ -115,7 +119,7 @@ export function TopProductsToday({ data }: TopProductsTodayProps) {
           </div>
         </CardHeader>
         <CardContent className={dashboardSectionChartContentClass}>
-          <div className="flex h-[200px] items-center justify-center text-xs text-muted-foreground">
+          <div className="flex h-[168px] items-center justify-center text-xs text-muted-foreground">
             No sales today
           </div>
         </CardContent>
@@ -137,7 +141,8 @@ export function TopProductsToday({ data }: TopProductsTodayProps) {
         </CardTitle>
         <div
           className={cn(
-            "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+            "flex shrink-0 items-center justify-center rounded-md",
+            dashboardSectionIconClass,
             "bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"
           )}
         >
@@ -145,7 +150,7 @@ export function TopProductsToday({ data }: TopProductsTodayProps) {
         </div>
       </CardHeader>
       <CardContent className={dashboardSectionChartContentClass}>
-        <ResponsiveContainer width="100%" height={200}>
+        <ResponsiveContainer width="100%" height={dashboardChartHeight}>
           <BarChart
             data={chartData}
             margin={{ top: 4, right: 4, left: -14, bottom: 2 }}
@@ -154,7 +159,7 @@ export function TopProductsToday({ data }: TopProductsTodayProps) {
             <XAxis
               dataKey="shortName"
               stroke="hsl(var(--muted-foreground))"
-              tick={{ fontSize: "0.75rem" }}
+              tick={{ fontSize: "0.65rem" }}
               interval={0}
               angle={-30}
               textAnchor="end"
@@ -162,7 +167,7 @@ export function TopProductsToday({ data }: TopProductsTodayProps) {
             />
             <YAxis
               stroke="hsl(var(--muted-foreground))"
-              tick={{ fontSize: "0.75rem" }}
+              tick={{ fontSize: "0.65rem" }}
               width={28}
               allowDecimals={false}
             />
@@ -263,7 +268,8 @@ export function SalesByCategory({ data }: CategorySalesProps) {
           </CardTitle>
           <div
             className={cn(
-              "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+              "flex shrink-0 items-center justify-center rounded-md",
+            dashboardSectionIconClass,
               "bg-violet-500/15 text-violet-700 dark:bg-violet-500/25 dark:text-violet-300"
             )}
           >
@@ -271,7 +277,7 @@ export function SalesByCategory({ data }: CategorySalesProps) {
           </div>
         </CardHeader>
         <CardContent className={dashboardSectionChartContentClass}>
-          <div className="flex h-[200px] items-center justify-center text-xs text-muted-foreground">
+          <div className="flex h-[168px] items-center justify-center text-xs text-muted-foreground">
             No sales data for today
           </div>
         </CardContent>
@@ -287,7 +293,8 @@ export function SalesByCategory({ data }: CategorySalesProps) {
         </CardTitle>
         <div
           className={cn(
-            "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+            "flex shrink-0 items-center justify-center rounded-md",
+            dashboardSectionIconClass,
             "bg-violet-500/15 text-violet-700 dark:bg-violet-500/25 dark:text-violet-300"
           )}
         >
@@ -295,8 +302,8 @@ export function SalesByCategory({ data }: CategorySalesProps) {
         </div>
       </CardHeader>
       <CardContent className={dashboardSectionChartContentClass}>
-        <div className="flex min-h-[176px] w-full min-w-0 flex-row items-center gap-1.5 sm:gap-2">
-          <div className="h-[176px] min-w-0 flex-[3] basis-0 sm:h-[200px]">
+        <div className="flex min-h-[152px] w-full min-w-0 flex-row items-center gap-1.5 sm:gap-2">
+          <div className="h-[152px] min-w-0 flex-[3] basis-0 sm:h-[168px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
                 <Pie
@@ -330,7 +337,7 @@ export function SalesByCategory({ data }: CategorySalesProps) {
             </ResponsiveContainer>
           </div>
 
-          <div className="flex max-h-[200px] min-h-0 w-[30%] max-w-[5.75rem] flex-shrink-0 flex-col gap-y-1.5 overflow-y-auto overflow-x-hidden overscroll-y-contain pr-0.5 sm:max-w-[6.75rem] sm:text-[0.625rem]">
+          <div className="flex max-h-[168px] min-h-0 w-[30%] max-w-[5.75rem] flex-shrink-0 flex-col gap-y-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pr-0.5 sm:max-w-[6.75rem] sm:text-[0.6rem]">
             <h4 className="text-[0.5rem] font-semibold uppercase tracking-wide text-muted-foreground sm:text-[0.5625rem]">
               Categories
             </h4>

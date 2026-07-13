@@ -16,7 +16,7 @@ export function EmployeesPageClient({ canCreate }: EmployeesPageClientProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <EmployeesHeader
         canCreate={canCreate}
         onEmployeeCreated={handleEmployeeCreated}

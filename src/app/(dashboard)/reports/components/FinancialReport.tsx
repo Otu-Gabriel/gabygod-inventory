@@ -86,7 +86,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
   const isProfit = showCostMetrics && data.summary.grossProfit >= 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {!showCostMetrics && (
         <p className="text-sm text-muted-foreground rounded-lg border bg-muted/30 px-4 py-3">
           Revenue and installments are shown. Cost, gross profit, and margin require the{" "}

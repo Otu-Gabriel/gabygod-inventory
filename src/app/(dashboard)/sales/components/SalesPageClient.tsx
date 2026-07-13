@@ -39,13 +39,13 @@ export function SalesPageClient({ canCreate }: SalesPageClientProps) {
   }, []);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-base font-semibold tracking-tight text-foreground sm:text-xl">
+          <h1 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
             Sales
           </h1>
-          <p className="text-xs text-muted-foreground sm:text-sm">
+          <p className="text-[0.65rem] text-muted-foreground sm:text-xs">
             Manage and track all sales transactions
           </p>
         </div>

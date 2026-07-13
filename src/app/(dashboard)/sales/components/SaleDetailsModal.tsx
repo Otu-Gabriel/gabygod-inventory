@@ -208,7 +208,7 @@ export function SaleDetailsModal({
           <DialogTitle>Sale Details - {sale.saleNumber}</DialogTitle>
           <DialogDescription>Complete information about this sale</DialogDescription>
         </DialogHeader>
-        <div className="space-y-6">
+        <div className="space-y-4">
           <div className="border-b pb-4 text-center">
             <h2 className="text-base font-semibold tracking-tight sm:text-xl">{companyName}</h2>
             {businessAddress && (

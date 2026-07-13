@@ -16,6 +16,8 @@ import {
   dashboardKpiCardContentClass,
   dashboardKpiCardHeaderClass,
   dashboardKpiCardTitleClass,
+  dashboardKpiValueClass,
+  dashboardKpiIconClass,
 } from "@/lib/dashboard-card";
 import { StatCardsSkeleton } from "@/components/ui/table-skeletons";
 
@@ -69,7 +71,8 @@ export const InstallmentStatisticsCards = forwardRef<InstallmentStatisticsCardsR
     const iconTile = (icon: ReactNode, className: string) => (
       <div
         className={cn(
-          "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+          "flex shrink-0 items-center justify-center rounded-md",
+          dashboardKpiIconClass,
           className
         )}
       >
@@ -78,7 +81,7 @@ export const InstallmentStatisticsCards = forwardRef<InstallmentStatisticsCardsR
     );
 
     return (
-      <div className="grid min-w-0 gap-3 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid min-w-0 gap-2.5 md:grid-cols-2 lg:grid-cols-4">
         <Card className={dashboardKpiCardClass}>
           <CardHeader className={dashboardKpiCardHeaderClass}>
             <CardTitle className={dashboardKpiCardTitleClass}>
@@ -90,7 +93,7 @@ export const InstallmentStatisticsCards = forwardRef<InstallmentStatisticsCardsR
             )}
           </CardHeader>
           <CardContent className={dashboardKpiCardContentClass}>
-            <div className="text-base font-bold tabular-nums tracking-tight text-foreground sm:text-lg">
+            <div className={dashboardKpiValueClass}>
               {stats.customersOnInstallment}
             </div>
             <p className="mt-1 text-xs font-medium text-primary">
@@ -111,7 +114,7 @@ export const InstallmentStatisticsCards = forwardRef<InstallmentStatisticsCardsR
             )}
           </CardHeader>
           <CardContent className={dashboardKpiCardContentClass}>
-            <div className="text-base font-bold tabular-nums tracking-tight text-foreground sm:text-lg">
+            <div className={dashboardKpiValueClass}>
               {formatCurrency(stats.totalAmountToBePaid)}
             </div>
             <p className="mt-1 text-xs font-medium text-primary">
@@ -132,7 +135,7 @@ export const InstallmentStatisticsCards = forwardRef<InstallmentStatisticsCardsR
             )}
           </CardHeader>
           <CardContent className={dashboardKpiCardContentClass}>
-            <div className="text-base font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400 sm:text-lg">
+            <div className={cn(dashboardKpiValueClass, "text-emerald-600 dark:text-emerald-400")}>
               {formatCurrency(stats.amountPaid)}
             </div>
             <p className="mt-1 text-xs font-medium text-muted-foreground">
@@ -152,7 +155,7 @@ export const InstallmentStatisticsCards = forwardRef<InstallmentStatisticsCardsR
             )}
           </CardHeader>
           <CardContent className={dashboardKpiCardContentClass}>
-            <div className="text-base font-bold tabular-nums tracking-tight text-amber-600 dark:text-amber-400 sm:text-lg">
+            <div className={cn(dashboardKpiValueClass, "text-amber-600 dark:text-amber-400")}>
               {formatCurrency(stats.amountReceivable)}
             </div>
             <p className="mt-1 text-xs font-medium text-muted-foreground">
