@@ -19,7 +19,7 @@ import { RecordPaymentModal } from "./RecordPaymentModal";
 import { InstallmentDetailsModal } from "./InstallmentDetailsModal";
 import { useSession } from "next-auth/react";
 import { Permission } from "@prisma/client";
-import { hasPermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { CardTableSkeleton } from "@/components/ui/table-skeletons";
 import { formatSaleNumberShort } from "@/lib/sale-number";
 import { cn } from "@/lib/utils";

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { sendUserVerificationEmail } from "@/lib/email-verification";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -66,9 +67,11 @@ export async function PUT(request: NextRequest) {
     const body = await request.json();
     const { name, email } = body;
 
-    if (email && email !== ctx.session.user.email) {
+    const normalizedEmail = email?.toLowerCase().trim();
+
+    if (normalizedEmail && normalizedEmail !== ctx.session.user.email) {
       const existingUser = await prisma.user.findUnique({
-        where: { email },
+        where: { email: normalizedEmail },
       });
 
       if (existingUser) {
@@ -84,11 +87,19 @@ export async function PUT(request: NextRequest) {
       select: { name: true, email: true },
     });
 
+    const emailChanged =
+      Boolean(normalizedEmail) && normalizedEmail !== oldUser?.email;
+
     const updatedUser = await prisma.user.update({
       where: { id: ctx.userId },
       data: {
         ...(name && { name }),
-        ...(email && { email }),
+        ...(normalizedEmail && { email: normalizedEmail }),
+        ...(emailChanged && {
+          emailVerifiedAt: null,
+          emailVerificationToken: null,
+          emailVerificationExpires: null,
+        }),
       },
       select: {
         id: true,
@@ -104,11 +115,26 @@ export async function PUT(request: NextRequest) {
     const changes: Record<string, any> = {};
     if (oldUser) {
       if (name && name !== oldUser.name) changes.name = { from: oldUser.name, to: name };
-      if (email && email !== oldUser.email) changes.email = { from: oldUser.email, to: email };
+      if (email && email !== oldUser.email) changes.email = { from: oldUser.email, to: normalizedEmail };
     }
     await auditLogger.profileUpdated(ctx.userId, changes, metadata);
 
-    return NextResponse.json(updatedUser);
+    if (emailChanged) {
+      try {
+        await sendUserVerificationEmail({
+          userId: updatedUser.id,
+          email: updatedUser.email,
+          name: updatedUser.name,
+        });
+      } catch (mailError) {
+        console.error("Failed to send verification after email change:", mailError);
+      }
+    }
+
+    return NextResponse.json({
+      ...updatedUser,
+      emailVerificationRequired: emailChanged,
+    });
   } catch (error) {
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });

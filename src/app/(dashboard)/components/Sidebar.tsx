@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Permission } from "@prisma/client";
-import { hasPermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { useSidebar } from "./SidebarContext";
 import { Button } from "@/components/ui/button";
 import { useSystemSettings } from "@/hooks/useSystemSettings";

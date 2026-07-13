@@ -7,6 +7,7 @@ import { auditLogger, getRequestMetadata } from "@/lib/audit";
 import { validatePassword } from "@/lib/password-policy";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { requireLimit } from "@/lib/entitlements";
+import { sendUserVerificationEmail } from "@/lib/email-verification";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -123,7 +124,7 @@ export async function POST(request: NextRequest) {
     }
 
     const existingUser = await prisma.user.findUnique({
-      where: { email },
+      where: { email: normalizedEmail },
     });
 
     if (existingUser) {
@@ -133,12 +134,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const normalizedEmail = email.toLowerCase().trim();
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const user = await prisma.user.create({
       data: {
         name,
-        email,
+        email: normalizedEmail,
         password: hashedPassword,
         role: role as Role,
         permissions: (permissions || []) as Permission[],
@@ -168,6 +170,16 @@ export async function POST(request: NextRequest) {
       user.name,
       metadata
     );
+
+    try {
+      await sendUserVerificationEmail({
+        userId: user.id,
+        email: user.email,
+        name: user.name,
+      });
+    } catch (mailError) {
+      console.error("Failed to send verification email for new user:", mailError);
+    }
 
     return NextResponse.json(user, { status: 201 });
   } catch (error) {

@@ -73,7 +73,9 @@ export function ProfileSettings() {
 
       if (response.ok) {
         toast.success("Profile updated", {
-          description: "Your name and email have been saved.",
+          description: data.emailVerificationRequired
+            ? "Your new email must be verified. Check your inbox for a link."
+            : "Your name and email have been saved.",
         });
         // Update session if email changed
         if (data.email && data.email !== session?.user?.email) {

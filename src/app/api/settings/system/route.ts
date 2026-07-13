@@ -36,7 +36,6 @@ export async function GET() {
         dateFormat: "MM/DD/YYYY",
         timeFormat: "12h",
         language: "en",
-        uiFontScale: 90,
       },
       { headers: { "Cache-Control": "no-store, max-age=0" } }
     );
@@ -72,7 +71,6 @@ export async function PUT(request: NextRequest) {
       dateFormat,
       timeFormat,
       language,
-      uiFontScale,
       dailySummaryEnabled,
       dailySummaryEmail,
       dailySummaryTime,
@@ -100,15 +98,6 @@ export async function PUT(request: NextRequest) {
     }
     if (language && !validLanguages.includes(language)) {
       return NextResponse.json({ error: "Invalid language" }, { status: 400 });
-    }
-    if (uiFontScale !== undefined) {
-      const n = Number(uiFontScale);
-      if (!Number.isInteger(n) || n < 75 || n > 120) {
-        return NextResponse.json(
-          { error: "UI font scale must be an integer between 75 and 120" },
-          { status: 400 }
-        );
-      }
     }
 
     const hmRe = /^([01]?\d|2[0-3]):[0-5]\d$/;
@@ -155,7 +144,6 @@ export async function PUT(request: NextRequest) {
         ...(dateFormat && { dateFormat }),
         ...(timeFormat && { timeFormat }),
         ...(language && { language }),
-        ...(uiFontScale !== undefined && { uiFontScale: Number(uiFontScale) }),
         ...(dailySummaryEnabled !== undefined && {
           dailySummaryEnabled: Boolean(dailySummaryEnabled),
         }),
@@ -185,7 +173,6 @@ export async function PUT(request: NextRequest) {
         dateFormat: dateFormat || "MM/DD/YYYY",
         timeFormat: timeFormat || "12h",
         language: language || "en",
-        uiFontScale: uiFontScale !== undefined ? Number(uiFontScale) : 90,
         dailySummaryEnabled: Boolean(dailySummaryEnabled),
         dailySummaryEmail: dailySummaryEmail
           ? String(dailySummaryEmail).trim() || null

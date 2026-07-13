@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -11,15 +12,25 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useUserPreferences } from "@/contexts/UserPreferencesContext";
+import type { ThemePreference } from "@/lib/user-preferences";
 
 export function ThemeToggle({ className }: { className?: string }) {
-  const { setTheme, theme } = useTheme();
+  const { setTheme } = useTheme();
+  const { data: session } = useSession();
+  const { updatePreferences } = useUserPreferences();
   const [mounted, setMounted] = React.useState(false);
 
-  // useEffect only runs on the client, so now we can safely show the UI
   React.useEffect(() => {
     setMounted(true);
   }, []);
+
+  const handleThemeChange = (theme: ThemePreference) => {
+    setTheme(theme);
+    if (session?.user?.id) {
+      void updatePreferences({ themePreference: theme });
+    }
+  };
 
   if (!mounted) {
     return (
@@ -40,15 +51,15 @@ export function ThemeToggle({ className }: { className?: string }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => setTheme("light")}>
+        <DropdownMenuItem onClick={() => handleThemeChange("light")}>
           <Sun className="mr-2 h-4 w-4" />
           <span>Light</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("dark")}>
+        <DropdownMenuItem onClick={() => handleThemeChange("dark")}>
           <Moon className="mr-2 h-4 w-4" />
           <span>Dark</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("system")}>
+        <DropdownMenuItem onClick={() => handleThemeChange("system")}>
           <span className="mr-2 h-4 w-4">💻</span>
           <span>System</span>
         </DropdownMenuItem>

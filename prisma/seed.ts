@@ -169,6 +169,7 @@ async function main() {
       role: Role.ADMIN,
       userKind: UserKind.TENANT_USER,
       organizationId: defaultOrg.id,
+      emailVerifiedAt: new Date(),
     },
     create: {
       email: "admin@example.com",
@@ -178,6 +179,7 @@ async function main() {
       userKind: UserKind.TENANT_USER,
       organizationId: defaultOrg.id,
       permissions: allPermissions,
+      emailVerifiedAt: new Date(),
     },
   });
 
@@ -188,6 +190,7 @@ async function main() {
       platformPermissions: allPlatformPerms,
       organizationId: null,
       permissions: [],
+      emailVerifiedAt: new Date(),
     },
     create: {
       email: "platform@reneset.com",
@@ -198,6 +201,7 @@ async function main() {
       platformPermissions: allPlatformPerms,
       organizationId: null,
       permissions: [],
+      emailVerifiedAt: new Date(),
     },
   });
 
@@ -207,6 +211,12 @@ async function main() {
       userKind: UserKind.TENANT_USER,
     },
     data: { permissions: allPermissions },
+  });
+
+  // Existing accounts created before email verification are treated as verified.
+  await prisma.user.updateMany({
+    where: { emailVerifiedAt: null },
+    data: { emailVerifiedAt: new Date() },
   });
 
   console.log("Tenant admin:", tenantAdmin.email, "(password: admin123)");

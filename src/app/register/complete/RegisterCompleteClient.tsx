@@ -25,7 +25,9 @@ export function RegisterCompleteClient() {
       .then((data) => {
         if (data.success) {
           setStatus("success");
-          setMessage("Payment confirmed. You can now sign in.");
+          setMessage(
+            "Payment confirmed. Check your email to verify your account, then sign in."
+          );
         } else {
           setStatus("error");
           setMessage(data.error || "Payment verification failed");
@@ -50,7 +52,19 @@ export function RegisterCompleteClient() {
         </CardHeader>
         <CardContent>
           {status !== "loading" && (
-            <Button className="w-full" onClick={() => router.push("/login")}>
+            <Button
+              className="w-full"
+              onClick={() => router.push("/verify-email")}
+            >
+              Verify email
+            </Button>
+          )}
+          {status === "success" && (
+            <Button
+              variant="outline"
+              className="mt-2 w-full"
+              onClick={() => router.push("/login")}
+            >
               Go to login
             </Button>
           )}

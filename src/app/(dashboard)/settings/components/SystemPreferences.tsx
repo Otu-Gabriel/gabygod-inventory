@@ -36,19 +36,6 @@ import {
   dashboardPageSpacingClass,
 } from "@/lib/dashboard-card";
 
-const UI_FONT_SCALE_OPTIONS: { value: string; label: string }[] = [
-  { value: "75", label: "75% — Minimum" },
-  { value: "80", label: "80% — Very compact" },
-  { value: "85", label: "85% — Compact" },
-  { value: "90", label: "90% — Slightly smaller (default)" },
-  { value: "95", label: "95% — Balanced" },
-  { value: "100", label: "100% — Browser default" },
-  { value: "105", label: "105% — Slightly larger" },
-  { value: "110", label: "110% — Large" },
-  { value: "115", label: "115% — Very large" },
-  { value: "120", label: "120% — Largest" },
-];
-
 const DAILY_SUMMARY_TIMEZONES: { value: string; label: string }[] = [
   { value: "UTC", label: "UTC" },
   { value: "Africa/Accra", label: "Ghana (Accra)" },
@@ -86,7 +73,6 @@ export function SystemPreferences() {
     timeFormat: "12h",
     currency: "USD",
     language: "en",
-    uiFontScale: 90,
     dailySummaryEnabled: false,
     dailySummaryEmail: null as string | null,
     dailySummaryTime: "09:00",
@@ -113,7 +99,6 @@ export function SystemPreferences() {
         timeFormat: settings.timeFormat,
         currency: settings.currency,
         language: settings.language,
-        uiFontScale: settings.uiFontScale,
         dailySummaryEnabled: settings.dailySummaryEnabled,
         dailySummaryEmail: settings.dailySummaryEmail,
         dailySummaryTime: settings.dailySummaryTime,
@@ -622,53 +607,6 @@ export function SystemPreferences() {
                 <SelectItem value="ja">日本語</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* UI density — root rem scale (all users) */}
-      <Card className={dashboardFormCardClass}>
-        <CardHeader className={dashboardFormCardHeaderClass}>
-          <CardTitle className={dashboardFormCardTitleClass}>Interface & density</CardTitle>
-          <CardDescription className={dashboardFormCardDescriptionClass}>
-            Adjust app-wide text size. This scales the whole interface proportionally
-            for everyone. Changes apply after you save and the page reloads.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className={dashboardFormCardContentClass}>
-          <div className="space-y-2">
-            <Label className="text-xs" htmlFor="uiFontScale">Text / UI size</Label>
-            <Select
-              value={String(preferences.uiFontScale)}
-              onValueChange={(value) =>
-                setPreferences({
-                  ...preferences,
-                  uiFontScale: parseInt(value, 10),
-                })
-              }
-            >
-              <SelectTrigger id="uiFontScale" className="w-full max-w-md">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {!UI_FONT_SCALE_OPTIONS.some(
-                  (o) => o.value === String(preferences.uiFontScale)
-                ) ? (
-                  <SelectItem value={String(preferences.uiFontScale)}>
-                    {preferences.uiFontScale}% (current)
-                  </SelectItem>
-                ) : null}
-                {UI_FONT_SCALE_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground max-w-md">
-              Uses the browser’s base size (usually 16px) as 100%. Lower values
-              make tables and forms more compact; higher values improve readability.
-            </p>
           </div>
         </CardContent>
       </Card>

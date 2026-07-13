@@ -18,6 +18,7 @@ import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 import { PLATFORM_CURRENCIES, getCurrencyMeta } from "@/lib/platform-currency";
 import type { PlatformSettingsData } from "@/lib/platform-settings";
+import { AppearanceSettings } from "@/app/(dashboard)/settings/components/AppearanceSettings";
 
 interface PlatformAccount {
   id: string;
@@ -175,12 +176,13 @@ export default function PlatformSettingsPage() {
     <div className="space-y-6">
       <PlatformPageHeader
         title="Settings"
-        description="Manage your platform admin account, profile, password, and billing currency."
+        description="Manage your platform admin account, profile, appearance, password, and billing currency."
       />
 
       <Tabs defaultValue="profile" className="space-y-6">
-        <TabsList className="grid w-full max-w-lg grid-cols-3">
+        <TabsList className="grid w-full max-w-2xl grid-cols-2 sm:grid-cols-4">
           <TabsTrigger value="profile">Profile</TabsTrigger>
+          <TabsTrigger value="appearance">Appearance</TabsTrigger>
           <TabsTrigger value="account">Account</TabsTrigger>
           <TabsTrigger value="billing">Billing</TabsTrigger>
         </TabsList>
@@ -306,6 +308,10 @@ export default function PlatformSettingsPage() {
               </Card>
             </>
           )}
+        </TabsContent>
+
+        <TabsContent value="appearance">
+          <AppearanceSettings />
         </TabsContent>
 
         <TabsContent value="account">

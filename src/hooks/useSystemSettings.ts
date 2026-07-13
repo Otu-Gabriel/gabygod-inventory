@@ -12,8 +12,6 @@ interface SystemSettings {
   dateFormat: string;
   timeFormat: string;
   language: string;
-  /** Root font size as % of browser default; scales all `rem` typography */
-  uiFontScale: number;
   dailySummaryEnabled: boolean;
   dailySummaryEmail: string | null;
   dailySummaryTime: string;
@@ -21,7 +19,6 @@ interface SystemSettings {
 }
 
 function normalizeSystemSettings(data: Record<string, unknown>): SystemSettings {
-  const scale = data.uiFontScale;
   return {
     companyName: (data.companyName as string) || "GabyGod Technologies",
     logoUrl: (data.logoUrl as string | null) ?? null,
@@ -32,7 +29,6 @@ function normalizeSystemSettings(data: Record<string, unknown>): SystemSettings 
     dateFormat: (data.dateFormat as string) || "MM/DD/YYYY",
     timeFormat: (data.timeFormat as string) || "12h",
     language: (data.language as string) || "en",
-    uiFontScale: typeof scale === "number" && Number.isFinite(scale) ? scale : 90,
     dailySummaryEnabled: Boolean(data.dailySummaryEnabled),
     dailySummaryEmail:
       (data.dailySummaryEmail as string | null | undefined) ?? null,

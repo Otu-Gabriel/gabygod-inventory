@@ -1,11 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyTransaction } from "@/lib/paystack";
-import {
-  OrganizationStatus,
-  SubscriptionStatus,
-} from "@prisma/client";
-import { limitsFromPlan } from "@/lib/organization-limits";
+import { applySuccessfulSubscriptionPayment } from "@/lib/subscription-payment";
 
 export async function GET(request: NextRequest) {
   const reference = request.nextUrl.searchParams.get("reference");
@@ -16,7 +12,7 @@ export async function GET(request: NextRequest) {
   try {
     const payment = await prisma.subscriptionPayment.findUnique({
       where: { paystackReference: reference },
-      include: { organization: { include: { plan: true } } },
+      include: { organization: true },
     });
 
     if (!payment) {
@@ -35,27 +31,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const plan = payment.organization.plan;
-    const limits = plan ? limitsFromPlan(plan) : payment.organization.limits;
-
-    await prisma.$transaction([
-      prisma.subscriptionPayment.update({
-        where: { id: payment.id },
-        data: {
-          status: "success",
-          paidAt: verified.paid_at ? new Date(verified.paid_at) : new Date(),
-        },
-      }),
-      prisma.organization.update({
-        where: { id: payment.organizationId },
-        data: {
-          subscriptionStatus: SubscriptionStatus.ACTIVE,
-          status: OrganizationStatus.ACTIVE,
-          paystackCustomerCode: verified.customer?.customer_code ?? undefined,
-          limits: limits as object,
-        },
-      }),
-    ]);
+    await applySuccessfulSubscriptionPayment(payment, {
+      paystackCustomerCode: verified.customer?.customer_code,
+      paidAt: verified.paid_at ? new Date(verified.paid_at) : new Date(),
+    });
 
     return NextResponse.json({ success: true, status: "success" });
   } catch (error) {

@@ -229,6 +229,14 @@ model User {
   platformPermissions PlatformPermission[]
   organizationId      String?
   organization        Organization?        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  emailVerifiedAt     DateTime?
+  emailVerificationToken     String?   @unique
+  emailVerificationExpires   DateTime?
+  passwordResetToken         String?   @unique
+  passwordResetExpires       DateTime?
+  /// Personal display preferences (not org-wide)
+  uiFontScale                Int       @default(90)
+  themePreference            String    @default("system")
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   sales               Sale[]

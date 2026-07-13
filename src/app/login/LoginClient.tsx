@@ -18,11 +18,21 @@ import { Grid3x3 } from "lucide-react";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
 import { cn } from "@/lib/utils";
 
+const EMAIL_NOT_VERIFIED_ERROR = "EMAIL_NOT_VERIFIED";
+
 type Props = {
   showIdleExpired?: boolean;
+  showRegisteredHint?: boolean;
+  showVerifiedHint?: boolean;
+  showResetHint?: boolean;
 };
 
-export function LoginClient({ showIdleExpired }: Props) {
+export function LoginClient({
+  showIdleExpired,
+  showRegisteredHint,
+  showVerifiedHint,
+  showResetHint,
+}: Props) {
   const router = useRouter();
   const { settings } = useSystemSettings();
   const [email, setEmail] = useState("");
@@ -47,7 +57,13 @@ export function LoginClient({ showIdleExpired }: Props) {
       });
 
       if (result?.error) {
-        setError("Invalid email or password");
+        if (result.error === EMAIL_NOT_VERIFIED_ERROR) {
+          setError(
+            "Please verify your email before signing in. Check your inbox or resend the link."
+          );
+        } else {
+          setError("Invalid email or password");
+        }
       } else {
         const session = await getSession();
         if (session?.user?.userKind === "PLATFORM_ADMIN") {
@@ -131,6 +147,40 @@ export function LoginClient({ showIdleExpired }: Props) {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {showResetHint && (
+            <div
+              role="status"
+              className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm"
+            >
+              <p className="font-medium text-foreground">Password reset</p>
+              <p className="mt-1 text-muted-foreground leading-relaxed">
+                Your password was updated successfully. Sign in with your new
+                password.
+              </p>
+            </div>
+          )}
+          {showVerifiedHint && (
+            <div
+              role="status"
+              className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm"
+            >
+              <p className="font-medium text-foreground">Email verified</p>
+              <p className="mt-1 text-muted-foreground leading-relaxed">
+                You can now sign in with your credentials.
+              </p>
+            </div>
+          )}
+          {showRegisteredHint && (
+            <div
+              role="status"
+              className="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
+            >
+              <p className="font-medium text-foreground">Check your email</p>
+              <p className="mt-1 text-muted-foreground leading-relaxed">
+                We sent a verification link. Confirm your email before signing in.
+              </p>
+            </div>
+          )}
           {showIdleExpired && (
             <div
               role="status"
@@ -158,7 +208,15 @@ export function LoginClient({ showIdleExpired }: Props) {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="password">Password</Label>
+                <a
+                  href="/forgot-password"
+                  className="text-xs text-primary underline-offset-2 hover:underline"
+                >
+                  Forgot password?
+                </a>
+              </div>
               <PasswordInput
                 id="password"
                 placeholder="••••••••"
@@ -175,6 +233,10 @@ export function LoginClient({ showIdleExpired }: Props) {
               New business?{" "}
               <a href="/register" className="text-primary underline">
                 Create an account
+              </a>
+              {" · "}
+              <a href="/verify-email" className="text-primary underline">
+                Verify email
               </a>
             </p>
           </form>

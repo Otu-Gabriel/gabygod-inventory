@@ -25,6 +25,11 @@ import {
 import { cn } from "@/lib/utils";
 import { formatPlatformMoney } from "@/lib/platform-currency";
 import {
+  getPasswordPolicyText,
+  validatePassword,
+  type PasswordValidationResult,
+} from "@/lib/password-policy";
+import {
   REGISTRATION_MODE_META,
   sortRegistrationModes,
   type RegistrationModeValue,
@@ -118,6 +123,8 @@ export default function RegisterPage() {
   const [ownerName, setOwnerName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordValidation, setPasswordValidation] =
+    useState<PasswordValidationResult | null>(null);
   const [couponCode, setCouponCode] = useState("");
   const [registrationChoice, setRegistrationChoice] = useState<
     RegistrationModeValue | ""
@@ -159,6 +166,14 @@ export default function RegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    const validation = validatePassword(password);
+    if (!validation.isValid) {
+      setPasswordValidation(validation);
+      setError(validation.errors.join(". "));
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -177,7 +192,11 @@ export default function RegisterPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Registration failed");
+        const message =
+          Array.isArray(data.details) && data.details.length > 0
+            ? data.details.join(". ")
+            : data.error || "Registration failed";
+        setError(message);
         return;
       }
 
@@ -186,7 +205,9 @@ export default function RegisterPage() {
         return;
       }
 
-      router.push("/login?registered=1");
+      router.push(
+        `/verify-email?email=${encodeURIComponent(email)}&registered=1`
+      );
     } catch {
       setError("An error occurred. Please try again.");
     } finally {
@@ -233,6 +254,8 @@ export default function RegisterPage() {
       </div>
     );
   }
+
+  const passwordReady = password.length > 0 && (passwordValidation?.isValid ?? false);
 
   const submitLabel =
     registrationChoice === "PAY_BEFORE_ACCESS"
@@ -426,11 +449,16 @@ export default function RegisterPage() {
                   <PasswordInput
                     id="password"
                     className="h-9 text-sm"
-                    placeholder="••••••••"
+                    placeholder="Create a strong password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    onValidationChange={setPasswordValidation}
+                    showPolicy
                     required
                   />
+                  <p className="text-[0.65rem] leading-relaxed text-muted-foreground">
+                    {getPasswordPolicyText()}
+                  </p>
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="coupon" className="text-xs">
@@ -467,6 +495,7 @@ export default function RegisterPage() {
                 !ownerName ||
                 !email ||
                 !password ||
+                !passwordReady ||
                 (enabledModes.length > 1 && !registrationChoice) ||
                 (showPlanPicker && !planId)
               }

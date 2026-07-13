@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Download, Loader2 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { Permission } from "@prisma/client";
-import { hasPermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 
 type ReportType = "sales" | "inventory" | "employees" | "financial";
 

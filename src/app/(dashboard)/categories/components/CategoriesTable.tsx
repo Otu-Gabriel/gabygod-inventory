@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Edit, Trash2, Search, Plus, Upload, Loader2 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { Permission } from "@prisma/client";
-import { hasPermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { TablePageSkeleton } from "@/components/ui/table-skeletons";
 import {
   dashboardSectionCardClass,

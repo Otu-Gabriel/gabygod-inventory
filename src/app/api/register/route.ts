@@ -9,18 +9,13 @@ import { getPlatformSettings } from "@/lib/platform-settings";
 import { prisma } from "@/lib/prisma";
 
 import { RegistrationMode } from "@prisma/client";
-
 import {
-
   generatePaymentReference,
-
   getPaystackPublicKey,
-
   initializeTransaction,
-
 } from "@/lib/paystack";
-
 import { getEnabledRegistrationModes } from "@/lib/registration-modes";
+import { sendUserVerificationEmail } from "@/lib/email-verification";
 
 
 
@@ -165,32 +160,28 @@ export async function POST(request: NextRequest) {
 
 
     const result = await registerOrganization({
-
       organizationName,
-
       ownerName,
-
       email,
-
       password,
-
       couponCode,
-
       planId,
-
       registrationChoice: registrationChoice as RegistrationMode | undefined,
-
     });
 
+    let verificationEmailSent = false;
+    try {
+      const mail = await sendUserVerificationEmail({
+        userId: result.userId,
+        email: email.toLowerCase().trim(),
+        name: ownerName.trim(),
+      });
+      verificationEmailSent = mail.sent;
+    } catch (mailError) {
+      console.error("Failed to send verification email:", mailError);
+    }
 
-
-    if (
-
-      result.requiresPayment &&
-
-      result.plan
-
-    ) {
+    if (result.requiresPayment && result.plan) {
 
       const reference = generatePaymentReference("reg");
 
@@ -271,37 +262,26 @@ export async function POST(request: NextRequest) {
 
 
       return NextResponse.json({
-
         success: true,
-
         requiresPayment: true,
-
+        requiresEmailVerification: true,
+        verificationEmailSent,
         authorizationUrl: paystack.authorization_url,
-
         reference,
-
         organizationId: result.organizationId,
-
       });
-
     }
 
-
-
     return NextResponse.json({
-
       success: true,
-
       requiresPayment: false,
-
+      requiresEmailVerification: true,
+      verificationEmailSent,
       organizationId: result.organizationId,
-
       subscriptionStatus: result.subscriptionStatus,
-
       trialEndsAt: result.trialEndsAt,
-
-      message: "Registration successful. You can now sign in.",
-
+      message:
+        "Registration successful. Check your email to verify your account before signing in.",
     });
 
   } catch (error) {

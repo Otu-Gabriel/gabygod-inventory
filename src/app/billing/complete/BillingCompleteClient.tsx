@@ -38,11 +38,11 @@ export function BillingCompleteClient() {
         <CardHeader>
           <CardTitle>
             {status === "loading" && "Processing payment..."}
-            {status === "success" && "Subscription active"}
+            {status === "success" && "Payment successful"}
             {status === "error" && "Payment failed"}
           </CardTitle>
           <CardDescription>
-            {status === "success" && "Redirecting to dashboard..."}
+            {status === "success" && "Your subscription has been updated. Redirecting to dashboard..."}
             {status === "error" && "Please try again from the billing page."}
           </CardDescription>
         </CardHeader>

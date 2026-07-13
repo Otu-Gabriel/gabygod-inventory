@@ -1,6 +1,6 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { Permission } from "@prisma/client";
+import { Permission, Role } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { SettingsPageClient } from "./components/SettingsPageClient";
@@ -21,11 +21,13 @@ export default async function SettingsPage() {
     session.user.permissions,
     Permission.MANAGE_SYSTEM_SETTINGS
   );
+  const canChangePlan = session.user.role === Role.ADMIN;
 
   return (
     <SettingsPageClient
       canViewAccountInfo={canViewAccountInfo}
       canManageSystemSettings={canManageSystemSettings}
+      canChangePlan={canChangePlan}
     />
   );
 }

@@ -16,7 +16,7 @@ import { formatDate } from "@/lib/utils";
 import { Edit, Trash2, Search, Shield, User, Plus, Eye } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { Permission, Role } from "@prisma/client";
-import { hasPermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { AddUserModal } from "./AddUserModal";
 import { EditUserModal } from "./EditUserModal";
 import { UserDetailsModal } from "./UserDetailsModal";

@@ -17,7 +17,7 @@ import { Edit, Trash2, Eye, Plus } from "lucide-react";
 import { AddSaleModal } from "./AddSaleModal";
 import { useSession } from "next-auth/react";
 import { Permission, Role } from "@prisma/client";
-import { hasPermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { SaleDetailsModal } from "./SaleDetailsModal";
 import { EditSaleModal } from "./EditSaleModal";
 import { saleItemLineCogs } from "@/lib/product-variations";

@@ -1,11 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyPaystackWebhookSignature } from "@/lib/paystack";
-import {
-  OrganizationStatus,
-  SubscriptionStatus,
-} from "@prisma/client";
-import { limitsFromPlan } from "@/lib/organization-limits";
+import { applySuccessfulSubscriptionPayment } from "@/lib/subscription-payment";
 
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
@@ -21,6 +17,7 @@ export async function POST(request: NextRequest) {
       reference?: string;
       status?: string;
       customer?: { customer_code?: string };
+      paid_at?: string;
     };
   };
 
@@ -31,29 +28,14 @@ export async function POST(request: NextRequest) {
   ) {
     const payment = await prisma.subscriptionPayment.findUnique({
       where: { paystackReference: event.data.reference },
-      include: { organization: { include: { plan: true } } },
+      include: { organization: true },
     });
 
     if (payment && payment.status !== "success") {
-      const plan = payment.organization.plan;
-      const limits = plan ? limitsFromPlan(plan) : payment.organization.limits;
-
-      await prisma.$transaction([
-        prisma.subscriptionPayment.update({
-          where: { id: payment.id },
-          data: { status: "success", paidAt: new Date() },
-        }),
-        prisma.organization.update({
-          where: { id: payment.organizationId },
-          data: {
-            subscriptionStatus: SubscriptionStatus.ACTIVE,
-            status: OrganizationStatus.ACTIVE,
-            paystackCustomerCode:
-              event.data.customer?.customer_code ?? undefined,
-            limits: limits as object,
-          },
-        }),
-      ]);
+      await applySuccessfulSubscriptionPayment(payment, {
+        paystackCustomerCode: event.data.customer?.customer_code,
+        paidAt: event.data.paid_at ? new Date(event.data.paid_at) : new Date(),
+      });
     }
   }
 

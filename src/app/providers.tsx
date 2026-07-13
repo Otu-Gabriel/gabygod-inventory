@@ -3,6 +3,7 @@
 import { SessionProvider } from "next-auth/react";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/sonner";
+import { UserPreferencesProvider } from "@/contexts/UserPreferencesContext";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -13,8 +14,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
       disableTransitionOnChange
     >
       <SessionProvider>
-        {children}
-        <Toaster />
+        <UserPreferencesProvider>
+          {children}
+          <Toaster />
+        </UserPreferencesProvider>
       </SessionProvider>
     </ThemeProvider>
   );

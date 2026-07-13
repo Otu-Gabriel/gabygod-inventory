@@ -41,6 +41,10 @@ export default async function DashboardLayout({
     }
   }
 
+  if (!session.user.emailVerified) {
+    redirect("/verify-email");
+  }
+
   return (
     <SidebarProvider>
       <div className="flex h-screen overflow-hidden">

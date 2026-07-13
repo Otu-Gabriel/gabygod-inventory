@@ -10,6 +10,17 @@ import {
   UserKind,
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import {
+  isEmailVerified,
+  EMAIL_NOT_VERIFIED_ERROR,
+} from "./email-verification-shared";
+
+export { EMAIL_NOT_VERIFIED_ERROR };
+export {
+  hasPermission,
+  hasAnyPermission,
+  hasPlatformPermission,
+} from "./permissions";
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -59,7 +70,10 @@ export const authOptions: NextAuthOptions = {
           if (user.organization.status === OrganizationStatus.SUSPENDED) {
             throw new Error("Your organization has been suspended");
           }
-          // Allow login for pending payment — dashboard will redirect to billing
+
+          if (!isEmailVerified(user)) {
+            throw new Error(EMAIL_NOT_VERIFIED_ERROR);
+          }
         }
 
         return {
@@ -74,6 +88,7 @@ export const authOptions: NextAuthOptions = {
           organizationName: user.organization?.name ?? null,
           organizationSlug: user.organization?.slug ?? null,
           subscriptionStatus: user.organization?.subscriptionStatus ?? null,
+          emailVerified: isEmailVerified(user),
         };
       },
     }),
@@ -89,6 +104,7 @@ export const authOptions: NextAuthOptions = {
         token.organizationId = user.organizationId ?? null;
         token.organizationName = user.organizationName ?? null;
         token.subscriptionStatus = user.subscriptionStatus ?? null;
+        token.emailVerified = user.emailVerified ?? false;
       }
       return token;
     },
@@ -105,6 +121,7 @@ export const authOptions: NextAuthOptions = {
           (token.organizationName as string) ?? null;
         session.user.subscriptionStatus =
           (token.subscriptionStatus as SubscriptionStatus) ?? null;
+        session.user.emailVerified = Boolean(token.emailVerified);
       }
       return session;
     },
@@ -117,33 +134,3 @@ export const authOptions: NextAuthOptions = {
   },
   secret: process.env.NEXTAUTH_SECRET,
 };
-
-export function hasPermission(
-  userPermissions: Permission[],
-  requiredPermission: Permission
-): boolean {
-  return (
-    userPermissions.includes(Permission.FULL_ACCESS) ||
-    userPermissions.includes(requiredPermission)
-  );
-}
-
-export function hasAnyPermission(
-  userPermissions: Permission[],
-  requiredPermissions: Permission[]
-): boolean {
-  if (userPermissions.includes(Permission.FULL_ACCESS)) {
-    return true;
-  }
-  return requiredPermissions.some((perm) => userPermissions.includes(perm));
-}
-
-export function hasPlatformPermission(
-  perms: PlatformPermission[],
-  required: PlatformPermission
-): boolean {
-  return (
-    perms.includes(PlatformPermission.FULL_PLATFORM_ACCESS) ||
-    perms.includes(required)
-  );
-}
