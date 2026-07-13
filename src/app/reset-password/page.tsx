@@ -1,5 +1,16 @@
+import { Suspense } from "react";
 import { ResetPasswordClient } from "./ResetPasswordClient";
 
 export default function ResetPasswordPage() {
-  return <ResetPasswordClient />;
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center">
+          Loading reset form...
+        </div>
+      }
+    >
+      <ResetPasswordClient />
+    </Suspense>
+  );
 }
