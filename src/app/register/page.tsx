@@ -70,7 +70,8 @@ const MODE_STYLES: Record<
   FREE_TIER: {
     icon: Gift,
     accent: "hover:border-emerald-500/40 hover:bg-emerald-500/[0.04]",
-    selected: "border-emerald-500/70 bg-emerald-500/[0.08] ring-1 ring-emerald-500/25",
+    selected:
+      "border-emerald-500/70 bg-emerald-500/[0.08] ring-1 ring-emerald-500/25",
     iconBg: "bg-emerald-500/10",
     iconColor: "text-emerald-600 dark:text-emerald-400",
     badge: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
@@ -78,7 +79,8 @@ const MODE_STYLES: Record<
   FREE_TRIAL: {
     icon: Timer,
     accent: "hover:border-amber-500/40 hover:bg-amber-500/[0.04]",
-    selected: "border-amber-500/70 bg-amber-500/[0.08] ring-1 ring-amber-500/25",
+    selected:
+      "border-amber-500/70 bg-amber-500/[0.08] ring-1 ring-amber-500/25",
     iconBg: "bg-amber-500/10",
     iconColor: "text-amber-600 dark:text-amber-400",
     badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
@@ -138,7 +140,9 @@ export default function RegisterPage() {
       .then((r) => r.json())
       .then((data: RegisterConfig) => {
         setConfig(data);
-        const modes = sortRegistrationModes(data.enabledRegistrationModes ?? []);
+        const modes = sortRegistrationModes(
+          data.enabledRegistrationModes ?? [],
+        );
         if (modes.length === 1) {
           setRegistrationChoice(modes[0]);
         } else {
@@ -152,7 +156,7 @@ export default function RegisterPage() {
 
   const enabledModes = useMemo(
     () => sortRegistrationModes(config?.enabledRegistrationModes ?? []),
-    [config]
+    [config],
   );
 
   const showPlanPicker = useMemo(() => {
@@ -206,7 +210,7 @@ export default function RegisterPage() {
       }
 
       router.push(
-        `/verify-email?email=${encodeURIComponent(email)}&registered=1`
+        `/verify-email?email=${encodeURIComponent(email)}&registered=1`,
       );
     } catch {
       setError("An error occurred. Please try again.");
@@ -255,7 +259,8 @@ export default function RegisterPage() {
     );
   }
 
-  const passwordReady = password.length > 0 && (passwordValidation?.isValid ?? false);
+  const passwordReady =
+    password.length > 0 && (passwordValidation?.isValid ?? false);
 
   const submitLabel =
     registrationChoice === "PAY_BEFORE_ACCESS"
@@ -269,7 +274,7 @@ export default function RegisterPage() {
       <Card
         className={cn(
           "relative z-10 w-full max-w-lg border-border/60 bg-card/90 shadow-2xl shadow-primary/5 backdrop-blur-md",
-          "animate-in fade-in zoom-in-95 slide-in-from-bottom-3 duration-700"
+          "animate-in fade-in zoom-in-95 slide-in-from-bottom-3 duration-700",
         )}
       >
         <CardHeader className="space-y-4 pb-2 text-center">
@@ -287,7 +292,7 @@ export default function RegisterPage() {
               className={cn(
                 "text-balance text-base font-semibold leading-tight tracking-tight sm:text-lg",
                 "bg-gradient-to-r from-primary via-violet-500 to-cyan-600 bg-clip-text text-transparent",
-                "dark:from-primary dark:via-violet-400 dark:to-cyan-300"
+                "dark:from-primary dark:via-violet-400 dark:to-cyan-300",
               )}
             >
               {config.platformName}
@@ -326,13 +331,13 @@ export default function RegisterPage() {
                         className={cn(
                           "group flex w-full items-start gap-3 rounded-xl border border-border/70 p-3 text-left transition-all duration-200",
                           style.accent,
-                          selected && style.selected
+                          selected && style.selected,
                         )}
                       >
                         <div
                           className={cn(
                             "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
-                            style.iconBg
+                            style.iconBg,
                           )}
                         >
                           <Icon className={cn("h-4 w-4", style.iconColor)} />
@@ -346,7 +351,7 @@ export default function RegisterPage() {
                               <span
                                 className={cn(
                                   "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[0.6rem] font-medium",
-                                  style.badge
+                                  style.badge,
                                 )}
                               >
                                 <Check className="h-2.5 w-2.5" />
@@ -388,7 +393,8 @@ export default function RegisterPage() {
                 >
                   {config.plans.map((plan) => (
                     <option key={plan.id} value={plan.id}>
-                      {plan.name} — {formatPlatformMoney(plan.amount, plan.currency)}/
+                      {plan.name} —{" "}
+                      {formatPlatformMoney(plan.amount, plan.currency)}/
                       {plan.interval.toLowerCase()}
                     </option>
                   ))}
@@ -472,7 +478,9 @@ export default function RegisterPage() {
                     className="h-9 text-sm uppercase tracking-wide"
                     placeholder="SAVE20"
                     value={couponCode}
-                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                    onChange={(e) =>
+                      setCouponCode(e.target.value.toUpperCase())
+                    }
                   />
                 </div>
               </div>
