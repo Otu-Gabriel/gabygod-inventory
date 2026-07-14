@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { SYSTEM_NAME } from "@/lib/branding";
 import {
   Card,
   CardContent,
@@ -64,7 +65,7 @@ export function SystemPreferences() {
   } = useSystemSettings();
   const [saving, setSaving] = useState(false);
   const [preferences, setPreferences] = useState({
-    companyName: "GabyGod Technologies",
+    companyName: SYSTEM_NAME,
     logoUrl: null as string | null,
     faviconUrl: null as string | null,
     businessAddress: null as string | null,
@@ -90,7 +91,7 @@ export function SystemPreferences() {
   useEffect(() => {
     if (settings) {
       setPreferences({
-        companyName: settings.companyName || "GabyGod Technologies",
+        companyName: settings.companyName || SYSTEM_NAME,
         logoUrl: settings.logoUrl || null,
         faviconUrl: settings.faviconUrl || null,
         businessAddress: settings.businessAddress || null,
@@ -363,7 +364,7 @@ export function SystemPreferences() {
               onChange={(e) =>
                 setPreferences({ ...preferences, companyName: e.target.value })
               }
-              placeholder="GabyGod Technologies"
+              placeholder={SYSTEM_NAME}
               required
             />
           </div>

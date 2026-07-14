@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
+import { SYSTEM_NAME } from "@/lib/branding";
 import { Printer, X } from "lucide-react";
 
 interface Sale {
@@ -58,7 +59,7 @@ export function SaleDetailsModal({
   
   if (!sale) return null;
 
-  const companyName = settings?.companyName || "GabyGod Technologies";
+  const companyName = settings?.companyName || SYSTEM_NAME;
   const businessAddress = settings?.businessAddress || "Suhum, Eastern Region";
   const businessPhone = settings?.businessPhone || "0546880541 / 0550127317";
 

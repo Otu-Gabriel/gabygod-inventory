@@ -114,6 +114,6 @@ export function verifyPaystackWebhookSignature(
   return hash === signature;
 }
 
-export function generatePaymentReference(prefix = "reneset"): string {
+export function generatePaymentReference(prefix = "gabygod"): string {
   return `${prefix}_${crypto.randomBytes(12).toString("hex")}`;
 }

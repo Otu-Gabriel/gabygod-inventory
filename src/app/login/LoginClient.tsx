@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/card";
 import { Grid3x3 } from "lucide-react";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
+import { SYSTEM_NAME } from "@/lib/branding";
 import { cn } from "@/lib/utils";
 
 const EMAIL_NOT_VERIFIED_ERROR = "EMAIL_NOT_VERIFIED";
@@ -40,7 +41,7 @@ export function LoginClient({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const defaultCompanyName = "GabyGod Technologies";
+  const defaultCompanyName = SYSTEM_NAME;
   const displayName = settings?.companyName?.trim() || defaultCompanyName;
   const logoUrl = settings?.logoUrl ?? null;
 

@@ -8,6 +8,7 @@ import {
   UserKind,
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { SYSTEM_NAME } from "../src/lib/branding";
 import { limitsFromPlatformFreeTier } from "../src/lib/organization-limits";
 
 const prisma = new PrismaClient();
@@ -48,7 +49,7 @@ async function migrateLegacyData(defaultOrgId: string) {
 
   try {
     await prisma.$executeRawUnsafe(
-      `UPDATE "User" SET "organizationId" = $1, "userKind" = 'TENANT_USER' WHERE "organizationId" IS NULL AND email != 'platform@reneset.com'`,
+      `UPDATE "User" SET "organizationId" = $1, "userKind" = 'TENANT_USER' WHERE "organizationId" IS NULL AND email != 'platform@gabygod.com'`,
       defaultOrgId
     );
   } catch {
@@ -97,10 +98,12 @@ async function main() {
       id: "platform",
       allowFreeTierRegistration: true,
       allowPayBeforeAccessRegistration: true,
+      platformName: SYSTEM_NAME,
     },
     update: {
       allowFreeTierRegistration: true,
       allowPayBeforeAccessRegistration: true,
+      platformName: SYSTEM_NAME,
     },
   });
 
@@ -184,7 +187,7 @@ async function main() {
   });
 
   const platformAdmin = await prisma.user.upsert({
-    where: { email: "platform@reneset.com" },
+    where: { email: "platform@gabygod.com" },
     update: {
       userKind: UserKind.PLATFORM_ADMIN,
       platformPermissions: allPlatformPerms,
@@ -193,7 +196,7 @@ async function main() {
       emailVerifiedAt: new Date(),
     },
     create: {
-      email: "platform@reneset.com",
+      email: "platform@gabygod.com",
       password: platformPassword,
       name: "Platform Admin",
       role: Role.ADMIN,

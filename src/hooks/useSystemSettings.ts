@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { SYSTEM_NAME } from "@/lib/branding";
 
 interface SystemSettings {
   companyName: string;
@@ -20,7 +21,7 @@ interface SystemSettings {
 
 function normalizeSystemSettings(data: Record<string, unknown>): SystemSettings {
   return {
-    companyName: (data.companyName as string) || "GabyGod Technologies",
+    companyName: (data.companyName as string) || SYSTEM_NAME,
     logoUrl: (data.logoUrl as string | null) ?? null,
     faviconUrl: (data.faviconUrl as string | null) ?? null,
     businessAddress: (data.businessAddress as string | null) ?? null,

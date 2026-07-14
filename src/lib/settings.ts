@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { SYSTEM_NAME } from "@/lib/branding";
 
 const cache = new Map<
   string,
@@ -93,7 +94,7 @@ export async function getSystemSettings(organizationId?: string) {
   }
   return {
     organizationId: "",
-    companyName: "Reneset Management System",
+    companyName: SYSTEM_NAME,
     logoUrl: null,
     faviconUrl: null,
     businessAddress: null,

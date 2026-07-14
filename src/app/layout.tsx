@@ -6,17 +6,18 @@ import {
   getPlatformSettings,
   platformSettingsDefaults,
 } from "@/lib/platform-settings";
+import { SYSTEM_NAME } from "@/lib/branding";
 
 const inter = Inter({ subsets: ["latin"] });
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getPlatformSettings();
   const companyName =
-    settings.platformName || platformSettingsDefaults.platformName;
+    settings.platformName || platformSettingsDefaults.platformName || SYSTEM_NAME;
 
   return {
-    title: `${companyName} - Inventory Management System`,
-    description: "Professional inventory management system",
+    title: companyName,
+    description: `${SYSTEM_NAME} — professional inventory management`,
     icons: {
       icon: "/favicon.ico",
     },

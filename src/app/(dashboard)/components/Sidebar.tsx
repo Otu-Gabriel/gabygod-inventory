@@ -25,6 +25,7 @@ import { hasPermission } from "@/lib/permissions";
 import { useSidebar } from "./SidebarContext";
 import { Button } from "@/components/ui/button";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
+import { SYSTEM_NAME } from "@/lib/branding";
 import Image from "next/image";
 
 const navigation = [
@@ -111,7 +112,7 @@ export function Sidebar() {
     useSidebar();
   const { settings } = useSystemSettings();
   
-  const companyName = settings?.companyName || "GabyGod-Inventory";
+  const companyName = settings?.companyName || SYSTEM_NAME;
   const logoUrl = settings?.logoUrl;
 
   // Filter navigation based on permissions
@@ -293,7 +294,7 @@ export function Sidebar() {
                   </p>
                   <p className="truncate pt-0.5 text-[0.625rem] text-sidebar-muted/70">
                     © {new Date().getFullYear()}{" "}
-                    <span className="text-sidebar-muted/90">GabyGod Technologies</span>
+                    <span className="text-sidebar-muted/90">{SYSTEM_NAME}</span>
                   </p>
                 </div>
               </div>

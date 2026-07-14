@@ -1,5 +1,6 @@
 import { RegistrationMode } from "@prisma/client";
 
+import { SYSTEM_NAME } from "./branding";
 import { prisma } from "./prisma";
 
 
@@ -74,7 +75,7 @@ const defaults: PlatformSettingsData = {
 
   freeTierAllowAuditLogs: false,
 
-  platformName: "Reneset Management System",
+  platformName: SYSTEM_NAME,
 
   supportEmail: null,
 

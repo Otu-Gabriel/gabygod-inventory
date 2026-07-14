@@ -5,7 +5,7 @@ import { getToken } from "next-auth/jwt";
 /** Rolling inactivity window; JWT/session maxAge is unchanged in auth config. */
 const IDLE_MS = 2 * 60 * 60 * 1000;
 
-const ACTIVITY_COOKIE = "reneset-last-active";
+const ACTIVITY_COOKIE = "gabygod-last-active";
 
 /** End NextAuth session without visiting the default /api/auth/signout confirmation page. */
 function clearNextAuthCookies(req: NextRequest, res: NextResponse) {

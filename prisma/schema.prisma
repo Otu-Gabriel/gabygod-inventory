@@ -150,7 +150,7 @@ model PlatformSettings {
   freeTierAllowInstallments Boolean         @default(false)
   freeTierAllowAuditLogs   Boolean          @default(false)
   /// Platform branding on login/register
-  platformName             String           @default("Reneset Management System")
+  platformName             String           @default("GabyGod Inventory System")
   /// Billing currency for plans & Paystack (ISO code, e.g. GHS, NGN)
   currency                 String           @default("GHS")
   supportEmail             String?

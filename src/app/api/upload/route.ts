@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
       cloudinary.uploader.upload(
         dataURI,
         {
-          folder: `reneset-products/${ctx.organizationId}`,
+          folder: `gabygod-products/${ctx.organizationId}`,
           resource_type: "image",
           transformation: [
             { width: 2000, height: 2000, crop: "limit" },

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -18,7 +19,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useSidebar } from "@/app/(dashboard)/components/SidebarContext";
 import { Button } from "@/components/ui/button";
-import { useEffect, useState } from "react";
+import { SYSTEM_NAME } from "@/lib/branding";
 
 const navigation = [
   {
@@ -64,7 +65,7 @@ export function PlatformSidebar() {
   const { data: session } = useSession();
   const { isCollapsed, isMobileOpen, toggleSidebar, closeMobile } =
     useSidebar();
-  const [platformName, setPlatformName] = useState("Reneset Platform");
+  const [platformName, setPlatformName] = useState(SYSTEM_NAME);
 
   useEffect(() => {
     fetch("/api/register")
