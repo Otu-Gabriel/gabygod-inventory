@@ -1,10 +1,11 @@
 "use client";
 
-import { Search, Bell, LogOut,Menu,ChevronsLeft, ChevronsRight } from "lucide-react";
+import { Search, LogOut,Menu,ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { signOut } from "next-auth/react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { useSidebar } from "./SidebarContext";
 
 export function Navbar() {
@@ -52,14 +53,7 @@ export function Navbar() {
       </div>
       <div className="flex items-center gap-2 sm:gap-4">
         <ThemeToggle className="text-sidebar-foreground hover:bg-foreground/5" />
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative hidden sm:flex text-sidebar-foreground hover:bg-foreground/5 hover:text-sidebar-foreground"
-        >
-          <Bell className="h-5 w-5" />
-          <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-primary" />
-        </Button>
+        <NotificationBell apiPath="/api/notifications" />
         <Button
           variant="ghost"
           size="icon"

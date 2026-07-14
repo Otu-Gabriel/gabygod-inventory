@@ -1,10 +1,11 @@
 "use client";
 
-import { Search, Bell, LogOut, Menu, ChevronsLeft, ChevronsRight } from "lucide-react";
+import { Search, LogOut, Menu, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { signOut, useSession } from "next-auth/react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { useSidebar } from "@/app/(dashboard)/components/SidebarContext";
 import { Badge } from "@/components/ui/badge";
 
@@ -60,14 +61,7 @@ export function PlatformNavbar() {
           </span>
         )}
         <ThemeToggle className="text-sidebar-foreground hover:bg-foreground/5" />
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative hidden sm:flex text-sidebar-foreground hover:bg-foreground/5 hover:text-sidebar-foreground"
-        >
-          <Bell className="h-5 w-5" />
-          <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-primary" />
-        </Button>
+        <NotificationBell apiPath="/api/platform/notifications" />
         <Button
           variant="ghost"
           size="icon"

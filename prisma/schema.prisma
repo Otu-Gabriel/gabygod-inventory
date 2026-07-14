@@ -244,8 +244,20 @@ model User {
   updatedBy           Employee[]           @relation("UpdatedBy")
   auditLogs           AuditLog[]
   updatedSettings     OrganizationSettings[] @relation("SettingsUpdatedBy")
+  notificationDismissals NotificationDismissal[]
 
   @@index([organizationId])
+}
+
+model NotificationDismissal {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notificationKey String
+  dismissedAt     DateTime @default(now())
+
+  @@unique([userId, notificationKey])
+  @@index([userId])
 }
 
 model Product {
