@@ -95,6 +95,25 @@ const MODE_STYLES: Record<
   },
 };
 
+type FieldErrors = Partial<
+  Record<
+    | "registrationChoice"
+    | "planId"
+    | "organizationName"
+    | "ownerName"
+    | "email"
+    | "password"
+    | "confirmPassword",
+    string
+  >
+>;
+
+function fieldErrorClass(hasError: boolean) {
+  return hasError
+    ? "border-destructive focus-visible:ring-destructive aria-invalid:border-destructive"
+    : "";
+}
+
 function RegisterBackground() {
   return (
     <>
@@ -125,9 +144,12 @@ export default function RegisterPage() {
   const [ownerName, setOwnerName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordValidation, setPasswordValidation] =
     useState<PasswordValidationResult | null>(null);
   const [couponCode, setCouponCode] = useState("");
+  const [showCouponField, setShowCouponField] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [registrationChoice, setRegistrationChoice] = useState<
     RegistrationModeValue | ""
   >("");
@@ -167,14 +189,59 @@ export default function RegisterPage() {
     );
   }, [registrationChoice]);
 
+  const validateForm = (): FieldErrors => {
+    const errors: FieldErrors = {};
+
+    if (enabledModes.length > 1 && !registrationChoice) {
+      errors.registrationChoice = "Please choose how you would like to register";
+    }
+
+    if (showPlanPicker && !planId) {
+      errors.planId = "Please select a subscription plan";
+    }
+
+    if (!organizationName.trim()) {
+      errors.organizationName = "Business name is required";
+    }
+
+    if (!ownerName.trim()) {
+      errors.ownerName = "Your full name is required";
+    }
+
+    if (!email.trim()) {
+      errors.email = "Email is required";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      errors.email = "Enter a valid email address";
+    }
+
+    const validation = validatePassword(password);
+    if (!password) {
+      errors.password = "Password is required";
+    } else if (!validation.isValid) {
+      errors.password = validation.errors[0] ?? "Password does not meet requirements";
+    }
+
+    if (!confirmPassword) {
+      errors.confirmPassword = "Please confirm your password";
+    } else if (password !== confirmPassword) {
+      errors.confirmPassword = "Passwords do not match";
+    }
+
+    return errors;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setFieldErrors({});
 
-    const validation = validatePassword(password);
-    if (!validation.isValid) {
-      setPasswordValidation(validation);
-      setError(validation.errors.join(". "));
+    const errors = validateForm();
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (errors.password && password) {
+        setPasswordValidation(validatePassword(password));
+      }
+      setError("Please fix the highlighted fields below.");
       return;
     }
 
@@ -201,6 +268,9 @@ export default function RegisterPage() {
             ? data.details.join(". ")
             : data.error || "Registration failed";
         setError(message);
+        if (data.error?.toLowerCase().includes("coupon")) {
+          setShowCouponField(true);
+        }
         return;
       }
 
@@ -259,13 +329,20 @@ export default function RegisterPage() {
     );
   }
 
-  const passwordReady =
-    password.length > 0 && (passwordValidation?.isValid ?? false);
-
   const submitLabel =
     registrationChoice === "PAY_BEFORE_ACCESS"
       ? "Continue to payment"
       : "Create account";
+
+  const clearFieldError = (field: keyof FieldErrors) => {
+    if (fieldErrors[field]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    }
+  };
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden p-4 py-8">
@@ -306,10 +383,21 @@ export default function RegisterPage() {
         <CardContent className="pt-2">
           <form onSubmit={handleSubmit} className="space-y-5">
             {enabledModes.length > 0 ? (
-              <div className="space-y-2.5">
+              <div
+                className={cn(
+                  "space-y-2.5 rounded-xl",
+                  fieldErrors.registrationChoice &&
+                    "ring-1 ring-destructive/40 p-2 -m-2"
+                )}
+              >
                 <p className="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   Choose your plan
                 </p>
+                {fieldErrors.registrationChoice && (
+                  <p className="text-xs text-destructive" role="alert">
+                    {fieldErrors.registrationChoice}
+                  </p>
+                )}
                 <div className="grid gap-2">
                   {enabledModes.map((mode) => {
                     const meta = REGISTRATION_MODE_META[mode];
@@ -327,7 +415,10 @@ export default function RegisterPage() {
                       <button
                         key={mode}
                         type="button"
-                        onClick={() => setRegistrationChoice(mode)}
+                        onClick={() => {
+                          setRegistrationChoice(mode);
+                          clearFieldError("registrationChoice");
+                        }}
                         className={cn(
                           "group flex w-full items-start gap-3 rounded-xl border border-border/70 p-3 text-left transition-all duration-200",
                           style.accent,
@@ -376,7 +467,12 @@ export default function RegisterPage() {
             )}
 
             {showPlanPicker && config.plans.length > 0 && (
-              <div className="space-y-1.5 rounded-xl border border-primary/20 bg-primary/[0.03] p-3">
+              <div
+                className={cn(
+                  "space-y-1.5 rounded-xl border border-primary/20 bg-primary/[0.03] p-3",
+                  fieldErrors.planId && "border-destructive ring-1 ring-destructive/30"
+                )}
+              >
                 <Label
                   htmlFor="plan"
                   className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
@@ -386,10 +482,16 @@ export default function RegisterPage() {
                 <select
                   id="plan"
                   aria-label="Subscription plan"
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1.5 text-xs"
+                  aria-invalid={Boolean(fieldErrors.planId)}
+                  className={cn(
+                    "flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1.5 text-xs",
+                    fieldErrorClass(Boolean(fieldErrors.planId))
+                  )}
                   value={planId}
-                  onChange={(e) => setPlanId(e.target.value)}
-                  required
+                  onChange={(e) => {
+                    setPlanId(e.target.value);
+                    clearFieldError("planId");
+                  }}
                 >
                   {config.plans.map((plan) => (
                     <option key={plan.id} value={plan.id}>
@@ -399,6 +501,11 @@ export default function RegisterPage() {
                     </option>
                   ))}
                 </select>
+                {fieldErrors.planId && (
+                  <p className="text-xs text-destructive" role="alert">
+                    {fieldErrors.planId}
+                  </p>
+                )}
               </div>
             )}
 
@@ -414,12 +521,20 @@ export default function RegisterPage() {
                   </Label>
                   <Input
                     id="organizationName"
-                    className="h-9 text-sm"
+                    className={cn("h-9 text-sm", fieldErrorClass(Boolean(fieldErrors.organizationName)))}
                     placeholder="Acme Retail Ltd"
                     value={organizationName}
-                    onChange={(e) => setOrganizationName(e.target.value)}
-                    required
+                    onChange={(e) => {
+                      setOrganizationName(e.target.value);
+                      clearFieldError("organizationName");
+                    }}
+                    aria-invalid={Boolean(fieldErrors.organizationName)}
                   />
+                  {fieldErrors.organizationName && (
+                    <p className="text-xs text-destructive" role="alert">
+                      {fieldErrors.organizationName}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="ownerName" className="text-xs">
@@ -427,12 +542,20 @@ export default function RegisterPage() {
                   </Label>
                   <Input
                     id="ownerName"
-                    className="h-9 text-sm"
+                    className={cn("h-9 text-sm", fieldErrorClass(Boolean(fieldErrors.ownerName)))}
                     placeholder="Jane Doe"
                     value={ownerName}
-                    onChange={(e) => setOwnerName(e.target.value)}
-                    required
+                    onChange={(e) => {
+                      setOwnerName(e.target.value);
+                      clearFieldError("ownerName");
+                    }}
+                    aria-invalid={Boolean(fieldErrors.ownerName)}
                   />
+                  {fieldErrors.ownerName && (
+                    <p className="text-xs text-destructive" role="alert">
+                      {fieldErrors.ownerName}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="email" className="text-xs">
@@ -441,12 +564,20 @@ export default function RegisterPage() {
                   <Input
                     id="email"
                     type="email"
-                    className="h-9 text-sm"
+                    className={cn("h-9 text-sm", fieldErrorClass(Boolean(fieldErrors.email)))}
                     placeholder="you@company.com"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      clearFieldError("email");
+                    }}
+                    aria-invalid={Boolean(fieldErrors.email)}
                   />
+                  {fieldErrors.email && (
+                    <p className="text-xs text-destructive" role="alert">
+                      {fieldErrors.email}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="password" className="text-xs">
@@ -454,34 +585,88 @@ export default function RegisterPage() {
                   </Label>
                   <PasswordInput
                     id="password"
-                    className="h-9 text-sm"
+                    className={cn("h-9 text-sm", fieldErrorClass(Boolean(fieldErrors.password)))}
                     placeholder="Create a strong password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      clearFieldError("password");
+                      clearFieldError("confirmPassword");
+                    }}
                     onValidationChange={setPasswordValidation}
                     showPolicy
-                    required
+                    aria-invalid={Boolean(fieldErrors.password)}
                   />
+                  {fieldErrors.password && (
+                    <p className="text-xs text-destructive" role="alert">
+                      {fieldErrors.password}
+                    </p>
+                  )}
                   <p className="text-[0.65rem] leading-relaxed text-muted-foreground">
                     {getPasswordPolicyText()}
                   </p>
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="coupon" className="text-xs">
-                    Coupon code{" "}
-                    <span className="font-normal text-muted-foreground">
-                      (optional)
-                    </span>
+                  <Label htmlFor="confirmPassword" className="text-xs">
+                    Confirm password
                   </Label>
-                  <Input
-                    id="coupon"
-                    className="h-9 text-sm uppercase tracking-wide"
-                    placeholder="SAVE20"
-                    value={couponCode}
-                    onChange={(e) =>
-                      setCouponCode(e.target.value.toUpperCase())
-                    }
+                  <PasswordInput
+                    id="confirmPassword"
+                    className={cn(
+                      "h-9 text-sm",
+                      fieldErrorClass(Boolean(fieldErrors.confirmPassword))
+                    )}
+                    placeholder="Re-enter your password"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      clearFieldError("confirmPassword");
+                    }}
+                    aria-invalid={Boolean(fieldErrors.confirmPassword)}
                   />
+                  {fieldErrors.confirmPassword && (
+                    <p className="text-xs text-destructive" role="alert">
+                      {fieldErrors.confirmPassword}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  {!showCouponField ? (
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+                      onClick={() => setShowCouponField(true)}
+                    >
+                      Have a coupon code?
+                    </button>
+                  ) : (
+                    <div className="space-y-1.5 rounded-lg border border-border/60 bg-muted/20 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="coupon" className="text-xs">
+                          Coupon code
+                        </Label>
+                        <button
+                          type="button"
+                          className="text-[0.65rem] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                          onClick={() => {
+                            setShowCouponField(false);
+                            setCouponCode("");
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                      <Input
+                        id="coupon"
+                        className="h-9 text-sm uppercase tracking-wide"
+                        placeholder="SAVE20"
+                        value={couponCode}
+                        onChange={(e) =>
+                          setCouponCode(e.target.value.toUpperCase())
+                        }
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -496,17 +681,7 @@ export default function RegisterPage() {
               type="submit"
               size="sm"
               className="h-10 w-full bg-gradient-to-r from-primary to-violet-600 text-sm font-medium shadow-md shadow-primary/20 hover:from-primary/90 hover:to-violet-600/90"
-              disabled={
-                loading ||
-                enabledModes.length === 0 ||
-                !organizationName ||
-                !ownerName ||
-                !email ||
-                !password ||
-                !passwordReady ||
-                (enabledModes.length > 1 && !registrationChoice) ||
-                (showPlanPicker && !planId)
-              }
+              disabled={loading || enabledModes.length === 0}
             >
               {loading ? (
                 <>
