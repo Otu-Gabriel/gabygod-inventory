@@ -22,6 +22,7 @@ import {
   dashboardSectionCardHeaderClass,
   dashboardSectionCardTitleClass,
   dashboardSectionTableContentClass,
+  dashboardToolbarActionsClass,
 } from "@/lib/dashboard-card";
 import { EditCategoryModal } from "./EditCategoryModal";
 import { AddCategoryModal } from "./AddCategoryModal";
@@ -203,13 +204,13 @@ export function CategoriesTable({
     <>
       <Card className={dashboardSectionCardClass}>
         <CardHeader className={dashboardSectionCardHeaderClass}>
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle
               className={`${dashboardSectionCardTitleClass} hidden sm:block`}
             >
               Categories
             </CardTitle>
-            <div className="flex items-center flex-col sm:flex-row sm:flex-wrap gap-2 w-full sm:w-auto">
+            <div className={dashboardToolbarActionsClass}>
               {canCreate && (
                 <>
                   <AddCategoryModal onSuccess={fetchCategories}>

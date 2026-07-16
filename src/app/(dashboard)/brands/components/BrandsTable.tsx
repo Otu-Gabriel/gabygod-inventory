@@ -29,6 +29,7 @@ import {
   dashboardSectionCardHeaderClass,
   dashboardSectionCardTitleClass,
   dashboardSectionTableContentClass,
+  dashboardToolbarActionsClass,
 } from "@/lib/dashboard-card";
 import { EditBrandModal } from "./EditBrandModal";
 import { AddBrandModal } from "./AddBrandModal";
@@ -233,13 +234,13 @@ export function BrandsTable({
     <>
       <Card className={dashboardSectionCardClass}>
         <CardHeader className={dashboardSectionCardHeaderClass}>
-          <div className="flex items-center gap-3 justify-between">
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle
               className={`${dashboardSectionCardTitleClass} hidden sm:block`}
             >
               Brands
             </CardTitle>
-            <div className="flex items-center gap-2 flex-col sm:flex-row sm:flex-wrap w-full sm:w-auto">
+            <div className={dashboardToolbarActionsClass}>
               {canCreate && (
                 <>
                   <AddBrandModal onSuccess={fetchBrands}>

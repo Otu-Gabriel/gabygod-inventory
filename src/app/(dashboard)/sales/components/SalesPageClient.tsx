@@ -7,6 +7,10 @@ import { SalesStatisticsCards, SalesStatisticsCardsRef } from "./SalesStatistics
 import { Filters } from "./Filters";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
+import {
+  dashboardPageHeaderClass,
+  dashboardPageHeaderActionsClass,
+} from "@/lib/dashboard-card";
 
 interface SalesPageClientProps {
   canCreate: boolean;
@@ -40,8 +44,8 @@ export function SalesPageClient({ canCreate }: SalesPageClientProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className={dashboardPageHeaderClass}>
+        <div className="min-w-0">
           <h1 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
             Sales
           </h1>
@@ -50,12 +54,14 @@ export function SalesPageClient({ canCreate }: SalesPageClientProps) {
           </p>
         </div>
         {canCreate && (
+          <div className={dashboardPageHeaderActionsClass}>
           <AddSaleModal onSaleCreated={handleSaleCreated}>
-            <Button>
+            <Button className="w-full sm:w-auto">
               <Plus className="mr-2 h-4 w-4" />
               Add Sale
             </Button>
           </AddSaleModal>
+          </div>
         )}
       </div>
       <SalesStatisticsCards ref={statisticsCardsRef} />

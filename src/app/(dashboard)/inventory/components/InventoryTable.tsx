@@ -673,7 +673,7 @@ export function InventoryTable({
             >
               <TableHeader>
                 <TableRow>
-                  <TableHead className="hidden sm:table-cell">Image</TableHead>
+                  <TableHead className="w-[10rem] sm:table-cell">Image</TableHead>
                   <TableHead>Name</TableHead>
                   <TableHead className="hidden w-[1%] whitespace-nowrap md:table-cell">
                     SKU
@@ -702,7 +702,7 @@ export function InventoryTable({
                       className="cursor-pointer hover:bg-accent/50 transition-colors"
                       onClick={() => handleRowClick(product)}
                     >
-                      <TableCell className="hidden sm:table-cell">
+                      <TableCell className="w-[10rem] sm:table-cell">
                         {product.imageUrl ? (
                           <div className="relative w-12 h-12 rounded-md overflow-hidden bg-muted">
                             <img

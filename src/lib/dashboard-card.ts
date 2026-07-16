@@ -69,3 +69,22 @@ export const dashboardFormCardContentClass =
   "space-y-3 px-2.5 pb-2.5 pt-0 sm:space-y-4 sm:px-4";
 
 export const dashboardSettingsTabContentClass = "mt-4";
+
+/** Page title row with optional trailing actions (stacks on mobile). */
+export const dashboardPageHeaderClass =
+  "flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4";
+
+/** Trailing action buttons on page headers and card toolbars. */
+export const dashboardPageHeaderActionsClass =
+  "flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end";
+
+/** Toolbar button groups inside section cards (Add, Import, Export, etc.). */
+export const dashboardToolbarActionsClass =
+  "flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center";
+
+/** Horizontally scrollable tab bar on small screens; wraps on larger breakpoints. */
+export const dashboardTabsListClass =
+  "flex h-auto w-full min-w-0 flex-nowrap items-center justify-start gap-1 overflow-x-auto rounded-md bg-muted p-1 text-muted-foreground [-ms-overflow-style:none] [scrollbar-width:none] sm:h-10 sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden";
+
+/** Tab triggers sized for touch and horizontal scroll on mobile. */
+export const dashboardTabsTriggerClass = "shrink-0 px-3 py-2 text-xs sm:text-sm";

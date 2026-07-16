@@ -183,14 +183,14 @@ export function EmployeeTable({ refreshTrigger }: EmployeeTableProps = {}) {
     <>
     <Card className={dashboardSectionCardClass}>
       <CardHeader className={dashboardSectionCardHeaderClass}>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className={dashboardSectionCardTitleClass}>Employees</CardTitle>
-          <div className="relative">
+          <div className="relative w-full sm:w-auto sm:min-w-[16rem]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
               placeholder="Search..."
-              className="pl-9 w-64 max-w-full"
+              className="h-10 w-full pl-9 sm:w-64"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               autoComplete="off"

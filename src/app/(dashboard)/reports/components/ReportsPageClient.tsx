@@ -12,6 +12,12 @@ import { Download, Loader2 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
+import {
+  dashboardPageHeaderClass,
+  dashboardPageHeaderActionsClass,
+  dashboardTabsListClass,
+  dashboardTabsTriggerClass,
+} from "@/lib/dashboard-card";
 
 type ReportType = "sales" | "inventory" | "employees" | "financial";
 
@@ -58,8 +64,8 @@ export function ReportsPageClient() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className={dashboardPageHeaderClass}>
+        <div className="min-w-0">
           <h1 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
             Reports
           </h1>
@@ -68,10 +74,12 @@ export function ReportsPageClient() {
           </p>
         </div>
         {canExport && (
+          <div className={dashboardPageHeaderActionsClass}>
           <Button
             onClick={handleExport}
             disabled={loading}
             variant="brandOutline"
+            className="w-full sm:w-auto"
           >
           {loading ? (
             <>
@@ -85,6 +93,7 @@ export function ReportsPageClient() {
             </>
           )}
           </Button>
+          </div>
         )}
       </div>
 
@@ -100,11 +109,11 @@ export function ReportsPageClient() {
       />
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ReportType)}>
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="sales">Sales</TabsTrigger>
-          <TabsTrigger value="inventory">Inventory</TabsTrigger>
-          <TabsTrigger value="employees">Employees</TabsTrigger>
-          <TabsTrigger value="financial">Financial</TabsTrigger>
+        <TabsList className={dashboardTabsListClass}>
+          <TabsTrigger value="sales" className={dashboardTabsTriggerClass}>Sales</TabsTrigger>
+          <TabsTrigger value="inventory" className={dashboardTabsTriggerClass}>Inventory</TabsTrigger>
+          <TabsTrigger value="employees" className={dashboardTabsTriggerClass}>Employees</TabsTrigger>
+          <TabsTrigger value="financial" className={dashboardTabsTriggerClass}>Financial</TabsTrigger>
         </TabsList>
 
         <TabsContent value="sales" className="mt-6">

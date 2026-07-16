@@ -1,574 +1,1417 @@
 "use client";
 
-import { useState, useEffect } from "react";
+
+
+import { useState, useEffect, useRef, useCallback } from "react";
+
 import {
+
   Dialog,
+
   DialogContent,
+
   DialogDescription,
+
   DialogFooter,
+
   DialogHeader,
+
   DialogTitle,
+
 } from "@/components/ui/dialog";
+
 import { Button } from "@/components/ui/button";
+
 import { Input } from "@/components/ui/input";
+
 import { Label } from "@/components/ui/label";
+
 import {
+
   Select,
+
   SelectContent,
+
   SelectItem,
+
   SelectTrigger,
+
   SelectValue,
+
 } from "@/components/ui/select";
+
+import { Loader2 } from "lucide-react";
+
 import {
+
   derivePrimaryPriceFromVariations,
+
 } from "@/lib/product-variations";
 
+
+
 interface Category {
+
   id: string;
+
   name: string;
+
 }
+
+
 
 interface Brand {
+
   id: string;
+
   name: string;
+
   categoryId: string | null;
+
 }
+
+
 
 interface Product {
+
   id: string;
+
   name: string;
+
   description: string | null;
+
   sku: string;
+
   category: string;
+
   price: number;
+
   cost: number | null;
+
   baseUnit?: string;
+
   variations?: Array<{
+
     name: string;
+
     quantityInBaseUnit: number;
+
     price: number;
+
     cost?: number | null;
+
   }>;
+
   stock: number;
+
   minStock: number;
+
   unit: string;
+
   imageUrl: string | null;
+
   brand: {
+
     id: string;
+
     name: string;
+
   } | null;
+
 }
+
+
 
 interface EditItemModalProps {
+
   product: Product | null;
+
   open: boolean;
+
   onOpenChange: (open: boolean) => void;
+
   onSuccess?: () => void;
+
   canViewProductCost: boolean;
+
   canEditProductCost: boolean;
+
 }
 
+
+
+const emptyForm = {
+
+  name: "",
+
+  description: "",
+
+  sku: "",
+
+  categoryId: "",
+
+  brandId: "",
+
+  stock: "",
+
+  minStock: "",
+
+  imageUrl: "",
+
+};
+
+
+
 export function EditItemModal({
+
   product,
+
   open,
+
   onOpenChange,
+
   onSuccess,
+
   canViewProductCost,
+
   canEditProductCost,
+
 }: EditItemModalProps) {
+
   const [loading, setLoading] = useState(false);
+
+  const [initializing, setInitializing] = useState(false);
+
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const [uploading, setUploading] = useState(false);
+
   const [categories, setCategories] = useState<Category[]>([]);
+
   const [brands, setBrands] = useState<Brand[]>([]);
-  const [formData, setFormData] = useState({
-    name: "",
-    description: "",
-    sku: "",
-    categoryId: "",
-    brandId: "",
-    stock: "",
-    minStock: "",
-    imageUrl: "",
-  });
+
+  const [formData, setFormData] = useState(emptyForm);
+
   const [variations, setVariations] = useState([
+
     { name: "item", quantityInBaseUnit: "1", price: "", cost: "" },
+
   ]);
+
   const [imageFile, setImageFile] = useState<File | null>(null);
+
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+
   const [skuManuallyEdited, setSkuManuallyEdited] = useState(false);
 
-  useEffect(() => {
-    if (open) {
-      fetchCategories();
-    }
-  }, [open]);
 
-  useEffect(() => {
-    if (!open || !formData.categoryId) {
-      if (!formData.categoryId) setBrands([]);
-      return;
-    }
-    fetchBrandsForCategory(formData.categoryId);
-  }, [open, formData.categoryId]);
 
-  // Set form data after categories are loaded
-  useEffect(() => {
-    if (product && open && categories.length > 0) {
-      const category = categories.find((c) => c.name === product.category);
-      setFormData({
-        name: product.name,
-        description: product.description || "",
-        sku: product.sku,
-        categoryId: category?.id || "",
-        brandId: product.brand?.id || "",
-        stock: product.stock === 0 ? "" : String(product.stock),
-        minStock: product.minStock === 0 ? "" : String(product.minStock),
-        imageUrl: product.imageUrl || "",
-      });
-      if (Array.isArray(product.variations) && product.variations.length > 0) {
-        setVariations(
-          product.variations.map((variation) => ({
-            name: variation.name,
-            quantityInBaseUnit: String(variation.quantityInBaseUnit),
-            price: String(variation.price),
-            cost:
-              variation.cost != null && variation.cost !== undefined
-                ? String(variation.cost)
-                : "",
-          })),
+  const originalBrandIdRef = useRef("");
+
+  const userChangedCategoryRef = useRef(false);
+
+
+
+  const resetFormState = useCallback(() => {
+
+    setFormData(emptyForm);
+
+    setVariations([{ name: "item", quantityInBaseUnit: "1", price: "", cost: "" }]);
+
+    setImageFile(null);
+
+    setImagePreview(null);
+
+    setSkuManuallyEdited(false);
+
+    setBrands([]);
+
+    setCategories([]);
+
+    setLoadError(null);
+
+    originalBrandIdRef.current = "";
+
+    userChangedCategoryRef.current = false;
+
+  }, []);
+
+
+
+  const fetchBrandsForCategory = useCallback(
+
+    async (categoryId: string, selectedBrand?: { id: string; name: string } | null) => {
+
+      try {
+
+        const response = await fetch(
+
+          `/api/brands?limit=5000&forCategoryId=${encodeURIComponent(categoryId)}`
+
         );
-      }
-      if (product.imageUrl) {
-        setImagePreview(product.imageUrl);
-      }
-    }
-  }, [product, open, categories]);
 
-  const fetchCategories = async () => {
-    try {
-      const response = await fetch("/api/categories?limit=1000");
-      const data = await response.json();
-      setCategories(data.categories || []);
-    } catch (error) {
-      console.error("Error fetching categories:", error);
-    }
-  };
+        const data = await response.json();
 
-  const fetchBrandsForCategory = async (categoryId: string) => {
-    try {
-      const response = await fetch(
-        `/api/brands?limit=5000&forCategoryId=${encodeURIComponent(categoryId)}`
-      );
-      const data = await response.json();
-      const list = data.brands || [];
-      setBrands(list);
-      setFormData((prev) => {
-        if (prev.brandId && !list.some((b: Brand) => b.id === prev.brandId)) {
-          return { ...prev, brandId: "" };
+        let list: Brand[] = data.brands || [];
+
+
+
+        if (
+
+          selectedBrand?.id &&
+
+          !list.some((brand) => brand.id === selectedBrand.id)
+
+        ) {
+
+          list = [
+
+            {
+
+              id: selectedBrand.id,
+
+              name: selectedBrand.name,
+
+              categoryId: null,
+
+            },
+
+            ...list,
+
+          ];
+
         }
-        return prev;
-      });
-    } catch (error) {
-      console.error("Error fetching brands:", error);
-      setBrands([]);
+
+
+
+        setBrands(list);
+
+        return list;
+
+      } catch (error) {
+
+        console.error("Error fetching brands:", error);
+
+        setBrands([]);
+
+        return [];
+
+      }
+
+    },
+
+    []
+
+  );
+
+
+
+  const initializeForm = useCallback(
+
+    async (productId: string) => {
+
+      setInitializing(true);
+
+      setLoadError(null);
+
+
+
+      try {
+
+        const [productRes, categoriesRes] = await Promise.all([
+
+          fetch(`/api/inventory/${productId}`),
+
+          fetch("/api/categories?limit=1000"),
+
+        ]);
+
+
+
+        if (!productRes.ok) {
+
+          throw new Error("Failed to load product details");
+
+        }
+
+
+
+        const fullProduct: Product = await productRes.json();
+
+        const categoriesData = await categoriesRes.json();
+
+        const categoryList: Category[] = categoriesData.categories || [];
+
+
+
+        const category = categoryList.find(
+
+          (item) =>
+
+            item.name.toLowerCase() === fullProduct.category?.toLowerCase()
+
+        );
+
+        const categoryId = category?.id || "";
+
+        const brandId = fullProduct.brand?.id || "";
+
+
+
+        originalBrandIdRef.current = brandId;
+
+        userChangedCategoryRef.current = false;
+
+
+
+        let brandList: Brand[] = [];
+
+        if (categoryId) {
+
+          brandList = await fetchBrandsForCategory(categoryId, fullProduct.brand);
+
+        }
+
+
+
+        setCategories(categoryList);
+
+        setFormData({
+
+          name: fullProduct.name,
+
+          description: fullProduct.description || "",
+
+          sku: fullProduct.sku,
+
+          categoryId,
+
+          brandId,
+
+          stock: fullProduct.stock === 0 ? "" : String(fullProduct.stock),
+
+          minStock:
+
+            fullProduct.minStock === 0 ? "" : String(fullProduct.minStock),
+
+          imageUrl: fullProduct.imageUrl || "",
+
+        });
+
+
+
+        if (
+
+          Array.isArray(fullProduct.variations) &&
+
+          fullProduct.variations.length > 0
+
+        ) {
+
+          setVariations(
+
+            fullProduct.variations.map((variation) => ({
+
+              name: variation.name,
+
+              quantityInBaseUnit: String(variation.quantityInBaseUnit),
+
+              price: String(variation.price),
+
+              cost:
+
+                variation.cost != null && variation.cost !== undefined
+
+                  ? String(variation.cost)
+
+                  : "",
+
+            }))
+
+          );
+
+        } else {
+
+          setVariations([
+
+            { name: "item", quantityInBaseUnit: "1", price: "", cost: "" },
+
+          ]);
+
+        }
+
+
+
+        setImagePreview(fullProduct.imageUrl || null);
+
+        setImageFile(null);
+
+        setSkuManuallyEdited(true);
+
+      } catch (error) {
+
+        console.error("Error initializing edit form:", error);
+
+        setLoadError("Could not load product details. Please try again.");
+
+      } finally {
+
+        setInitializing(false);
+
+      }
+
+    },
+
+    [fetchBrandsForCategory]
+
+  );
+
+
+
+  useEffect(() => {
+
+    if (!open) {
+
+      resetFormState();
+
+      return;
+
     }
+
+
+
+    if (product?.id) {
+
+      void initializeForm(product.id);
+
+    }
+
+  }, [open, product?.id, initializeForm, resetFormState]);
+
+
+
+  useEffect(() => {
+
+    if (!open || initializing || !userChangedCategoryRef.current) return;
+
+    if (!formData.categoryId) {
+
+      setBrands([]);
+
+      return;
+
+    }
+
+
+
+    void fetchBrandsForCategory(formData.categoryId);
+
+  }, [open, formData.categoryId, initializing, fetchBrandsForCategory]);
+
+
+
+  const handleCategoryChange = (value: string) => {
+
+    userChangedCategoryRef.current = true;
+
+    setFormData((prev) => ({
+
+      ...prev,
+
+      categoryId: value,
+
+      brandId: "",
+
+    }));
+
   };
+
+
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+
     const file = e.target.files?.[0];
+
     if (file) {
+
       setImageFile(file);
+
       const reader = new FileReader();
+
       reader.onloadend = () => {
+
         setImagePreview(reader.result as string);
+
       };
+
       reader.readAsDataURL(file);
+
     }
+
   };
+
+
 
   const uploadImage = async (): Promise<string | null> => {
+
     if (!imageFile) return null;
 
+
+
     try {
+
       setUploading(true);
+
       const uploadFormData = new FormData();
+
       uploadFormData.append("file", imageFile);
 
+
+
       const response = await fetch("/api/upload", {
+
         method: "POST",
+
         body: uploadFormData,
+
       });
 
+
+
       if (response.ok) {
+
         const data = await response.json();
+
         return data.url;
-      } else {
-        throw new Error("Failed to upload image");
+
       }
+
+
+
+      throw new Error("Failed to upload image");
+
     } catch (error) {
+
       console.error("Error uploading image:", error);
+
       alert("Failed to upload image");
+
       return null;
+
     } finally {
+
       setUploading(false);
+
     }
+
   };
 
+
+
   const handleSubmit = async (e: React.FormEvent) => {
+
     e.preventDefault();
+
     if (!product) return;
+
+
 
     setLoading(true);
 
+
+
     try {
-      // Upload image first if a new file is provided
+
       let imageUrl = formData.imageUrl;
+
       if (imageFile) {
+
         const uploadedUrl = await uploadImage();
+
         if (uploadedUrl) {
+
           imageUrl = uploadedUrl;
+
         } else {
+
           setLoading(false);
+
           return;
+
         }
+
       }
 
-      const payload: any = {
+
+
+      const payload: Record<string, unknown> = {
+
         name: formData.name,
+
         description: formData.description,
+
         sku: formData.sku,
+
         categoryId: formData.categoryId,
+
         stock: formData.stock,
+
         minStock: formData.minStock,
+
       };
+
+
+
       const normalizedVariations = variations
+
         .map((variation) => {
+
           const costStr = String(variation.cost ?? "").trim();
+
           let cost: number | null = null;
+
           if (canEditProductCost && costStr !== "") {
+
             const c = Number(costStr);
+
             if (!Number.isNaN(c) && c >= 0) cost = c;
+
           }
+
           const base = {
+
             name: variation.name.trim(),
+
             quantityInBaseUnit: Number(variation.quantityInBaseUnit),
+
             price: Number(variation.price),
+
           };
+
           return canEditProductCost ? { ...base, cost } : base;
+
         })
-        .filter((variation) => variation.name && variation.quantityInBaseUnit > 0 && variation.price >= 0);
+
+        .filter(
+
+          (variation) =>
+
+            variation.name &&
+
+            variation.quantityInBaseUnit > 0 &&
+
+            variation.price >= 0
+
+        );
+
+
 
       if (!normalizedVariations.length) {
-        alert("Please add at least one valid variation with name, conversion, and price.");
+
+        alert(
+
+          "Please add at least one valid variation with name, conversion, and price."
+
+        );
+
         setLoading(false);
+
         return;
+
       }
+
+
 
       payload.variations = normalizedVariations;
+
       payload.price = derivePrimaryPriceFromVariations(normalizedVariations);
 
-      payload.brandId = formData.brandId || null;
-      if (imageUrl) {
-        payload.imageUrl = imageUrl;
+
+
+      let brandId = formData.brandId || null;
+
+      if (
+
+        !brandId &&
+
+        !userChangedCategoryRef.current &&
+
+        originalBrandIdRef.current
+
+      ) {
+
+        brandId = originalBrandIdRef.current;
+
       }
+
+      payload.brandId = brandId;
+
+
+
+      if (imageUrl) {
+
+        payload.imageUrl = imageUrl;
+
+      }
+
+
 
       const response = await fetch(`/api/inventory/${product.id}`, {
+
         method: "PUT",
+
         headers: {
+
           "Content-Type": "application/json",
+
         },
+
         body: JSON.stringify(payload),
+
       });
 
+
+
       if (response.ok) {
+
         onOpenChange(false);
-        if (onSuccess) {
-          onSuccess();
+
+        onSuccess?.();
+
+        if ((window as Window & { refreshInventoryTable?: () => void }).refreshInventoryTable) {
+
+          (window as Window & { refreshInventoryTable?: () => void }).refreshInventoryTable?.();
+
         }
-        // Also trigger table refresh if available
-        if ((window as any).refreshInventoryTable) {
-          (window as any).refreshInventoryTable();
-        }
+
       } else {
+
         const error = await response.json();
+
         alert(error.error || "Failed to update product");
+
       }
+
     } catch (error) {
+
       console.error("Error updating product:", error);
+
       alert("Failed to update product");
+
     } finally {
+
       setLoading(false);
+
     }
+
   };
+
+
 
   if (!product) return null;
 
+
+
   return (
+
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+
+      <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto">
+
         <DialogHeader>
+
           <DialogTitle>Edit Product</DialogTitle>
+
           <DialogDescription>Update product information</DialogDescription>
+
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="name">Product Name *</Label>
-              <Input
-                id="name"
-                value={formData.name}
-                onChange={(e) =>
-                  setFormData({ ...formData, name: e.target.value })
-                }
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="sku">SKU *</Label>
-              <Input
-                id="sku"
-                value={formData.sku}
-                onChange={(e) => {
-                  setFormData({ ...formData, sku: e.target.value });
-                  setSkuManuallyEdited(true);
-                }}
-                required
-              />
-            </div>
+
+
+
+        {initializing ? (
+
+          <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+
+            <Loader2 className="h-5 w-5 animate-spin" />
+
+            Loading product details…
+
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="description">Description</Label>
-            <Input
-              id="description"
-              value={formData.description}
-              onChange={(e) =>
-                setFormData({ ...formData, description: e.target.value })
-              }
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="categoryId">Category *</Label>
-              <Select
-                value={formData.categoryId}
-                onValueChange={(value) => {
-                  setFormData({
-                    ...formData,
-                    categoryId: value,
-                    brandId: "",
-                  });
-                }}
-                required
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories.map((category) => (
-                    <SelectItem key={category.id} value={category.id}>
-                      {category.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="brandId">Brand</Label>
-              <Select
-                value={formData.brandId || "none"}
-                disabled={!formData.categoryId}
-                onValueChange={(value) =>
-                  setFormData({
-                    ...formData,
-                    brandId: value === "none" ? "" : value,
-                  })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue
-                    placeholder={
-                      formData.categoryId ? "No brand" : "Select category first"
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No brand</SelectItem>
-                  {!formData.categoryId ? (
-                    <SelectItem value="pick-category" disabled>
-                      Select a category first
-                    </SelectItem>
-                  ) : brands.length === 0 ? (
-                    <SelectItem value="empty-list" disabled>
-                      No brands for this category
-                    </SelectItem>
-                  ) : (
-                    brands.map((brand) => (
-                      <SelectItem key={brand.id} value={brand.id}>
-                        {brand.name}
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="stock">Stock</Label>
-              <Input
-                id="stock"
-                type="number"
-                value={formData.stock}
-                onChange={(e) =>
-                  setFormData({ ...formData, stock: e.target.value })
-                }
-                placeholder="0"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="minStock">Min Stock</Label>
-              <Input
-                id="minStock"
-                type="number"
-                value={formData.minStock}
-                onChange={(e) =>
-                  setFormData({ ...formData, minStock: e.target.value })
-                }
-                placeholder="0"
-              />
-            </div>
-          </div>
-          <div className="space-y-3 rounded-md border p-3">
-            <div className="flex items-center justify-between">
-              <Label>
-                {canViewProductCost
-                  ? "Variations (price & cost per sale unit)"
-                  : "Variations (price per sale unit)"}
-              </Label>
-             
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setVariations((prev) => [
-                    ...prev,
-                    { name: "", quantityInBaseUnit: "1", price: "", cost: "" },
-                  ])
-                }
-              >
-                Add Variation
-              </Button>
-            </div>
-            {variations.map((variation, index) => (
-              <div
-                key={index}
-                className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-end"
-              >
-                <Input
-                  className="sm:col-span-3"
-                  placeholder="Variation name"
-                  value={variation.name}
-                  onChange={(e) =>
-                    setVariations((prev) =>
-                      prev.map((v, i) => (i === index ? { ...v, name: e.target.value } : v)),
-                    )
-                  }
-                />
-                <Input
-                  className="sm:col-span-2"
-                  type="number"
-                  min="1"
-                  placeholder="Base units"
-                  value={variation.quantityInBaseUnit}
-                  onChange={(e) =>
-                    setVariations((prev) =>
-                      prev.map((v, i) => (i === index ? { ...v, quantityInBaseUnit: e.target.value } : v)),
-                    )
-                  }
-                />
-                <Input
-                  className="sm:col-span-2"
-                  type="number"
-                  step="0.01"
-                  placeholder="Price"
-                  value={variation.price}
-                  onChange={(e) =>
-                    setVariations((prev) =>
-                      prev.map((v, i) => (i === index ? { ...v, price: e.target.value } : v)),
-                    )
-                  }
-                />
-                {canViewProductCost && (
-                <Input
-                  className="sm:col-span-2"
-                  type="number"
-                  step="0.01"
-                  placeholder="Cost"
-                  value={variation.cost}
-                  onChange={(e) =>
-                    setVariations((prev) =>
-                      prev.map((v, i) => (i === index ? { ...v, cost: e.target.value } : v)),
-                    )
-                  }
-                  disabled={!canEditProductCost}
-                />
-                )}
-                <div className="flex gap-2 sm:col-span-3">
-                  {variations.length > 1 && (
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => setVariations((prev) => prev.filter((_, i) => i !== index))}
-                    >
-                      Remove
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="image">Product Image</Label>
-              <Input
-                id="image"
-                type="file"
-                accept="image/*"
-                onChange={handleImageChange}
-                className="cursor-pointer"
-              />
-              {imagePreview && (
-                <div className="relative w-32 h-32 rounded-md overflow-hidden bg-muted mt-2">
-                  <img
-                    src={imagePreview}
-                    alt="Preview"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-          <DialogFooter>
+
+        ) : loadError ? (
+
+          <div className="space-y-4 py-6 text-center">
+
+            <p className="text-sm text-destructive">{loadError}</p>
+
             <Button
+
               type="button"
+
               variant="outline"
-              onClick={() => onOpenChange(false)}
+
+              onClick={() => product?.id && void initializeForm(product.id)}
+
             >
-              Cancel
+
+              Retry
+
             </Button>
-            <Button type="submit" disabled={loading || uploading}>
-              {loading || uploading
-                ? uploading
-                  ? "Uploading..."
-                  : "Updating..."
-                : "Update Product"}
-            </Button>
-          </DialogFooter>
-        </form>
+
+          </div>
+
+        ) : (
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+              <div className="space-y-2">
+
+                <Label htmlFor="name">Product Name *</Label>
+
+                <Input
+
+                  id="name"
+
+                  value={formData.name}
+
+                  onChange={(e) =>
+
+                    setFormData({ ...formData, name: e.target.value })
+
+                  }
+
+                  required
+
+                />
+
+              </div>
+
+              <div className="space-y-2">
+
+                <Label htmlFor="sku">SKU *</Label>
+
+                <Input
+
+                  id="sku"
+
+                  value={formData.sku}
+
+                  onChange={(e) => {
+
+                    setFormData({ ...formData, sku: e.target.value });
+
+                    setSkuManuallyEdited(true);
+
+                  }}
+
+                  required
+
+                />
+
+              </div>
+
+            </div>
+
+            <div className="space-y-2">
+
+              <Label htmlFor="description">Description</Label>
+
+              <Input
+
+                id="description"
+
+                value={formData.description}
+
+                onChange={(e) =>
+
+                  setFormData({ ...formData, description: e.target.value })
+
+                }
+
+              />
+
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+              <div className="space-y-2">
+
+                <Label htmlFor="categoryId">Category *</Label>
+
+                <Select
+
+                  value={formData.categoryId}
+
+                  onValueChange={handleCategoryChange}
+
+                  required
+
+                >
+
+                  <SelectTrigger>
+
+                    <SelectValue placeholder="Select a category" />
+
+                  </SelectTrigger>
+
+                  <SelectContent>
+
+                    {categories.map((category) => (
+
+                      <SelectItem key={category.id} value={category.id}>
+
+                        {category.name}
+
+                      </SelectItem>
+
+                    ))}
+
+                  </SelectContent>
+
+                </Select>
+
+              </div>
+
+              <div className="space-y-2">
+
+                <Label htmlFor="brandId">Brand</Label>
+
+                <Select
+
+                  value={formData.brandId || "none"}
+
+                  disabled={!formData.categoryId}
+
+                  onValueChange={(value) =>
+
+                    setFormData({
+
+                      ...formData,
+
+                      brandId: value === "none" ? "" : value,
+
+                    })
+
+                  }
+
+                >
+
+                  <SelectTrigger>
+
+                    <SelectValue
+
+                      placeholder={
+
+                        formData.categoryId
+
+                          ? "No brand"
+
+                          : "Select category first"
+
+                      }
+
+                    />
+
+                  </SelectTrigger>
+
+                  <SelectContent>
+
+                    <SelectItem value="none">No brand</SelectItem>
+
+                    {!formData.categoryId ? (
+
+                      <SelectItem value="pick-category" disabled>
+
+                        Select a category first
+
+                      </SelectItem>
+
+                    ) : brands.length === 0 ? (
+
+                      <SelectItem value="empty-list" disabled>
+
+                        No brands for this category
+
+                      </SelectItem>
+
+                    ) : (
+
+                      brands.map((brand) => (
+
+                        <SelectItem key={brand.id} value={brand.id}>
+
+                          {brand.name}
+
+                        </SelectItem>
+
+                      ))
+
+                    )}
+
+                  </SelectContent>
+
+                </Select>
+
+              </div>
+
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+              <div className="space-y-2">
+
+                <Label htmlFor="stock">Stock</Label>
+
+                <Input
+
+                  id="stock"
+
+                  type="number"
+
+                  value={formData.stock}
+
+                  onChange={(e) =>
+
+                    setFormData({ ...formData, stock: e.target.value })
+
+                  }
+
+                  placeholder="0"
+
+                />
+
+              </div>
+
+              <div className="space-y-2">
+
+                <Label htmlFor="minStock">Min Stock</Label>
+
+                <Input
+
+                  id="minStock"
+
+                  type="number"
+
+                  value={formData.minStock}
+
+                  onChange={(e) =>
+
+                    setFormData({ ...formData, minStock: e.target.value })
+
+                  }
+
+                  placeholder="0"
+
+                />
+
+              </div>
+
+            </div>
+
+            <div className="space-y-3 rounded-md border p-3">
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+
+                <Label>
+
+                  {canViewProductCost
+
+                    ? "Variations (price & cost per sale unit)"
+
+                    : "Variations (price per sale unit)"}
+
+                </Label>
+
+                <Button
+
+                  type="button"
+
+                  variant="outline"
+
+                  size="sm"
+
+                  className="w-full sm:w-auto"
+
+                  onClick={() =>
+
+                    setVariations((prev) => [
+
+                      ...prev,
+
+                      { name: "", quantityInBaseUnit: "1", price: "", cost: "" },
+
+                    ])
+
+                  }
+
+                >
+
+                  Add Variation
+
+                </Button>
+
+              </div>
+
+              {variations.map((variation, index) => (
+
+                <div
+
+                  key={index}
+
+                  className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-end"
+
+                >
+
+                  <Input
+
+                    className="sm:col-span-3"
+
+                    placeholder="Variation name"
+
+                    value={variation.name}
+
+                    onChange={(e) =>
+
+                      setVariations((prev) =>
+
+                        prev.map((v, i) =>
+
+                          i === index ? { ...v, name: e.target.value } : v
+
+                        )
+
+                      )
+
+                    }
+
+                  />
+
+                  <Input
+
+                    className="sm:col-span-2"
+
+                    type="number"
+
+                    min="1"
+
+                    placeholder="Base units"
+
+                    value={variation.quantityInBaseUnit}
+
+                    onChange={(e) =>
+
+                      setVariations((prev) =>
+
+                        prev.map((v, i) =>
+
+                          i === index
+
+                            ? { ...v, quantityInBaseUnit: e.target.value }
+
+                            : v
+
+                        )
+
+                      )
+
+                    }
+
+                  />
+
+                  <Input
+
+                    className="sm:col-span-2"
+
+                    type="number"
+
+                    step="0.01"
+
+                    placeholder="Price"
+
+                    value={variation.price}
+
+                    onChange={(e) =>
+
+                      setVariations((prev) =>
+
+                        prev.map((v, i) =>
+
+                          i === index ? { ...v, price: e.target.value } : v
+
+                        )
+
+                      )
+
+                    }
+
+                  />
+
+                  {canViewProductCost && (
+
+                    <Input
+
+                      className="sm:col-span-2"
+
+                      type="number"
+
+                      step="0.01"
+
+                      placeholder="Cost"
+
+                      value={variation.cost}
+
+                      onChange={(e) =>
+
+                        setVariations((prev) =>
+
+                          prev.map((v, i) =>
+
+                            i === index ? { ...v, cost: e.target.value } : v
+
+                          )
+
+                        )
+
+                      }
+
+                      disabled={!canEditProductCost}
+
+                    />
+
+                  )}
+
+                  <div className="flex gap-2 sm:col-span-3">
+
+                    {variations.length > 1 && (
+
+                      <Button
+
+                        type="button"
+
+                        variant="destructive"
+
+                        size="sm"
+
+                        className="w-full sm:w-auto"
+
+                        onClick={() =>
+
+                          setVariations((prev) =>
+
+                            prev.filter((_, i) => i !== index)
+
+                          )
+
+                        }
+
+                      >
+
+                        Remove
+
+                      </Button>
+
+                    )}
+
+                  </div>
+
+                </div>
+
+              ))}
+
+            </div>
+
+            <div className="space-y-2">
+
+              <Label htmlFor="image">Product Image</Label>
+
+              <Input
+
+                id="image"
+
+                type="file"
+
+                accept="image/*"
+
+                onChange={handleImageChange}
+
+                className="cursor-pointer"
+
+              />
+
+              {imagePreview && (
+
+                <div className="relative mt-2 h-32 w-32 overflow-hidden rounded-md bg-muted">
+
+                  <img
+
+                    src={imagePreview}
+
+                    alt="Preview"
+
+                    className="h-full w-full object-cover"
+
+                  />
+
+                </div>
+
+              )}
+
+            </div>
+
+            <DialogFooter>
+
+              <Button
+
+                type="button"
+
+                variant="outline"
+
+                className="w-full sm:w-auto"
+
+                onClick={() => onOpenChange(false)}
+
+              >
+
+                Cancel
+
+              </Button>
+
+              <Button
+
+                type="submit"
+
+                className="w-full sm:w-auto"
+
+                disabled={loading || uploading}
+
+              >
+
+                {loading || uploading
+
+                  ? uploading
+
+                    ? "Uploading..."
+
+                    : "Updating..."
+
+                  : "Update Product"}
+
+              </Button>
+
+            </DialogFooter>
+
+          </form>
+
+        )}
+
       </DialogContent>
+
     </Dialog>
+
   );
+
 }
+
 

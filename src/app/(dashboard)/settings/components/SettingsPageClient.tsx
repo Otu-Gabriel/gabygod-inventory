@@ -12,6 +12,8 @@ import {
   dashboardPageTitleClass,
   dashboardPageSubtitleClass,
   dashboardSettingsTabContentClass,
+  dashboardTabsListClass,
+  dashboardTabsTriggerClass,
 } from "@/lib/dashboard-card";
 
 interface SettingsPageClientProps {
@@ -38,14 +40,7 @@ export function SettingsPageClient({
       : []),
   ];
 
-  const tabGridClass =
-    tabs.length <= 2
-      ? "grid w-full grid-cols-2"
-      : tabs.length === 3
-        ? "grid w-full grid-cols-3"
-        : tabs.length === 4
-          ? "grid w-full grid-cols-2 sm:grid-cols-4"
-          : "grid w-full grid-cols-2 sm:grid-cols-3 lg:grid-cols-5";
+  const tabGridClass = `${dashboardTabsListClass} sm:flex-wrap`;
 
   return (
     <div className={dashboardPageSpacingClass}>
@@ -59,7 +54,11 @@ export function SettingsPageClient({
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className={tabGridClass}>
           {tabs.map((tab) => (
-            <TabsTrigger key={tab.value} value={tab.value}>
+            <TabsTrigger
+              key={tab.value}
+              value={tab.value}
+              className={dashboardTabsTriggerClass}
+            >
               {tab.label}
             </TabsTrigger>
           ))}
