@@ -18,6 +18,9 @@ import {
   dashboardSectionCardHeaderPadding,
   dashboardSectionChartContentClass,
   dashboardSectionTableContentClass,
+  dashboardTableCardHeaderClass,
+  dashboardFilteredTableContentClass,
+  dashboardKpiGridClass,
 } from "@/lib/dashboard-card";
 import { REPORT_CHART_HEIGHT } from "@/lib/reports-chart";
 
@@ -175,10 +178,8 @@ export function TablePageSkeleton({
     >
       <CardHeader
         className={cn(
-          toolbar === "inventory" &&
-            "space-y-4 p-3 pb-4 sm:p-6 sm:pb-4 sm:pt-5",
-          toolbar === "filters" &&
-            cn(dashboardSectionCardHeaderPadding, "pb-3 sm:pb-4"),
+          (toolbar === "inventory" || toolbar === "filters") &&
+            dashboardTableCardHeaderClass,
           (toolbar === "simple" || toolbar === "employee") &&
             dashboardSectionCardHeaderClass,
         )}
@@ -187,7 +188,9 @@ export function TablePageSkeleton({
       </CardHeader>
       <CardContent
         className={cn(
-          dashboardSectionTableContentClass,
+          toolbar === "inventory" || toolbar === "filters"
+            ? dashboardFilteredTableContentClass
+            : dashboardSectionTableContentClass,
           toolbar === "filters" && "relative",
         )}
       >
@@ -237,7 +240,7 @@ export function StatCardsSkeleton({
 }) {
   return (
     <div
-      className="grid min-w-0 gap-3 md:grid-cols-2 lg:grid-cols-4"
+      className={dashboardKpiGridClass}
       aria-busy="true"
       aria-label="Loading statistics"
     >
@@ -258,7 +261,7 @@ export function StatCardsSkeleton({
 
 export function ReportPageSkeleton({
   summaryCards = 4,
-  summaryGridClassName = "md:grid-cols-4",
+  summaryGridClassName = "grid-cols-2 lg:grid-cols-4",
   chartCards = 2,
   tables = [{ columns: 5, rows: 8 }],
 }: {

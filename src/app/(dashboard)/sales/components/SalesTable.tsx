@@ -28,6 +28,7 @@ import {
   dashboardSectionCardHeaderClass,
   dashboardSectionCardTitleClass,
   dashboardSectionTableContentClass,
+  dashboardFilteredTableContentClass,
 } from "@/lib/dashboard-card";
 
 const SALES_TABLE_COLUMN_LABELS = [
@@ -220,7 +221,7 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
             </AddSaleModal>
           )}
         </CardHeader>
-        <CardContent className={dashboardSectionTableContentClass}>
+        <CardContent className={dashboardFilteredTableContentClass}>
           {loading ? (
             <DataTableSkeleton
               columnCount={7}

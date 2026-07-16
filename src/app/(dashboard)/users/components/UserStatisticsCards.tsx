@@ -11,6 +11,7 @@ import {
   dashboardKpiCardTitleClass,
   dashboardKpiValueClass,
   dashboardKpiIconClass,
+  dashboardKpiGridClass,
 } from "@/lib/dashboard-card";
 import { StatCardsSkeleton } from "@/components/ui/table-skeletons";
 
@@ -81,10 +82,10 @@ export function UserStatisticsCards() {
   );
 
   return (
-    <div className="grid min-w-0 gap-2.5 md:grid-cols-2 lg:grid-cols-4">
-      <Card className={dashboardKpiCardClass}>
+    <div className={dashboardKpiGridClass}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={dashboardKpiCardTitleClass}>Total Users</CardTitle>
+          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>Total Users</CardTitle>
           {iconWrap(
             Users,
             "bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary"
@@ -100,9 +101,9 @@ export function UserStatisticsCards() {
         </CardContent>
       </Card>
 
-      <Card className={dashboardKpiCardClass}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={dashboardKpiCardTitleClass}>Admins</CardTitle>
+          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>Admins</CardTitle>
           {iconWrap(
             Shield,
             "bg-purple-500/15 text-purple-700 dark:bg-purple-500/25 dark:text-purple-300"
@@ -118,9 +119,9 @@ export function UserStatisticsCards() {
         </CardContent>
       </Card>
 
-      <Card className={dashboardKpiCardClass}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={dashboardKpiCardTitleClass}>Full Access</CardTitle>
+          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>Full Access</CardTitle>
           {iconWrap(
             UserCheck,
             "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
@@ -136,9 +137,9 @@ export function UserStatisticsCards() {
         </CardContent>
       </Card>
 
-      <Card className={dashboardKpiCardClass}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={dashboardKpiCardTitleClass}>Active Users</CardTitle>
+          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>Active Users</CardTitle>
           {iconWrap(
             UserX,
             "bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"

@@ -26,13 +26,23 @@ import {
 import { useCurrency } from "@/hooks/useCurrency";
 import { useSession } from "next-auth/react";
 import { Role } from "@prisma/client";
-import { AlertTriangle, Archive, LayoutGrid, Package, Receipt, Tags, TrendingUp, Wallet } from "lucide-react";
+import {
+  AlertTriangle,
+  Archive,
+  LayoutGrid,
+  Package,
+  Receipt,
+  Tags,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ReportPageSkeleton } from "@/components/ui/table-skeletons";
 import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
 import {
   REPORT_CHART_HEIGHT,
   REPORT_CHART_ANGLED_XAXIS_HEIGHT,
+  reportMetricGridClass,
 } from "@/lib/reports-chart";
 
 interface InventoryReportProps {
@@ -80,9 +90,12 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
     return (
       <ReportPageSkeleton
         summaryCards={6}
-        summaryGridClassName="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+        summaryGridClassName="grid-cols-2 lg:grid-cols-4"
         chartCards={2}
-        tables={[{ columns: 5, rows: 8 }, { columns: 3, rows: 8 }]}
+        tables={[
+          { columns: 5, rows: 8 },
+          { columns: 3, rows: 8 },
+        ]}
       />
     );
   }
@@ -107,20 +120,22 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
     <div className="space-y-4">
       {!showCostMetrics && (
         <p className="rounded-lg border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-          Stock value is shown at list price. Total Stock Cost and Total Stock Profit
-          require the{" "}
+          Stock value is shown at list price. Total Stock Cost and Total Stock
+          Profit require the{" "}
           <span className="font-medium text-foreground">VIEW_PRODUCT_COST</span>{" "}
           permission.
         </p>
       )}
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={reportMetricGridClass}>
         <ReportMetricCard
           title="Total Products"
           icon={Package}
           iconClassName="bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary"
         >
-          <div className={reportMetricValueClass}>{data.summary.totalProducts}</div>
+          <div className={reportMetricValueClass}>
+            {data.summary.totalProducts}
+          </div>
         </ReportMetricCard>
         <ReportMetricCard
           title="Total Stock Value"
@@ -156,7 +171,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
                   reportMetricValueClass,
                   isStockProfit
                     ? "text-emerald-700 dark:text-emerald-300"
-                    : "text-red-600 dark:text-red-400"
+                    : "text-red-600 dark:text-red-400",
                 )}
               >
                 {formatCurrency(data.summary.totalStockProfit ?? 0)}
@@ -172,7 +187,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
           <div
             className={cn(
               reportMetricValueClass,
-              "text-amber-700 dark:text-amber-400"
+              "text-amber-700 dark:text-amber-400",
             )}
           >
             {data.summary.lowStockCount}
@@ -184,7 +199,10 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
           iconClassName="bg-red-500/15 text-red-700 dark:bg-red-500/25 dark:text-red-300"
         >
           <div
-            className={cn(reportMetricValueClass, "text-red-600 dark:text-red-400")}
+            className={cn(
+              reportMetricValueClass,
+              "text-red-600 dark:text-red-400",
+            )}
           >
             {data.summary.outOfStockCount}
           </div>
@@ -224,7 +242,10 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
           <CardContent>
             <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
               <BarChart data={data.categoryBreakdown}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--muted))" />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="hsl(var(--muted))"
+                />
                 <XAxis
                   dataKey="category"
                   stroke="hsl(var(--muted-foreground))"
@@ -249,8 +270,16 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
                       : [formatCurrency(value), name]
                   }
                 />
-                <Bar dataKey="value" fill="hsl(25, 95%, 53%)" name="Stock Value" />
-                <Bar dataKey="count" fill="hsl(199, 55%, 38%)" name="Product Count" />
+                <Bar
+                  dataKey="value"
+                  fill="hsl(25, 95%, 53%)"
+                  name="Stock Value"
+                />
+                <Bar
+                  dataKey="count"
+                  fill="hsl(199, 55%, 38%)"
+                  name="Product Count"
+                />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
@@ -263,7 +292,10 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
           <CardContent>
             <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
               <BarChart data={data.mostSoldProducts.slice(0, 10)}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--muted))" />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="hsl(var(--muted))"
+                />
                 <XAxis
                   dataKey="name"
                   stroke="hsl(var(--muted-foreground))"
@@ -283,7 +315,11 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
                     borderRadius: "8px",
                   }}
                 />
-                <Bar dataKey="quantity" fill="hsl(25, 95%, 53%)" name="Quantity Sold" />
+                <Bar
+                  dataKey="quantity"
+                  fill="hsl(25, 95%, 53%)"
+                  name="Quantity Sold"
+                />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
@@ -359,4 +395,3 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
     </div>
   );
 }
-

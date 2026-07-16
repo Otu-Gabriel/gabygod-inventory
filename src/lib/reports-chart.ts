@@ -11,3 +11,6 @@ export const REPORT_PIE_INNER_RADIUS = 28;
 
 /** Solid pie charts (no donut hole). */
 export const REPORT_PIE_OUTER_RADIUS_SOLID = 72;
+
+/** Report summary KPI tiles: 2 per row on mobile, 4 on large screens. */
+export { dashboardKpiGridClass as reportMetricGridClass } from "@/lib/dashboard-card";

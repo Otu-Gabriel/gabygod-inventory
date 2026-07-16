@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +21,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 
 interface Product {
   id: string;
@@ -110,12 +110,14 @@ export function Filters({ onFilterChange }: FiltersProps) {
   };
 
   const hasActiveFilters = search || (status && status !== "all") || (productId && productId !== "all");
+  const activeFilterCount =
+    (search ? 1 : 0) +
+    (status && status !== "all" ? 1 : 0) +
+    (productId && productId !== "all" ? 1 : 0);
 
   return (
-    <>
-      <Card className="bg-card">
-        <CardContent className="pt-6">
-          <div className="flex flex-col md:flex-row items-start md:items-center gap-4">
+    <CollapsibleFilterPanel activeCount={activeFilterCount}>
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:flex-wrap">
             <div className="relative flex-1 max-w-md w-full">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -247,8 +249,6 @@ export function Filters({ onFilterChange }: FiltersProps) {
               </DialogContent>
             </Dialog>
           </div>
-        </CardContent>
-      </Card>
-    </>
+    </CollapsibleFilterPanel>
   );
 }

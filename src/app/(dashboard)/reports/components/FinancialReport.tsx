@@ -26,8 +26,15 @@ import {
 import { useCurrency } from "@/hooks/useCurrency";
 import { cn } from "@/lib/utils";
 import { ReportPageSkeleton } from "@/components/ui/table-skeletons";
-import { REPORT_CHART_HEIGHT } from "@/lib/reports-chart";
-import { DollarSign, Percent, Receipt, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { REPORT_CHART_HEIGHT, reportMetricGridClass } from "@/lib/reports-chart";
+import {
+  DollarSign,
+  Percent,
+  Receipt,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
 import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
 
 interface FinancialReportProps {
@@ -65,7 +72,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
     return (
       <ReportPageSkeleton
         summaryCards={4}
-        summaryGridClassName="md:grid-cols-2 lg:grid-cols-4"
+        summaryGridClassName="grid-cols-2 lg:grid-cols-4"
         chartCards={2}
         tables={[{ columns: 5, rows: 8 }]}
       />
@@ -89,14 +96,14 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
     <div className="space-y-4">
       {!showCostMetrics && (
         <p className="text-sm text-muted-foreground rounded-lg border bg-muted/30 px-4 py-3">
-          Revenue and installments are shown. Cost, gross profit, and margin require the{" "}
-          <span className="font-medium text-foreground">VIEW_PRODUCT_COST</span> permission.
+          Revenue and installments are shown. Cost, gross profit, and margin
+          require the{" "}
+          <span className="font-medium text-foreground">VIEW_PRODUCT_COST</span>{" "}
+          permission.
         </p>
       )}
       {/* Summary Cards */}
-      <div
-        className={`grid gap-4 ${showCostMetrics ? "md:grid-cols-4" : "md:grid-cols-1 sm:grid-cols-2"}`}
-      >
+      <div className={reportMetricGridClass}>
         <ReportMetricCard
           title="Total Revenue"
           icon={DollarSign}
@@ -131,7 +138,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                   reportMetricValueClass,
                   isProfit
                     ? "text-green-600 dark:text-green-400"
-                    : "text-red-600 dark:text-red-400"
+                    : "text-red-600 dark:text-red-400",
                 )}
               >
                 {formatCurrency(data.summary.grossProfit)}
@@ -165,7 +172,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                   reportMetricValueClass,
                   isProfit
                     ? "text-green-600 dark:text-green-400"
-                    : "text-red-600 dark:text-red-400"
+                    : "text-red-600 dark:text-red-400",
                 )}
               >
                 {data.summary.profitMargin.toFixed(2)}%
@@ -186,7 +193,10 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
           <CardContent>
             <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
               <LineChart data={data.monthlyBreakdown}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--muted))" />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="hsl(var(--muted))"
+                />
                 <XAxis
                   dataKey="month"
                   stroke="hsl(var(--muted-foreground))"
@@ -213,13 +223,13 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                   name="Revenue"
                 />
                 {showCostMetrics && (
-                <Line
-                  type="monotone"
-                  dataKey="cost"
-                  stroke="hsl(0, 84%, 60%)"
-                  strokeWidth={2}
-                  name="Cost"
-                />
+                  <Line
+                    type="monotone"
+                    dataKey="cost"
+                    stroke="hsl(0, 84%, 60%)"
+                    strokeWidth={2}
+                    name="Cost"
+                  />
                 )}
               </LineChart>
             </ResponsiveContainer>
@@ -227,46 +237,50 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
         </Card>
 
         {showCostMetrics && (
-        <Card className="bg-card">
-          <CardHeader>
-            <CardTitle>Monthly Profit</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
-              <BarChart data={data.monthlyBreakdown}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--muted))" />
-                <XAxis
-                  dataKey="month"
-                  stroke="hsl(var(--muted-foreground))"
-                  style={{ fontSize: "0.75rem" }}
-                />
-                <YAxis
-                  stroke="hsl(var(--muted-foreground))"
-                  style={{ fontSize: "0.75rem" }}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--popover))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "8px",
-                  }}
-                  formatter={(value: number) => formatCurrency(value)}
-                />
-                <Bar
-                  dataKey="profit"
-                  name="Profit"
-                >
-                  {data.monthlyBreakdown.map((entry: any, index: number) => (
-                    <Cell
-                      key={`cell-${index}`}
-                      fill={entry.profit >= 0 ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)"}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
+          <Card className="bg-card">
+            <CardHeader>
+              <CardTitle>Monthly Profit</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
+                <BarChart data={data.monthlyBreakdown}>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="hsl(var(--muted))"
+                  />
+                  <XAxis
+                    dataKey="month"
+                    stroke="hsl(var(--muted-foreground))"
+                    style={{ fontSize: "0.75rem" }}
+                  />
+                  <YAxis
+                    stroke="hsl(var(--muted-foreground))"
+                    style={{ fontSize: "0.75rem" }}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "hsl(var(--popover))",
+                      border: "1px solid hsl(var(--border))",
+                      borderRadius: "8px",
+                    }}
+                    formatter={(value: number) => formatCurrency(value)}
+                  />
+                  <Bar dataKey="profit" name="Profit">
+                    {data.monthlyBreakdown.map((entry: any, index: number) => (
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={
+                          entry.profit >= 0
+                            ? "hsl(142, 76%, 36%)"
+                            : "hsl(0, 84%, 60%)"
+                        }
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
         )}
       </div>
 
@@ -283,9 +297,9 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                 <TableHead>Revenue</TableHead>
                 {showCostMetrics && (
                   <>
-                <TableHead>Cost</TableHead>
-                <TableHead>Profit</TableHead>
-                <TableHead>Margin</TableHead>
+                    <TableHead>Cost</TableHead>
+                    <TableHead>Profit</TableHead>
+                    <TableHead>Margin</TableHead>
                   </>
                 )}
               </TableRow>
@@ -296,23 +310,27 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                   <TableCell className="font-medium">{month.month}</TableCell>
                   <TableCell>{formatCurrency(month.revenue)}</TableCell>
                   {showCostMetrics && (
-                  <>
-                  <TableCell>{formatCurrency(month.cost)}</TableCell>
-                  <TableCell
-                    className={
-                      month.profit >= 0 ? "text-green-600 font-medium" : "text-red-600 font-medium"
-                    }
-                  >
-                    {formatCurrency(month.profit)}
-                  </TableCell>
-                  <TableCell
-                    className={
-                      month.margin >= 0 ? "text-green-600 font-medium" : "text-red-600 font-medium"
-                    }
-                  >
-                    {month.margin.toFixed(2)}%
-                  </TableCell>
-                  </>
+                    <>
+                      <TableCell>{formatCurrency(month.cost)}</TableCell>
+                      <TableCell
+                        className={
+                          month.profit >= 0
+                            ? "text-green-600 font-medium"
+                            : "text-red-600 font-medium"
+                        }
+                      >
+                        {formatCurrency(month.profit)}
+                      </TableCell>
+                      <TableCell
+                        className={
+                          month.margin >= 0
+                            ? "text-green-600 font-medium"
+                            : "text-red-600 font-medium"
+                        }
+                      >
+                        {month.margin.toFixed(2)}%
+                      </TableCell>
+                    </>
                   )}
                 </TableRow>
               ))}
@@ -323,4 +341,3 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
     </div>
   );
 }
-

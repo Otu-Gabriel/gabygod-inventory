@@ -12,6 +12,7 @@ import {
   dashboardKpiCardTitleClass,
   dashboardKpiValueClass,
   dashboardKpiIconClass,
+  dashboardKpiGridClass,
 } from "@/lib/dashboard-card";
 import { StatCardsSkeleton } from "@/components/ui/table-skeletons";
 
@@ -70,10 +71,10 @@ export function CustomerStatisticsCards() {
   );
 
   return (
-    <div className="grid min-w-0 gap-2.5 md:grid-cols-2 lg:grid-cols-4">
-      <Card className={dashboardKpiCardClass}>
+    <div className={dashboardKpiGridClass}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={dashboardKpiCardTitleClass}>
+          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>
             Total Customers
           </CardTitle>
           {iconWrap(
@@ -91,9 +92,9 @@ export function CustomerStatisticsCards() {
         </CardContent>
       </Card>
 
-      <Card className={dashboardKpiCardClass}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={dashboardKpiCardTitleClass}>
+          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>
             New This Month
           </CardTitle>
           {iconWrap(
@@ -111,9 +112,9 @@ export function CustomerStatisticsCards() {
         </CardContent>
       </Card>
 
-      <Card className={dashboardKpiCardClass}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={dashboardKpiCardTitleClass}>
+          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>
             Top Customer
           </CardTitle>
           {iconWrap(
@@ -144,9 +145,9 @@ export function CustomerStatisticsCards() {
         </CardContent>
       </Card>
 
-      <Card className={dashboardKpiCardClass}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={dashboardKpiCardTitleClass}>
+          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>
             Pending Payments
           </CardTitle>
           {iconWrap(

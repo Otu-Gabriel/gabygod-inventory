@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/utils";
 import { Edit, Trash2, Search, Shield, User, Plus, Eye } from "lucide-react";
+import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 import { useSession } from "next-auth/react";
 import { Permission, Role } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
@@ -30,9 +31,12 @@ import {
 import { DataTableSkeleton } from "@/components/ui/table-skeletons";
 import {
   dashboardSectionCardClass,
-  dashboardSectionCardHeaderClass,
   dashboardSectionCardTitleClass,
-  dashboardSectionTableContentClass,
+  dashboardTableCardHeaderClass,
+  dashboardFilteredTableContentClass,
+  dashboardTableFiltersClass,
+  dashboardTableFilterSearchClass,
+  dashboardTableFilterSelectsClass,
 } from "@/lib/dashboard-card";
 
 interface User {
@@ -167,47 +171,71 @@ export function UsersTable() {
   return (
     <>
       <Card className={dashboardSectionCardClass}>
-        <CardHeader className={dashboardSectionCardHeaderClass}>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className={dashboardSectionCardTitleClass}>Users</CardTitle>
-            <div className="flex w-full flex-col items-stretch gap-4 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-              <div className="relative w-full sm:w-auto">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <CardHeader className={dashboardTableCardHeaderClass}>
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0 space-y-1">
+              <CardTitle className={dashboardSectionCardTitleClass}>
+                All Users
+              </CardTitle>
+              <p className="text-[0.65rem] text-muted-foreground sm:text-xs">
+                Search and filter by role
+              </p>
+            </div>
+            <Button
+              onClick={() => setAddOpen(true)}
+              disabled={!canEdit}
+              title={!canEdit ? "You don't have permission to manage users" : ""}
+              className="w-full shrink-0 sm:w-auto"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Add User
+            </Button>
+          </div>
+
+          <CollapsibleFilterPanel
+            embedded
+            activeCount={
+              (search ? 1 : 0) + (roleFilter && roleFilter !== "all" ? 1 : 0)
+            }
+          >
+            <div className={dashboardTableFiltersClass}>
+              <div className={dashboardTableFilterSearchClass}>
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   type="search"
-                  placeholder="Search users..."
-                  className="pl-9 w-full sm:w-64"
+                  placeholder="Search name or email…"
+                  className="h-10 pl-9"
                   value={search}
                   onChange={(e) => {
                     setSearch(e.target.value);
                     setPage(1);
                   }}
+                  autoComplete="off"
                 />
               </div>
-              <Select value={roleFilter} onValueChange={setRoleFilter}>
-                <SelectTrigger className="w-full sm:w-auto">
-                  <SelectValue placeholder="All Roles" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Roles</SelectItem>
-                  <SelectItem value={Role.ADMIN}>Admin</SelectItem>
-                  <SelectItem value={Role.MANAGER}>Manager</SelectItem>
-                  <SelectItem value={Role.EMPLOYEE}>Employee</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button 
-                onClick={() => setAddOpen(true)}
-                disabled={!canEdit}
-                title={!canEdit ? "You don't have permission to manage users" : ""}
-                className="w-full sm:w-auto"
-              >
-                <Plus className="mr-2 h-4 w-4" />
-                Add User
-              </Button>
+              <div className={dashboardTableFilterSelectsClass}>
+                <Select
+                  value={roleFilter}
+                  onValueChange={(value) => {
+                    setRoleFilter(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="h-10 w-full sm:w-[11rem]">
+                    <SelectValue placeholder="All Roles" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Roles</SelectItem>
+                    <SelectItem value={Role.ADMIN}>Admin</SelectItem>
+                    <SelectItem value={Role.MANAGER}>Manager</SelectItem>
+                    <SelectItem value={Role.EMPLOYEE}>Employee</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-          </div>
+          </CollapsibleFilterPanel>
         </CardHeader>
-        <CardContent className={dashboardSectionTableContentClass}>
+        <CardContent className={dashboardFilteredTableContentClass}>
           {loading ? (
             <DataTableSkeleton
               columnCount={userColumnCount}

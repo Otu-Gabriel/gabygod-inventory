@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 import { DateRangeFilter } from "./DateRangeFilter";
 import { SalesReport } from "./SalesReport";
 import { InventoryReport } from "./InventoryReport";
@@ -97,16 +98,20 @@ export function ReportsPageClient() {
         )}
       </div>
 
-      <DateRangeFilter
-        startDate={startDate}
-        endDate={endDate}
-        onStartDateChange={setStartDate}
-        onEndDateChange={setEndDate}
-        onClear={() => {
-          setStartDate("");
-          setEndDate("");
-        }}
-      />
+      <CollapsibleFilterPanel
+        activeCount={(startDate ? 1 : 0) + (endDate ? 1 : 0)}
+      >
+        <DateRangeFilter
+          startDate={startDate}
+          endDate={endDate}
+          onStartDateChange={setStartDate}
+          onEndDateChange={setEndDate}
+          onClear={() => {
+            setStartDate("");
+            setEndDate("");
+          }}
+        />
+      </CollapsibleFilterPanel>
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ReportType)}>
         <TabsList className={dashboardTabsListClass}>

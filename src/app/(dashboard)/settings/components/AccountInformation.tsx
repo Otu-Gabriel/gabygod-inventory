@@ -31,6 +31,7 @@ import {
   dashboardKpiCardTitleClass,
   dashboardKpiIconClass,
   dashboardKpiValueClass,
+  dashboardKpiGridClass,
   dashboardPageSpacingClass,
 } from "@/lib/dashboard-card";
 
@@ -126,7 +127,7 @@ export function AccountInformation() {
   return (
     <div className={dashboardPageSpacingClass}>
       {/* Account Overview Cards */}
-      <div className="grid gap-2.5 md:grid-cols-2 lg:grid-cols-4">
+      <div className={dashboardKpiGridClass}>
         <Card className={dashboardKpiCardClass}>
           <CardHeader className={dashboardKpiCardHeaderClass}>
             <CardTitle className={dashboardKpiCardTitleClass}>Role</CardTitle>

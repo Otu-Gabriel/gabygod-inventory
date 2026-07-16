@@ -20,6 +20,7 @@ import {
   dashboardKpiIconClass,
   dashboardKpiValueClass,
   dashboardKpiSubtextClass,
+  dashboardKpiGridClass,
 } from "@/lib/dashboard-card";
 
 interface StatCardProps {
@@ -47,7 +48,7 @@ export function StatCard({
   const trendSize = compact ? "h-2.5 w-2.5" : "h-3 w-3";
 
   return (
-    <Card className={dashboardKpiCardClass}>
+    <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
       <CardHeader
         className={cn(
           dashboardKpiCardHeaderClass,
@@ -57,6 +58,7 @@ export function StatCard({
         <CardTitle
           className={cn(
             dashboardKpiCardTitleClass,
+            "min-w-0 flex-1 line-clamp-2 leading-tight",
             !compact && "text-xs sm:text-sm",
           )}
         >
@@ -134,8 +136,8 @@ export function StatsCards({ stats, adminProfit }: StatsCardsProps) {
   return (
     <div
       className={cn(
-        "grid min-w-0 gap-2.5 sm:grid-cols-2",
-        adminProfit ? "lg:grid-cols-4" : "md:grid-cols-3"
+        dashboardKpiGridClass,
+        !adminProfit && "lg:grid-cols-3"
       )}
     >
       <StatCard

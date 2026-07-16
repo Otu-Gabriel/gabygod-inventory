@@ -32,6 +32,7 @@ import {
   REPORT_CHART_ANGLED_XAXIS_HEIGHT,
   REPORT_PIE_OUTER_RADIUS,
   REPORT_PIE_INNER_RADIUS,
+  reportMetricGridClass,
 } from "@/lib/reports-chart";
 import { ReportPageSkeleton } from "@/components/ui/table-skeletons";
 import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
@@ -57,7 +58,11 @@ const CHART_TOOLTIP_STYLE = {
 // Custom Pie chart tooltip so text is always visible (Recharts default content can ignore contentStyle in dark mode)
 function PieChartTooltipContent(props: {
   active?: boolean;
-  payload?: Array<{ name: string; value: number; payload?: { category?: string } }>;
+  payload?: Array<{
+    name: string;
+    value: number;
+    payload?: { category?: string };
+  }>;
   formatter: (value: number) => string;
 }) {
   const { active, payload, formatter } = props;
@@ -73,7 +78,9 @@ function PieChartTooltipContent(props: {
       }}
     >
       <div style={CHART_TOOLTIP_STYLE.label}>{label}</div>
-      <div style={{ ...CHART_TOOLTIP_STYLE.item, fontWeight: 600 }}>{value}</div>
+      <div style={{ ...CHART_TOOLTIP_STYLE.item, fontWeight: 600 }}>
+        {value}
+      </div>
     </div>
   );
 }
@@ -121,7 +128,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
     return (
       <ReportPageSkeleton
         summaryCards={3}
-        summaryGridClassName="md:grid-cols-3"
+        summaryGridClassName="grid-cols-2 lg:grid-cols-4"
         chartCards={2}
         tables={[{ columns: 3, rows: 8 }]}
       />
@@ -141,7 +148,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
   return (
     <div className="space-y-4">
       {/* Summary Cards */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className={reportMetricGridClass}>
         <ReportMetricCard
           title="Total Revenue"
           icon={DollarSign}
@@ -156,7 +163,9 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
           icon={ShoppingCart}
           iconClassName="bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"
         >
-          <div className={reportMetricValueClass}>{data.summary.totalOrders}</div>
+          <div className={reportMetricValueClass}>
+            {data.summary.totalOrders}
+          </div>
         </ReportMetricCard>
         <ReportMetricCard
           title="Average Order Value"
@@ -241,7 +250,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
                       label={(entry: any) => {
                         const total = data.categorySales.reduce(
                           (sum: number, item: any) => sum + item.value,
-                          0
+                          0,
                         );
                         const percentage =
                           total > 0
@@ -276,7 +285,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
                   {(() => {
                     const total = data.categorySales.reduce(
                       (sum: number, item: any) => sum + item.value,
-                      0
+                      0,
                     );
                     return data.categorySales.map(
                       (entry: any, index: number) => {
@@ -305,7 +314,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
                             </div>
                           </div>
                         );
-                      }
+                      },
                     );
                   })()}
                 </div>

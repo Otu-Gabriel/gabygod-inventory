@@ -78,6 +78,14 @@ export const dashboardPageHeaderClass =
 export const dashboardPageHeaderActionsClass =
   "flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end";
 
+/** KPI / metric tile grids: 2 per row on mobile, 4 on large screens. */
+export const dashboardKpiGridClass =
+  "grid min-w-0 grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 lg:gap-4";
+
+/** Import + Export side-by-side on mobile (one row). */
+export const dashboardImportExportRowClass =
+  "grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row sm:items-center sm:gap-2";
+
 /** Toolbar button groups inside section cards (Add, Import, Export, etc.). */
 export const dashboardToolbarActionsClass =
   "flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center";
@@ -88,3 +96,21 @@ export const dashboardTabsListClass =
 
 /** Tab triggers sized for touch and horizontal scroll on mobile. */
 export const dashboardTabsTriggerClass = "shrink-0 px-3 py-2 text-xs sm:text-sm";
+
+/** Table card header: title/actions row + full-width filters below (inventory pattern). */
+export const dashboardTableCardHeaderClass =
+  "space-y-4 p-2.5 pb-3 sm:p-4 sm:pb-4";
+
+/** Table body when filters sit in the card header above (adds gap + divider). */
+export const dashboardFilteredTableContentClass =
+  "min-w-0 border-t border-border/60 px-0 pb-3 pt-3 sm:px-4 sm:pt-4";
+
+/** Filter fields row inside CollapsibleFilterPanel. */
+export const dashboardTableFiltersClass =
+  "flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center";
+
+export const dashboardTableFilterSearchClass =
+  "relative min-w-0 flex-1 sm:min-w-[220px] sm:max-w-md";
+
+export const dashboardTableFilterSelectsClass =
+  "flex flex-col gap-2 sm:flex-row sm:flex-nowrap sm:items-center sm:gap-2";

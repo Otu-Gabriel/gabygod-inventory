@@ -29,6 +29,7 @@ import {
   dashboardSectionCardHeaderClass,
   dashboardSectionCardTitleClass,
   dashboardSectionTableContentClass,
+  dashboardFilteredTableContentClass,
   dashboardToolbarActionsClass,
 } from "@/lib/dashboard-card";
 import { EditBrandModal } from "./EditBrandModal";
@@ -43,6 +44,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 
 const SEARCH_DEBOUNCE_MS = 400;
 
@@ -327,12 +329,20 @@ export function BrandsTable({
                   </Dialog>
                 </>
               )}
-              <div className="relative w-full sm:w-auto">
+              <CollapsibleFilterPanel
+                embedded
+                activeCount={
+                  (search ? 1 : 0) +
+                  (categoryFilter && categoryFilter !== "all" ? 1 : 0)
+                }
+              >
+              <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+              <div className="relative min-w-0 flex-1 sm:max-w-md">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   type="search"
                   placeholder="Search brands..."
-                  className="pl-9 sm:w-64 w-full"
+                  className="h-10 w-full pl-9 sm:w-64"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   autoComplete="off"
@@ -346,7 +356,7 @@ export function BrandsTable({
                   setPage(1);
                 }}
               >
-                <SelectTrigger className="w-full sm:w-48">
+                <SelectTrigger className="h-10 w-full sm:w-48">
                   <SelectValue placeholder="All Categories" />
                 </SelectTrigger>
                 <SelectContent>
@@ -359,10 +369,12 @@ export function BrandsTable({
                   ))}
                 </SelectContent>
               </Select>
+              </div>
+              </CollapsibleFilterPanel>
             </div>
           </div>
         </CardHeader>
-        <CardContent className={`relative ${dashboardSectionTableContentClass}`}>
+        <CardContent className={`relative ${dashboardFilteredTableContentClass}`}>
           <div className="relative overflow-x-auto">
             {isRefreshing && (
               <div

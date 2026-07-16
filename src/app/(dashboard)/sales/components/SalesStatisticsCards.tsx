@@ -19,6 +19,7 @@ import {
   dashboardKpiValueClass,
   dashboardKpiSubtextClass,
   dashboardKpiIconClass,
+  dashboardKpiGridClass,
 } from "@/lib/dashboard-card";
 import { StatCardsSkeleton } from "@/components/ui/table-skeletons";
 
@@ -79,10 +80,10 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
   );
 
   return (
-    <div className="grid min-w-0 gap-2.5 md:grid-cols-2 lg:grid-cols-4">
-      <Card className={dashboardKpiCardClass}>
+    <div className={dashboardKpiGridClass}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={dashboardKpiCardTitleClass}>
+          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>
             Today&apos;s Sales
           </CardTitle>
           {iconTile(
@@ -100,9 +101,9 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
         </CardContent>
       </Card>
 
-      <Card className={dashboardKpiCardClass}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={dashboardKpiCardTitleClass}>This Week</CardTitle>
+          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>This Week</CardTitle>
           {iconTile(
             <TrendingUp className="h-4 w-4" />,
             "bg-sky-500/15 text-sky-600 dark:bg-sky-500/25 dark:text-sky-300"
@@ -118,9 +119,9 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
         </CardContent>
       </Card>
 
-      <Card className={dashboardKpiCardClass}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={dashboardKpiCardTitleClass}>This Month</CardTitle>
+          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>This Month</CardTitle>
           {iconTile(
             <DollarSign className="h-4 w-4" />,
             "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
@@ -136,9 +137,9 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
         </CardContent>
       </Card>
 
-      <Card className={dashboardKpiCardClass}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={dashboardKpiCardTitleClass}>
+          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>
             Best Selling Product
           </CardTitle>
           {iconTile(

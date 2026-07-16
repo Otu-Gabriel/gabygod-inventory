@@ -22,10 +22,15 @@ import {
 import { TablePageSkeleton } from "@/components/ui/table-skeletons";
 import {
   dashboardSectionCardClass,
-  dashboardSectionCardHeaderClass,
   dashboardSectionCardTitleClass,
-  dashboardSectionTableContentClass,
+  dashboardImportExportRowClass,
+  dashboardTableCardHeaderClass,
+  dashboardFilteredTableContentClass,
+  dashboardTableFiltersClass,
+  dashboardTableFilterSearchClass,
+  dashboardTableFilterSelectsClass,
 } from "@/lib/dashboard-card";
+import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 import { useCurrency } from "@/hooks/useCurrency";
 import { formatDate } from "@/lib/utils";
 import { Edit, Trash2, Search, Plus, Eye, Download, Upload, Loader2 } from "lucide-react";
@@ -316,72 +321,48 @@ export function CustomersTable() {
   return (
     <>
       <Card className={dashboardSectionCardClass}>
-        <CardHeader className={dashboardSectionCardHeaderClass}>
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle
-              className={`font-semibold sm:hidden ${dashboardSectionCardTitleClass}`}
-            >
-              Customers
-            </CardTitle>
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
-              <div className="relative w-full sm:w-auto">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  type="search"
-                  placeholder="Search customers..."
-                  className="pl-9 w-full sm:w-64"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  autoComplete="off"
-                  aria-busy={isRefreshing}
-                />
-              </div>
-              <Select
-                value={status}
-                onValueChange={(value) => {
-                  setStatus(value);
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger className="w-full sm:w-48">
-                  <SelectValue placeholder="All Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                  <SelectItem value="blocked">Blocked</SelectItem>
-                </SelectContent>
-              </Select>
+        <CardHeader className={dashboardTableCardHeaderClass}>
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0 space-y-1">
+              <CardTitle className={dashboardSectionCardTitleClass}>
+                All Customers
+              </CardTitle>
+              <p className="text-[0.65rem] text-muted-foreground sm:text-xs">
+                Search, filter, and manage customer records
+              </p>
+            </div>
+            <div className="flex w-full flex-col gap-2 lg:w-auto lg:items-end">
+              {canCreate && (
+                <AddCustomerModal onSuccess={fetchCustomers}>
+                  <Button className="w-full lg:w-auto">
+                    <Plus className="mr-2 h-4 w-4" />
+                    Add Customer
+                  </Button>
+                </AddCustomerModal>
+              )}
               <Button
                 variant="outline"
                 onClick={handleExtract}
                 disabled={extracting}
-                className="w-full sm:w-auto"
+                className="w-full lg:w-auto"
                 title="Extract customers from existing sales"
               >
                 {extracting ? "Extracting..." : "Extract from Sales"}
               </Button>
-              <Button
-                variant="brandOutline"
-                onClick={handleExport}
-                disabled={exporting}
-                className="w-full sm:w-auto"
-              >
-                <Download className="mr-2 h-4 w-4" />
-                {exporting ? "Exporting..." : "Export"}
-              </Button>
-              {canCreate && (
-                <>
-                  <AddCustomerModal onSuccess={fetchCustomers}>
-                    <Button className="w-full sm:w-auto">
-                      <Plus className="mr-2 h-4 w-4" />
-                      Add Customer
-                    </Button>
-                  </AddCustomerModal>
+              <div className={dashboardImportExportRowClass}>
+                <Button
+                  variant="brandOutline"
+                  onClick={handleExport}
+                  disabled={exporting}
+                  className="w-full"
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  {exporting ? "Exporting..." : "Export"}
+                </Button>
+                {canCreate && (
                   <Dialog open={importOpen} onOpenChange={setImportOpen}>
                     <DialogTrigger asChild>
-                      <Button variant="outline" className="w-full sm:w-auto">
+                      <Button variant="outline" className="w-full">
                         <Upload className="mr-2 h-4 w-4" />
                         Import
                       </Button>
@@ -390,7 +371,11 @@ export function CustomersTable() {
                       <DialogHeader>
                         <DialogTitle>Import Customers from Excel</DialogTitle>
                         <DialogDescription>
-                          Upload an Excel file with columns: Name, Email (optional), Phone (optional), Address (optional), City (optional), State (optional), Country (optional), Postal Code (optional), Notes (optional), Tags (optional), Status (optional)
+                          Upload an Excel file with columns: Name, Email
+                          (optional), Phone (optional), Address (optional), City
+                          (optional), State (optional), Country (optional),
+                          Postal Code (optional), Notes (optional), Tags
+                          (optional), Status (optional)
                         </DialogDescription>
                       </DialogHeader>
                       <div className="space-y-4">
@@ -454,12 +439,53 @@ export function CustomersTable() {
                       </DialogFooter>
                     </DialogContent>
                   </Dialog>
-                </>
-              )}
+                )}
+              </div>
             </div>
           </div>
+
+          <CollapsibleFilterPanel
+            embedded
+            activeCount={
+              (search ? 1 : 0) + (status && status !== "all" ? 1 : 0)
+            }
+          >
+            <div className={dashboardTableFiltersClass}>
+              <div className={dashboardTableFilterSearchClass}>
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="search"
+                  placeholder="Search name, email, phone…"
+                  className="h-10 pl-9"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  autoComplete="off"
+                  aria-busy={isRefreshing}
+                />
+              </div>
+              <div className={dashboardTableFilterSelectsClass}>
+                <Select
+                  value={status}
+                  onValueChange={(value) => {
+                    setStatus(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="h-10 w-full sm:w-[11rem]">
+                    <SelectValue placeholder="All Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Status</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                    <SelectItem value="blocked">Blocked</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </CollapsibleFilterPanel>
         </CardHeader>
-        <CardContent className={dashboardSectionTableContentClass}>
+        <CardContent className={dashboardFilteredTableContentClass}>
           <div className="relative overflow-x-auto">
             {isRefreshing && (
               <div

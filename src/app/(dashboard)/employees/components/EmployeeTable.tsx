@@ -21,10 +21,13 @@ import { hasPermission } from "@/lib/permissions";
 import { TablePageSkeleton } from "@/components/ui/table-skeletons";
 import {
   dashboardSectionCardClass,
-  dashboardSectionCardHeaderClass,
   dashboardSectionCardTitleClass,
-  dashboardSectionTableContentClass,
+  dashboardTableCardHeaderClass,
+  dashboardFilteredTableContentClass,
+  dashboardTableFiltersClass,
+  dashboardTableFilterSearchClass,
 } from "@/lib/dashboard-card";
+import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 import { EditEmployeeModal } from "./EditEmployeeModal";
 
 const SEARCH_DEBOUNCE_MS = 400;
@@ -182,24 +185,37 @@ export function EmployeeTable({ refreshTrigger }: EmployeeTableProps = {}) {
   return (
     <>
     <Card className={dashboardSectionCardClass}>
-      <CardHeader className={dashboardSectionCardHeaderClass}>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className={dashboardSectionCardTitleClass}>Employees</CardTitle>
-          <div className="relative w-full sm:w-auto sm:min-w-[16rem]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              placeholder="Search..."
-              className="h-10 w-full pl-9 sm:w-64"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              autoComplete="off"
-              aria-busy={isRefreshing}
-            />
-          </div>
+      <CardHeader className={dashboardTableCardHeaderClass}>
+        <div className="min-w-0 space-y-1">
+          <CardTitle className={dashboardSectionCardTitleClass}>
+            All Employees
+          </CardTitle>
+          <p className="text-[0.65rem] text-muted-foreground sm:text-xs">
+            Search by name, email, position, or department
+          </p>
         </div>
+
+        <CollapsibleFilterPanel
+          embedded
+          activeCount={search ? 1 : 0}
+        >
+          <div className={dashboardTableFiltersClass}>
+            <div className={dashboardTableFilterSearchClass}>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                placeholder="Search employees…"
+                className="h-10 pl-9"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                autoComplete="off"
+                aria-busy={isRefreshing}
+              />
+            </div>
+          </div>
+        </CollapsibleFilterPanel>
       </CardHeader>
-      <CardContent className={`relative ${dashboardSectionTableContentClass}`}>
+      <CardContent className={`relative ${dashboardFilteredTableContentClass}`}>
         <div className="relative overflow-x-auto">
           {isRefreshing && (
             <div

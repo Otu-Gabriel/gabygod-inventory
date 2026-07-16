@@ -36,10 +36,12 @@ import {
 import { TablePageSkeleton } from "@/components/ui/table-skeletons";
 import {
   dashboardSectionCardClass,
-  dashboardSectionCardHeaderPadding,
   dashboardSectionCardTitleClass,
-  dashboardSectionTableContentClass,
+  dashboardFilteredTableContentClass,
+  dashboardTableCardHeaderClass,
+  dashboardImportExportRowClass,
 } from "@/lib/dashboard-card";
+import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 import { ProductDetailsModal } from "./ProductDetailsModal";
 import { EditItemModal } from "./EditItemModal";
 import { AddStockModal } from "./AddStockModal";
@@ -457,9 +459,7 @@ export function InventoryTable({
   return (
     <>
       <Card className={dashboardSectionCardClass}>
-        <CardHeader
-          className={cn(dashboardSectionCardHeaderPadding, "space-y-4")}
-        >
+        <CardHeader className={dashboardTableCardHeaderClass}>
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0 space-y-1">
               <CardTitle className={dashboardSectionCardTitleClass}>
@@ -469,12 +469,12 @@ export function InventoryTable({
                 Search, filter, and manage inventory &amp; stock levels
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
+            <div className={dashboardImportExportRowClass}>
               <Button
                 variant="brandOutline"
                 onClick={handleExport}
                 disabled={exporting}
-                className="w-full sm:w-auto"
+                className="w-full"
               >
                 <Download className="mr-2 h-4 w-4" />
                 {exporting ? "Exporting..." : "Export"}
@@ -482,7 +482,7 @@ export function InventoryTable({
               {canCreate && (
                 <Dialog open={importOpen} onOpenChange={setImportOpen}>
                   <DialogTrigger asChild>
-                    <Button variant="outline" className="w-full sm:w-auto">
+                    <Button variant="outline" className="w-full">
                       <Upload className="mr-2 h-4 w-4" />
                       Import
                     </Button>
@@ -602,7 +602,15 @@ export function InventoryTable({
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:flex-wrap sm:items-center">
+          <CollapsibleFilterPanel
+            embedded
+            activeCount={
+              (search ? 1 : 0) +
+              (category && category !== "all" ? 1 : 0) +
+              (stockStatus && stockStatus !== "all" ? 1 : 0)
+            }
+          >
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <div className="relative min-w-0 flex-1 sm:min-w-[220px] sm:max-w-md">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -654,8 +662,9 @@ export function InventoryTable({
               </Select>
             </div>
           </div>
+          </CollapsibleFilterPanel>
         </CardHeader>
-        <CardContent className={dashboardSectionTableContentClass}>
+        <CardContent className={dashboardFilteredTableContentClass}>
           <div className="relative overflow-x-auto">
             {isRefreshing && (
               <div

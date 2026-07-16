@@ -22,10 +22,9 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
 import { CardTableSkeleton } from "@/components/ui/table-skeletons";
 import { formatSaleNumberShort } from "@/lib/sale-number";
-import { cn } from "@/lib/utils";
 import {
   dashboardSectionCardClass,
-  dashboardSectionTableContentClass,
+  dashboardFilteredTableContentClass,
 } from "@/lib/dashboard-card";
 
 const INSTALLMENT_COLUMN_LABELS = [
@@ -151,9 +150,7 @@ export function InstallmentsTable({ filters, onDataChanged }: InstallmentsTableP
   return (
     <>
       <Card className={dashboardSectionCardClass}>
-        <CardContent
-          className={cn(dashboardSectionTableContentClass, "pt-6")}
-        >
+        <CardContent className={dashboardFilteredTableContentClass}>
           <Table>
             <TableHeader>
               <TableRow>

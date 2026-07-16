@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +16,7 @@ import {
   type InstallmentStatisticsCardsRef,
 } from "./InstallmentStatisticsCards";
 import { Search, X } from "lucide-react";
+import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 
 export function InstallmentsPageClient() {
   const statisticsCardsRef = useRef<InstallmentStatisticsCardsRef>(null);
@@ -40,6 +40,8 @@ export function InstallmentsPageClient() {
   };
 
   const hasActiveFilters = search || (status && status !== "all");
+  const activeFilterCount =
+    (search ? 1 : 0) + (status && status !== "all" ? 1 : 0);
 
   return (
     <div className="space-y-4">
@@ -54,9 +56,8 @@ export function InstallmentsPageClient() {
 
       <InstallmentStatisticsCards ref={statisticsCardsRef} />
 
-      <Card className="bg-card">
-        <CardContent className="pt-6">
-          <div className="flex flex-col md:flex-row items-start md:items-center gap-4">
+      <CollapsibleFilterPanel activeCount={activeFilterCount}>
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:flex-wrap">
             <div className="relative flex-1 max-w-md w-full">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -90,8 +91,7 @@ export function InstallmentsPageClient() {
               </Button>
             )}
           </div>
-        </CardContent>
-      </Card>
+      </CollapsibleFilterPanel>
 
       <InstallmentsTable
         filters={filters}

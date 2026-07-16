@@ -22,11 +22,13 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { DataTableSkeleton } from "@/components/ui/table-skeletons";
 import { Search, X, ChevronLeft, ChevronRight } from "lucide-react";
+import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 import {
   dashboardSectionCardClass,
   dashboardSectionCardHeaderClass,
   dashboardSectionCardTitleClass,
   dashboardSectionTableContentClass,
+  dashboardFilteredTableContentClass,
 } from "@/lib/dashboard-card";
 
 const AUDIT_LOG_COLUMN_LABELS = [
@@ -214,8 +216,18 @@ export function HistoryPageClient() {
 
       <Card className={dashboardSectionCardClass}>
         <CardContent className="space-y-4 p-4 sm:p-6">
-          {/* Search and Filters */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+          <CollapsibleFilterPanel
+            embedded
+            activeCount={
+              (search ? 1 : 0) +
+              (actionFilter !== "all" ? 1 : 0) +
+              (entityFilter !== "all" ? 1 : 0) +
+              (startDate ? 1 : 0) +
+              (endDate ? 1 : 0)
+            }
+          >
+          <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-5">
             <div className="lg:col-span-2">
               <div className="flex gap-2">
                 <Input
@@ -291,6 +303,8 @@ export function HistoryPageClient() {
               />
             </div>
           </div>
+          </div>
+          </CollapsibleFilterPanel>
         </CardContent>
       </Card>
 
@@ -301,7 +315,7 @@ export function HistoryPageClient() {
             Activity log
           </CardTitle>
         </CardHeader>
-        <CardContent className={dashboardSectionTableContentClass}>
+        <CardContent className={dashboardFilteredTableContentClass}>
           {loading ? (
             <DataTableSkeleton
               columnCount={6}

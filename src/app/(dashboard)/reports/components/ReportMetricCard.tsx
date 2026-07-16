@@ -11,7 +11,10 @@ import {
   dashboardKpiIconClass,
 } from "@/lib/dashboard-card";
 
-export const reportMetricValueClass = dashboardKpiValueClass;
+export const reportMetricValueClass = cn(
+  dashboardKpiValueClass,
+  "break-all text-xs sm:text-sm"
+);
 
 interface ReportMetricCardProps {
   title: string;
@@ -33,9 +36,16 @@ export function ReportMetricCard({
   children,
 }: ReportMetricCardProps) {
   return (
-    <Card className={cn("bg-card", className)}>
-      <CardHeader className={cn(dashboardKpiCardHeaderClass, "pb-1")}>
-        <CardTitle className={dashboardKpiCardTitleClass}>{title}</CardTitle>
+    <Card className={cn("min-w-0 bg-card", className)}>
+      <CardHeader className={cn(dashboardKpiCardHeaderClass, "gap-1 pb-1")}>
+        <CardTitle
+          className={cn(
+            dashboardKpiCardTitleClass,
+            "min-w-0 flex-1 leading-tight line-clamp-2"
+          )}
+        >
+          {title}
+        </CardTitle>
         <div
           className={cn(
             "flex shrink-0 items-center justify-center rounded-md",
