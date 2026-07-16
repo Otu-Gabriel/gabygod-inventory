@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
     const customersWithStats = await Promise.all(
       customers.map(async (customer) => {
         const sales = await prisma.sale.findMany({
-          where: { customerId: customer.id },
+          where: { customerId: customer.id, organizationId: orgId },
           select: { totalAmount: true },
         });
 

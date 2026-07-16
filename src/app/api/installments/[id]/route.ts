@@ -100,8 +100,19 @@ export async function PUT(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const orgId = ctx.organizationId;
     const body = await request.json();
     const { status, notes } = body;
+
+    const existing = await prisma.installmentPlan.findFirst({
+      where: { id, sale: { organizationId: orgId } },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Installment plan not found" },
+        { status: 404 }
+      );
+    }
 
     const updatedPlan = await prisma.installmentPlan.update({ where: { id: id },
       data: {

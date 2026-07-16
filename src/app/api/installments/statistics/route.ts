@@ -18,16 +18,22 @@ export async function GET(request: NextRequest) {
 
     const orgId = ctx.organizationId;
 
+    const saleOrgFilter = { sale: { organizationId: orgId } };
+
     const [planTotals, installmentPaidAgg, activePlans] = await Promise.all([
       prisma.installmentPlan.aggregate({
+        where: saleOrgFilter,
         _sum: { totalAmount: true, downPayment: true },
         _count: { _all: true },
       }),
       prisma.installmentPayment.aggregate({
+        where: {
+          installmentPlan: { sale: { organizationId: orgId } },
+        },
         _sum: { paidAmount: true },
       }),
       prisma.installmentPlan.findMany({
-        where: { status: "active" },
+        where: { status: "active", sale: { organizationId: orgId } },
         select: {
           sale: {
             select: {

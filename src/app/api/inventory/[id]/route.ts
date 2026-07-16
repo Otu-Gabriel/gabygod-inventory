@@ -159,7 +159,7 @@ export async function PUT(
         if (currentProduct) {
           // Find category by name
           const currentCategory = await prisma.category.findFirst({
-            where: { name: currentProduct.category },
+            where: { name: currentProduct.category, organizationId: orgId },
           });
           targetCategoryId = currentCategory?.id;
         }
@@ -181,13 +181,14 @@ export async function PUT(
     const oldProduct = await prisma.product.findFirst({ where: { id: id, organizationId: orgId },
     });
 
+    if (!oldProduct) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
     let variationsPayload: Prisma.InputJsonValue | undefined;
     let derivedPrice: number | undefined;
     let derivedBaseUnit: string | undefined;
     if (variations !== undefined) {
-      if (!oldProduct) {
-        return NextResponse.json({ error: "Product not found" }, { status: 404 });
-      }
       const normalized = applyCostEditPolicyToVariations(
         variations,
         oldProduct,
@@ -204,7 +205,7 @@ export async function PUT(
       derivedPrice = derivePrimaryPriceFromVariations(normalized);
     }
 
-    const product = await prisma.product.update({ where: { id: id },
+    const product = await prisma.product.update({ where: { id: id, organizationId: orgId },
       data: {
         ...(name && { name }),
         ...(description !== undefined && { description }),

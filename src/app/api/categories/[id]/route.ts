@@ -85,7 +85,11 @@ export async function PUT(
     const oldCategory = await prisma.category.findFirst({ where: { id: id, organizationId: orgId },
     });
 
-    const category = await prisma.category.update({ where: { id: id },
+    if (!oldCategory) {
+      return NextResponse.json({ error: "Category not found" }, { status: 404 });
+    }
+
+    const category = await prisma.category.update({ where: { id: id, organizationId: orgId },
       data: {
         ...(name && { name }),
         ...(description !== undefined && { description }),

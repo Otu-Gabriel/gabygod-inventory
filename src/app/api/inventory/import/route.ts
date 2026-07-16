@@ -370,6 +370,7 @@ export async function POST(request: NextRequest) {
           });
           const standalone = await prisma.brand.findFirst({
             where: {
+              organizationId: orgId,
               name: brandName,
               categoryId: null,
             },

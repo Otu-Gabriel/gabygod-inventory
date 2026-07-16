@@ -97,6 +97,7 @@ export async function PUT(
 
     const dupe = await prisma.brand.findFirst({
       where: {
+        organizationId: orgId,
         name: nextName,
         categoryId: nextCategoryId,
         NOT: { id },

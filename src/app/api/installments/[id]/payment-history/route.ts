@@ -22,7 +22,17 @@ export async function GET(
 
     const orgId = ctx.organizationId;
 
-    // Get all payments for this installment plan
+    const plan = await prisma.installmentPlan.findFirst({
+      where: { id, sale: { organizationId: orgId } },
+      select: { id: true },
+    });
+    if (!plan) {
+      return NextResponse.json(
+        { error: "Installment plan not found" },
+        { status: 404 }
+      );
+    }
+
     const payments = await prisma.installmentPayment.findMany({
       where: { installmentPlanId: id },
       orderBy: { paymentDate: "desc" },
@@ -35,6 +45,7 @@ export async function GET(
 
     const auditLogs = await prisma.auditLog.findMany({
       where: {
+        organizationId: orgId,
         entity: AuditEntity.INSTALLMENT_PAYMENT,
         entityId: { in: paymentIds },
         action: AuditAction.CREATE,

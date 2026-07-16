@@ -28,6 +28,7 @@ export async function GET(request: NextRequest) {
 
     const customers = await prisma.customer.findMany({
       where: {
+        organizationId: orgId,
         OR: [
           { name: { contains: query, mode: "insensitive" } },
           { email: { contains: query, mode: "insensitive" } },

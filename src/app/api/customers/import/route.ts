@@ -71,6 +71,7 @@ export async function POST(request: NextRequest) {
         // Check if customer already exists
         const existing = await prisma.customer.findFirst({
           where: {
+            organizationId: orgId,
             OR: [
               ...(email ? [{ email }] : []),
               ...(phone ? [{ phone }] : []),

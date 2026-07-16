@@ -166,6 +166,7 @@ export async function GET(request: NextRequest) {
       case "inventory": {
         const [products, totalCategories, totalBrands] = await Promise.all([
           prisma.product.findMany({
+            where: { organizationId: orgId },
             include: {
               brand: {
                 select: {
@@ -180,17 +181,18 @@ export async function GET(request: NextRequest) {
               saleItems: {
                 where: dateFilter
                   ? {
+                      sale: { organizationId: orgId },
                       createdAt: dateFilter,
                     }
-                  : undefined,
+                  : { sale: { organizationId: orgId } },
                 include: {
                   sale: true,
                 },
               },
             },
           }),
-          prisma.category.count(),
-          prisma.brand.count(),
+          prisma.category.count({ where: { organizationId: orgId } }),
+          prisma.brand.count({ where: { organizationId: orgId } }),
         ]);
 
         const totalProducts = products.length;
@@ -259,6 +261,7 @@ export async function GET(request: NextRequest) {
         // Always fetch ALL employees for accurate stats (not filtered by date)
         // Date filter only affects sales performance data and employee list display
         const allEmployees = await prisma.employee.findMany({
+          where: { organizationId: orgId },
           orderBy: {
             hireDate: "desc",
           },
@@ -303,9 +306,10 @@ export async function GET(request: NextRequest) {
         // Get sales by employee (if user has sales)
         const salesByEmployee = await prisma.sale.groupBy({
           by: ["userId"],
-          where: dateFilter ? {
-            saleDate: dateFilter,
-          } : undefined,
+          where: {
+            organizationId: orgId,
+            ...(dateFilter && { saleDate: dateFilter }),
+          },
           _count: {
             id: true,
           },
@@ -382,9 +386,10 @@ export async function GET(request: NextRequest) {
 
       case "financial": {
         const sales = await prisma.sale.findMany({
-          where: dateFilter ? {
-            saleDate: dateFilter,
-          } : undefined,
+          where: {
+            organizationId: orgId,
+            ...(dateFilter && { saleDate: dateFilter }),
+          },
           include: {
             items: {
               include: {

@@ -89,7 +89,11 @@ export async function PUT(
     const oldEmployee = await prisma.employee.findFirst({ where: { id: id, organizationId: orgId },
     });
 
-    const employee = await prisma.employee.update({ where: { id: id },
+    if (!oldEmployee) {
+      return NextResponse.json({ error: "Employee not found" }, { status: 404 });
+    }
+
+    const employee = await prisma.employee.update({ where: { id: id, organizationId: orgId },
       data: {
         ...(name && { name }),
         ...(email && { email }),

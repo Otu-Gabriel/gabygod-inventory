@@ -39,6 +39,7 @@ export async function GET(request: NextRequest) {
     // Build search conditions with priority ranking
     // Priority: 1. Product name, 2. SKU, 3. Description, 4. Category, 5. Brand name
     const where: any = {
+      organizationId: orgId,
       OR: [
         // Priority 1: Product name matches (exact or contains)
         { name: { contains: query, mode: "insensitive" } },

@@ -156,6 +156,7 @@ export async function PUT(
     if (email || phone) {
       const conflict = await prisma.customer.findFirst({
         where: {
+          organizationId: orgId,
           id: { not: id },
           OR: [
             ...(email ? [{ email }] : []),

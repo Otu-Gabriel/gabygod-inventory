@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     monthStart.setMonth(monthStart.getMonth() - 1);
     monthStart.setHours(0, 0, 0, 0);
 
-    const completed = { status: "completed" as const };
+    const completed = { status: "completed" as const, organizationId: orgId };
 
     const [todayAgg, weekAgg, monthAgg, itemsByProduct] = await Promise.all([
       prisma.sale.aggregate({
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
       prisma.saleItem.groupBy({
         by: ["productId"],
         where: {
-          sale: { status: "completed" },
+          sale: { status: "completed", organizationId: orgId },
         },
         _sum: {
           quantity: true,

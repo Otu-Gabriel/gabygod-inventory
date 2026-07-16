@@ -74,6 +74,7 @@ export async function GET(request: NextRequest) {
       case "sales": {
         const sales = await prisma.sale.findMany({
           where: {
+            organizationId: orgId,
             ...(dateFilter && { saleDate: dateFilter }),
           },
           include: {
@@ -141,6 +142,7 @@ export async function GET(request: NextRequest) {
 
       case "inventory": {
         const products = await prisma.product.findMany({
+          where: { organizationId: orgId },
           include: {
             brand: {
               select: {
@@ -189,6 +191,7 @@ export async function GET(request: NextRequest) {
 
       case "employees": {
         const employees = await prisma.employee.findMany({
+          where: { organizationId: orgId },
           include: {
             createdBy: {
               select: {
@@ -228,6 +231,7 @@ export async function GET(request: NextRequest) {
       case "financial": {
         const sales = await prisma.sale.findMany({
           where: {
+            organizationId: orgId,
             ...(dateFilter && { saleDate: dateFilter }),
           },
           include: {

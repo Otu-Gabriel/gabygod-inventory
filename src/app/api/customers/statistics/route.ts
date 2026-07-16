@@ -18,27 +18,28 @@ export async function GET(request: NextRequest) {
 
     const orgId = ctx.organizationId;
 
-    // Get total customers
-    const totalCustomers = await prisma.customer.count();
-
-    // Get active customers
-    const activeCustomers = await prisma.customer.count({
-      where: { status: "active" },
-    });
-
-    // Get new customers this month
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const totalCustomers = await prisma.customer.count({
+      where: { organizationId: orgId },
+    });
+
+    const activeCustomers = await prisma.customer.count({
+      where: { organizationId: orgId, status: "active" },
+    });
+
     const newCustomersThisMonth = await prisma.customer.count({
       where: {
+        organizationId: orgId,
         createdAt: {
           gte: startOfMonth,
         },
       },
     });
 
-    // Get top customers by total spent
     const topCustomers = await prisma.customer.findMany({
+      where: { organizationId: orgId },
       include: {
         sales: {
           select: {
@@ -63,6 +64,7 @@ export async function GET(request: NextRequest) {
 
     // Get customers with pending payments
     const customersWithPendingPayments = await prisma.customer.findMany({
+      where: { organizationId: orgId },
       include: {
         sales: {
           include: {
