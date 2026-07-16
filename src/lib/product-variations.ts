@@ -155,3 +155,31 @@ export function derivePrimaryPriceFromVariations(
   const match = variations.find((v) => v.quantityInBaseUnit === minQty);
   return match?.price ?? variations[0].price;
 }
+
+/** Unit cost per base stock unit (smallest variation), with product-level fallback. */
+export function derivePrimaryCostFromVariations(
+  variations: Array<{ quantityInBaseUnit: number; cost?: number | null }>,
+  fallbackCost?: number | null
+): number {
+  if (!variations.length) {
+    return fallbackCost != null && Number.isFinite(Number(fallbackCost))
+      ? Math.max(0, Number(fallbackCost))
+      : 0;
+  }
+  const minQty = Math.min(...variations.map((v) => v.quantityInBaseUnit));
+  const match =
+    variations.find((v) => v.quantityInBaseUnit === minQty) ?? variations[0];
+  if (match.cost != null && Number.isFinite(match.cost)) {
+    return Math.max(0, match.cost);
+  }
+  return fallbackCost != null && Number.isFinite(Number(fallbackCost))
+    ? Math.max(0, Number(fallbackCost))
+    : 0;
+}
+
+/** Inventory cost for one product: base-unit cost × stock on hand. */
+export function productStockCostValue(product: ProductLike & { stock: number }): number {
+  const variations = getProductVariations(product);
+  const unitCost = derivePrimaryCostFromVariations(variations, product.cost);
+  return unitCost * Math.max(0, product.stock);
+}

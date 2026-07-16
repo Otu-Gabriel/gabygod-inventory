@@ -26,7 +26,7 @@ import {
 import { useCurrency } from "@/hooks/useCurrency";
 import { useSession } from "next-auth/react";
 import { Role } from "@prisma/client";
-import { AlertTriangle, Archive, LayoutGrid, Package, Tags, Wallet } from "lucide-react";
+import { AlertTriangle, Archive, LayoutGrid, Package, Receipt, Tags, TrendingUp, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ReportPageSkeleton } from "@/components/ui/table-skeletons";
 import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
@@ -79,8 +79,8 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
   if (loading) {
     return (
       <ReportPageSkeleton
-        summaryCards={4}
-        summaryGridClassName="md:grid-cols-2 lg:grid-cols-4"
+        summaryCards={6}
+        summaryGridClassName="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
         chartCards={2}
         tables={[{ columns: 5, rows: 8 }, { columns: 3, rows: 8 }]}
       />
@@ -97,15 +97,24 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
     );
   }
 
+  const showCostMetrics = data.canViewProductCost === true;
+  const isStockProfit =
+    showCostMetrics &&
+    data.summary.totalStockProfit != null &&
+    data.summary.totalStockProfit >= 0;
+
   return (
     <div className="space-y-4">
+      {!showCostMetrics && (
+        <p className="rounded-lg border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+          Stock value is shown at list price. Total Stock Cost and Total Stock Profit
+          require the{" "}
+          <span className="font-medium text-foreground">VIEW_PRODUCT_COST</span>{" "}
+          permission.
+        </p>
+      )}
       {/* Summary Cards */}
-      <div
-        className={cn(
-          "grid gap-4",
-          isAdmin ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2 lg:grid-cols-4"
-        )}
-      >
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <ReportMetricCard
           title="Total Products"
           icon={Package}
@@ -122,6 +131,39 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
             {formatCurrency(data.summary.totalStockValue)}
           </div>
         </ReportMetricCard>
+        {showCostMetrics && (
+          <>
+            <ReportMetricCard
+              title="Total Stock Cost"
+              icon={Receipt}
+              iconClassName="bg-rose-500/15 text-rose-700 dark:bg-rose-500/25 dark:text-rose-300"
+            >
+              <div className={reportMetricValueClass}>
+                {formatCurrency(data.summary.totalStockCost ?? 0)}
+              </div>
+            </ReportMetricCard>
+            <ReportMetricCard
+              title="Total Stock Profit"
+              icon={TrendingUp}
+              iconClassName={
+                isStockProfit
+                  ? "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+                  : "bg-red-500/15 text-red-700 dark:bg-red-500/25 dark:text-red-300"
+              }
+            >
+              <div
+                className={cn(
+                  reportMetricValueClass,
+                  isStockProfit
+                    ? "text-emerald-700 dark:text-emerald-300"
+                    : "text-red-600 dark:text-red-400"
+                )}
+              >
+                {formatCurrency(data.summary.totalStockProfit ?? 0)}
+              </div>
+            </ReportMetricCard>
+          </>
+        )}
         <ReportMetricCard
           title="Low Stock Items"
           icon={AlertTriangle}

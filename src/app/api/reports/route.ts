@@ -4,7 +4,7 @@ import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { requireLimit } from "@/lib/entitlements";
-import { saleItemLineCogs } from "@/lib/product-variations";
+import { saleItemLineCogs, productStockCostValue } from "@/lib/product-variations";
 import { redactSaleForClient } from "@/lib/product-cost-access";
 
 export const dynamic = 'force-dynamic';
@@ -200,6 +200,13 @@ export async function GET(request: NextRequest) {
           (sum, p) => sum + p.price * p.stock,
           0
         );
+        const totalStockCost = canViewProductCost
+          ? products.reduce((sum, p) => sum + productStockCostValue(p), 0)
+          : null;
+        const totalStockProfit =
+          canViewProductCost && totalStockCost != null
+            ? totalStockValue - totalStockCost
+            : null;
         const lowStockItems = products.filter((p) => p.stock <= p.minStock);
         const outOfStockItems = products.filter((p) => p.stock === 0);
 
@@ -234,9 +241,12 @@ export async function GET(request: NextRequest) {
 
         return NextResponse.json({
           type: "inventory",
+          canViewProductCost,
           summary: {
             totalProducts,
             totalStockValue,
+            totalStockCost,
+            totalStockProfit,
             lowStockCount: lowStockItems.length,
             outOfStockCount: outOfStockItems.length,
             totalCategories,
