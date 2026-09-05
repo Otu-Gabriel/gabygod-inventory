@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 import { DateRangeFilter } from "./DateRangeFilter";
@@ -9,10 +9,11 @@ import { InventoryReport } from "./InventoryReport";
 import { EmployeeReport } from "./EmployeeReport";
 import { FinancialReport } from "./FinancialReport";
 import { Button } from "@/components/ui/button";
-import { Download, Loader2 } from "lucide-react";
+import { Camera, Download, Loader2 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
+import { TakeSnapshotDialog } from "@/app/(dashboard)/snapshots/components/TakeSnapshotDialog";
 import {
   dashboardPageHeaderClass,
   dashboardPageHeaderActionsClass,
@@ -31,6 +32,14 @@ export function ReportsPageClient() {
 
   const canExport = session?.user?.permissions &&
     hasPermission(session.user.permissions, Permission.EXPORT_REPORTS);
+
+  const canCreateSnapshot =
+    session?.user?.permissions &&
+    (hasPermission(session.user.permissions, Permission.FULL_ACCESS) ||
+      hasPermission(
+        session.user.permissions,
+        Permission.CREATE_INVENTORY_SNAPSHOT
+      ));
 
   const handleExport = async () => {
     setLoading(true);
@@ -74,8 +83,21 @@ export function ReportsPageClient() {
             View and analyze your business reports
           </p>
         </div>
-        {canExport && (
+        {(canExport || canCreateSnapshot) && (
           <div className={dashboardPageHeaderActionsClass}>
+          {canCreateSnapshot && (
+            <TakeSnapshotDialog
+              kind="combined"
+              startDate={startDate}
+              endDate={endDate}
+            >
+              <Button variant="brandOutline" className="w-full sm:w-auto">
+                <Camera className="mr-2 h-4 w-4" />
+                Take business snapshot
+              </Button>
+            </TakeSnapshotDialog>
+          )}
+          {canExport && (
           <Button
             onClick={handleExport}
             disabled={loading}
@@ -94,6 +116,7 @@ export function ReportsPageClient() {
             </>
           )}
           </Button>
+          )}
           </div>
         )}
       </div>

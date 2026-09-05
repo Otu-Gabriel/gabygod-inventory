@@ -15,6 +15,7 @@ import {
   Shield,
   CreditCard,
   History,
+  Camera,
   ChevronLeft,
   ChevronRight,
   X,
@@ -79,6 +80,12 @@ const navigation = [
     permission: Permission.VIEW_REPORTS,
   },
   {
+    name: "Snapshots",
+    href: "/snapshots",
+    icon: Camera,
+    permission: Permission.VIEW_INVENTORY_SNAPSHOTS,
+  },
+  {
     name: "History",
     href: "/history",
     icon: History,
@@ -140,7 +147,7 @@ export function Sidebar() {
       {/* Mobile Overlay */}
       {isMobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden print:hidden"
           onClick={closeMobile}
         />
       )}
@@ -148,7 +155,7 @@ export function Sidebar() {
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed lg:sticky top-0 left-0 z-50 flex h-screen flex-col overflow-x-hidden bg-sidebar text-sidebar-foreground border-r border-sidebar-border transition-all duration-300 ease-in-out",
+          "fixed lg:sticky top-0 left-0 z-50 flex h-screen flex-col overflow-x-hidden bg-sidebar text-sidebar-foreground border-r border-sidebar-border transition-all duration-300 ease-in-out print:hidden",
           isCollapsed ? "w-16 lg:w-16" : "w-64 lg:w-64",
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}

@@ -12,7 +12,7 @@ import { formatDate } from "@/lib/utils";
 import { X, Shield, User, Mail, Calendar, TrendingUp } from "lucide-react";
 import { Permission, Role } from "@prisma/client";
 import { Label } from "@/components/ui/label";
-import { permissionGroups } from "@/lib/permission-groups";
+import { permissionGroups, formatPermissionLabel } from "@/lib/permission-groups";
 
 interface User {
   id: string;
@@ -159,7 +159,7 @@ export function UserDetailsModal({
                                   hasPermission ? "bg-green-500" : "bg-gray-300"
                                 }`}
                               />
-                              <span>{permission.replace(/_/g, " ")}</span>
+                              <span>{formatPermissionLabel(permission)}</span>
                             </div>
                           );
                         })}

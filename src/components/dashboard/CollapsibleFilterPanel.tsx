@@ -31,10 +31,7 @@ export function CollapsibleFilterPanel({
       type="button"
       variant="outline"
       size="sm"
-      className={cn(
-        "h-8 w-full justify-between px-2.5 text-xs",
-        !embedded && "sm:w-auto sm:min-w-[9.5rem]"
-      )}
+      className="h-8 w-full justify-between px-2.5 text-xs"
       onClick={() => setOpen((prev) => !prev)}
       aria-expanded={open}
     >

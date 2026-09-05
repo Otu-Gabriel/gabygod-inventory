@@ -317,3 +317,80 @@ export function ReportPageSkeleton({
     </div>
   );
 }
+
+export function SnapshotsListSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading snapshots">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-2">
+          <Skeleton className="h-6 w-44" />
+          <Skeleton className="h-4 w-full max-w-lg" />
+        </div>
+        <Skeleton className="h-10 w-full sm:w-48" />
+      </div>
+      <CardTableSkeleton
+        columnCount={7}
+        rowCount={8}
+        columnLabels={[
+          "Name",
+          "Type",
+          "Captured",
+          "Taken by",
+          "Period / scope",
+          "Stock on Hand",
+          "Actions",
+        ]}
+      />
+    </div>
+  );
+}
+
+export function SnapshotDetailSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading snapshot">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-32" />
+          <Skeleton className="h-6 w-56" />
+          <Skeleton className="h-4 w-full max-w-md" />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Skeleton className="h-10 w-24" />
+          <Skeleton className="h-10 w-28" />
+          <Skeleton className="h-10 w-28" />
+        </div>
+      </div>
+      <ReportPageSkeleton
+        summaryCards={10}
+        summaryGridClassName="grid-cols-2 sm:grid-cols-5"
+        chartCards={0}
+        tables={[{ columns: 5, rows: 6 }]}
+      />
+    </div>
+  );
+}
+
+export function SnapshotCompareSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading comparison">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-32" />
+          <Skeleton className="h-6 w-48" />
+          <Skeleton className="h-4 w-full max-w-xl" />
+        </div>
+        <Skeleton className="h-10 w-24" />
+      </div>
+      <Card className={dashboardSectionCardClass}>
+        <CardHeader className={dashboardSectionCardHeaderPadding}>
+          <Skeleton className="h-5 w-36" />
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </CardContent>
+      </Card>
+      <CardTableSkeleton columnCount={4} rowCount={10} />
+    </div>
+  );
+}

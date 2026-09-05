@@ -23,10 +23,14 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { useCurrency } from "@/hooks/useCurrency";
+import { useSession } from "next-auth/react";
+import { Permission } from "@prisma/client";
+import { hasPermission } from "@/lib/permissions";
 import {
   AlertTriangle,
   Archive,
   Boxes,
+  Camera,
   CheckCircle2,
   LayoutGrid,
   Package,
@@ -50,6 +54,9 @@ import {
   REPORT_PIE_OUTER_RADIUS,
   reportInventoryMetricGridClass,
 } from "@/lib/reports-chart";
+import { TakeSnapshotDialog } from "@/app/(dashboard)/snapshots/components/TakeSnapshotDialog";
+import { Button } from "@/components/ui/button";
+import Link from "next/link";
 
 interface InventoryReportProps {
   startDate: string;
@@ -57,9 +64,18 @@ interface InventoryReportProps {
 }
 
 export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
+  const { data: session } = useSession();
   const formatCurrency = useCurrency();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+
+  const canCreateSnapshot =
+    session?.user?.permissions &&
+    (hasPermission(session.user.permissions, Permission.FULL_ACCESS) ||
+      hasPermission(
+        session.user.permissions,
+        Permission.CREATE_INVENTORY_SNAPSHOT
+      ));
 
   useEffect(() => {
     fetchData();
@@ -114,20 +130,35 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
 
   return (
     <div className="space-y-4">
-      <p className="rounded-lg border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-        Figures reflect current stock on hand, not sales in the selected date
-        range.
-        {!showCostMetrics && (
-          <>
-            {" "}
-            Cost and profit require{" "}
-            <span className="font-medium text-foreground">
-              VIEW_PRODUCT_COST
-            </span>{" "}
-            permission.
-          </>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <p className="rounded-lg border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+          Figures reflect current stock on hand, not sales in the selected date
+          range.
+          {!showCostMetrics && (
+            <>
+              {" "}
+              Cost and profit require{" "}
+              <span className="font-medium text-foreground">
+                VIEW_PRODUCT_COST
+              </span>{" "}
+              permission.
+            </>
+          )}
+        </p>
+        {canCreateSnapshot && (
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+            <TakeSnapshotDialog>
+              <Button variant="outline" className="w-full sm:w-auto">
+                <Camera className="mr-2 h-4 w-4" />
+                Take snapshot
+              </Button>
+            </TakeSnapshotDialog>
+            <Button variant="ghost" asChild className="w-full sm:w-auto">
+              <Link href="/snapshots">View snapshots</Link>
+            </Button>
+          </div>
         )}
-      </p>
+      </div>
       {/* Summary Cards */}
       <div className={reportInventoryMetricGridClass}>
         <ReportMetricCard

@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Permission, Role } from "@prisma/client";
-import { permissionGroups } from "@/lib/permission-groups";
+import { permissionGroups, formatPermissionLabel } from "@/lib/permission-groups";
 
 interface AddUserModalProps {
   open: boolean;
@@ -316,7 +316,7 @@ export function AddUserModal({
                             htmlFor={permission}
                             className="text-sm font-normal cursor-pointer"
                           >
-                            {permission.replace(/_/g, " ")}
+                            {formatPermissionLabel(permission)}
                           </Label>
                         </div>
                       ))}

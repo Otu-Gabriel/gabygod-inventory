@@ -12,7 +12,7 @@ export function Navbar() {
   const { isCollapsed, toggleSidebar, toggleMobile } = useSidebar();
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar px-3 sm:px-4 text-sidebar-foreground">
+    <header className="sticky top-0 z-30 flex h-14 print:hidden items-center gap-3 border-b border-sidebar-border bg-sidebar px-3 sm:px-4 text-sidebar-foreground">
       <div className="flex flex-1 items-center gap-2 sm:gap-4">
         {/* Mobile menu button */}
         <Button

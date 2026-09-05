@@ -51,8 +51,8 @@ export default async function DashboardLayout({
         <Sidebar />
         <div className="flex flex-1 flex-col overflow-hidden w-full lg:w-auto">
           <Navbar />
-          <main className="flex-1 overflow-y-auto bg-background p-3 sm:p-4">
-            <div className="max-w-7xl mx-auto w-full">{children}</div>
+          <main className="flex-1 overflow-y-auto bg-background p-3 sm:p-4 print:overflow-visible print:p-0">
+            <div className="mx-auto w-full max-w-7xl print:max-w-none">{children}</div>
           </main>
         </div>
       </div>

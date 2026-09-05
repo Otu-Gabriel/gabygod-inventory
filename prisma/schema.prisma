@@ -36,6 +36,9 @@ enum Permission {
   DELETE_EMPLOYEES
   VIEW_REPORTS
   EXPORT_REPORTS
+  VIEW_INVENTORY_SNAPSHOTS
+  CREATE_INVENTORY_SNAPSHOT
+  DELETE_INVENTORY_SNAPSHOT
   EDIT_OWN_PROFILE
   VIEW_ACCOUNT_INFO
   MANAGE_SYSTEM_SETTINGS
@@ -128,6 +131,7 @@ model Organization {
   auditLogs                AuditLog[]
   settings                 OrganizationSettings?
   payments                 SubscriptionPayment[]
+  inventorySnapshots       InventorySnapshot[]
 
   @@index([status])
   @@index([subscriptionStatus])
@@ -245,6 +249,7 @@ model User {
   auditLogs           AuditLog[]
   updatedSettings     OrganizationSettings[] @relation("SettingsUpdatedBy")
   notificationDismissals NotificationDismissal[]
+  inventorySnapshots     InventorySnapshot[]
 
   @@index([organizationId])
 }
@@ -542,4 +547,65 @@ model OrganizationSettings {
   updatedBy              User?        @relation("SettingsUpdatedBy", fields: [updatedById], references: [id])
 
   @@map("organization_settings")
+}
+
+enum InventorySnapshotLineStatus {
+  IN_STOCK
+  LOW_STOCK
+  OUT_OF_STOCK
+}
+
+enum ReportSnapshotType {
+  INVENTORY
+  COMBINED
+}
+
+model InventorySnapshot {
+  id                String                  @id @default(cuid())
+  organizationId    String
+  organization      Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name              String
+  note              String?
+  snapshotType      ReportSnapshotType      @default(INVENTORY)
+  capturedAt        DateTime                @default(now())
+  periodStart       DateTime?
+  periodEnd         DateTime?
+  periodLabel       String?
+  createdById       String
+  createdBy         User                    @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  schemaVersion     Int                     @default(1)
+  includeCost       Boolean                 @default(false)
+  summary           Json
+  categoryBreakdown Json
+  salesSummary      Json?
+  financialSummary  Json?
+  lines             InventorySnapshotLine[]
+  createdAt         DateTime                @default(now())
+
+  @@index([organizationId])
+  @@index([organizationId, capturedAt])
+  @@index([organizationId, snapshotType])
+  @@index([createdById])
+}
+
+model InventorySnapshotLine {
+  id         String                      @id @default(cuid())
+  snapshotId String
+  snapshot   InventorySnapshot           @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  productId  String?
+  sku        String
+  name       String
+  category   String
+  brandName  String?
+  stock      Int
+  minStock   Int
+  price      Float
+  cost       Float?
+  unit       String
+  stockValue Float
+  stockCost  Float?
+  status     InventorySnapshotLineStatus
+
+  @@index([snapshotId])
+  @@index([productId])
 }
