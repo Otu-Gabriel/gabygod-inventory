@@ -20,15 +20,14 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
 } from "recharts";
 import { useCurrency } from "@/hooks/useCurrency";
-import { useSession } from "next-auth/react";
-import { Role } from "@prisma/client";
 import {
   AlertTriangle,
   Archive,
+  Boxes,
+  CheckCircle2,
   LayoutGrid,
   Package,
   Receipt,
@@ -40,9 +39,16 @@ import { cn } from "@/lib/utils";
 import { ReportPageSkeleton } from "@/components/ui/table-skeletons";
 import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
 import {
+  REPORT_PIE_COLORS,
+  ReportPieCategoryLegend,
+  ReportPieTooltip,
+} from "./report-pie-chart";
+import {
   REPORT_CHART_HEIGHT,
   REPORT_CHART_ANGLED_XAXIS_HEIGHT,
-  reportMetricGridClass,
+  REPORT_PIE_INNER_RADIUS,
+  REPORT_PIE_OUTER_RADIUS,
+  reportInventoryMetricGridClass,
 } from "@/lib/reports-chart";
 
 interface InventoryReportProps {
@@ -50,19 +56,9 @@ interface InventoryReportProps {
   endDate: string;
 }
 
-const COLORS = [
-  "hsl(25, 95%, 53%)",
-  "hsl(199, 55%, 38%)",
-  "hsl(25, 80%, 44%)",
-  "hsl(199, 40%, 48%)",
-  "hsl(142, 65%, 42%)",
-];
-
 export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
-  const { data: session } = useSession();
   const formatCurrency = useCurrency();
   const [data, setData] = useState<any>(null);
-  const isAdmin = session?.user?.role === Role.ADMIN;
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -89,8 +85,8 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
   if (loading) {
     return (
       <ReportPageSkeleton
-        summaryCards={6}
-        summaryGridClassName="grid-cols-2 lg:grid-cols-4"
+        summaryCards={10}
+        summaryGridClassName="grid-cols-2 sm:grid-cols-5"
         chartCards={2}
         tables={[
           { columns: 5, rows: 8 },
@@ -118,16 +114,22 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
 
   return (
     <div className="space-y-4">
-      {!showCostMetrics && (
-        <p className="rounded-lg border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-          Stock value is shown at list price. Total Stock Cost and Total Stock
-          Profit require the{" "}
-          <span className="font-medium text-foreground">VIEW_PRODUCT_COST</span>{" "}
-          permission.
-        </p>
-      )}
+      <p className="rounded-lg border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+        Figures reflect current stock on hand, not sales in the selected date
+        range.
+        {!showCostMetrics && (
+          <>
+            {" "}
+            Cost and profit require{" "}
+            <span className="font-medium text-foreground">
+              VIEW_PRODUCT_COST
+            </span>{" "}
+            permission.
+          </>
+        )}
+      </p>
       {/* Summary Cards */}
-      <div className={reportMetricGridClass}>
+      <div className={reportInventoryMetricGridClass}>
         <ReportMetricCard
           title="Total Products"
           icon={Package}
@@ -138,49 +140,39 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
           </div>
         </ReportMetricCard>
         <ReportMetricCard
-          title="Total Stock Value"
-          icon={Wallet}
-          iconClassName="bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+          title="Total Categories"
+          icon={LayoutGrid}
+          iconClassName="bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary"
         >
           <div className={reportMetricValueClass}>
-            {formatCurrency(data.summary.totalStockValue)}
+            {data.summary.totalCategories ?? 0}
           </div>
         </ReportMetricCard>
-        {showCostMetrics && (
-          <>
-            <ReportMetricCard
-              title="Total Stock Cost"
-              icon={Receipt}
-              iconClassName="bg-rose-500/15 text-rose-700 dark:bg-rose-500/25 dark:text-rose-300"
-            >
-              <div className={reportMetricValueClass}>
-                {formatCurrency(data.summary.totalStockCost ?? 0)}
-              </div>
-            </ReportMetricCard>
-            <ReportMetricCard
-              title="Total Stock Profit"
-              icon={TrendingUp}
-              iconClassName={
-                isStockProfit
-                  ? "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
-                  : "bg-red-500/15 text-red-700 dark:bg-red-500/25 dark:text-red-300"
-              }
-            >
-              <div
-                className={cn(
-                  reportMetricValueClass,
-                  isStockProfit
-                    ? "text-emerald-700 dark:text-emerald-300"
-                    : "text-red-600 dark:text-red-400",
-                )}
-              >
-                {formatCurrency(data.summary.totalStockProfit ?? 0)}
-              </div>
-            </ReportMetricCard>
-          </>
-        )}
         <ReportMetricCard
-          title="Low Stock Items"
+          title="Total Brands"
+          icon={Tags}
+          iconClassName="bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"
+        >
+          <div className={reportMetricValueClass}>
+            {data.summary.totalBrands ?? 0}
+          </div>
+        </ReportMetricCard>
+        <ReportMetricCard
+          title="In Stock"
+          icon={CheckCircle2}
+          iconClassName="bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+        >
+          <div
+            className={cn(
+              reportMetricValueClass,
+              "text-emerald-700 dark:text-emerald-300",
+            )}
+          >
+            {data.summary.inStockCount ?? 0}
+          </div>
+        </ReportMetricCard>
+        <ReportMetricCard
+          title="Low Stock"
           icon={AlertTriangle}
           iconClassName="bg-amber-500/15 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300"
         >
@@ -207,26 +199,53 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
             {data.summary.outOfStockCount}
           </div>
         </ReportMetricCard>
-        {isAdmin && (
+        <ReportMetricCard
+          title="Stock on Hand"
+          icon={Boxes}
+          iconClassName="bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary"
+        >
+          <div className={reportMetricValueClass}>
+            {data.summary.totalStockOnHand?.toLocaleString() ?? 0}
+          </div>
+        </ReportMetricCard>
+        <ReportMetricCard
+          title="Stock on Hand Value"
+          icon={Wallet}
+          iconClassName="bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+        >
+          <div className={reportMetricValueClass}>
+            {formatCurrency(data.summary.totalStockValue)}
+          </div>
+        </ReportMetricCard>
+        {showCostMetrics && (
           <>
             <ReportMetricCard
-              title="Total Categories"
-              icon={LayoutGrid}
-              className="border-primary/20"
-              iconClassName="bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary"
+              title="Stock on Hand Cost"
+              icon={Receipt}
+              iconClassName="bg-rose-500/15 text-rose-700 dark:bg-rose-500/25 dark:text-rose-300"
             >
-              <div className={cn(reportMetricValueClass, "text-primary")}>
-                {data.summary.totalCategories ?? 0}
+              <div className={reportMetricValueClass}>
+                {formatCurrency(data.summary.totalStockCost ?? 0)}
               </div>
             </ReportMetricCard>
             <ReportMetricCard
-              title="Total Brands"
-              icon={Tags}
-              className="border-primary/20"
-              iconClassName="bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"
+              title="Stock on Hand Profit"
+              icon={TrendingUp}
+              iconClassName={
+                isStockProfit
+                  ? "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+                  : "bg-red-500/15 text-red-700 dark:bg-red-500/25 dark:text-red-300"
+              }
             >
-              <div className={cn(reportMetricValueClass, "text-primary")}>
-                {data.summary.totalBrands ?? 0}
+              <div
+                className={cn(
+                  reportMetricValueClass,
+                  isStockProfit
+                    ? "text-emerald-700 dark:text-emerald-300"
+                    : "text-red-600 dark:text-red-400",
+                )}
+              >
+                {formatCurrency(data.summary.totalStockProfit ?? 0)}
               </div>
             </ReportMetricCard>
           </>
@@ -240,48 +259,70 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
             <CardTitle>Inventory by Category</CardTitle>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
-              <BarChart data={data.categoryBreakdown}>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="hsl(var(--muted))"
+            {!data.categoryBreakdown || data.categoryBreakdown.length === 0 ? (
+              <div
+                className="flex items-center justify-center text-muted-foreground"
+                style={{ height: REPORT_CHART_HEIGHT }}
+              >
+                No category data available
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-4 lg:flex-row lg:items-start">
+                <div className="w-full lg:flex-1">
+                  <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
+                    <PieChart>
+                      <Pie
+                        data={data.categoryBreakdown}
+                        cx="50%"
+                        cy="50%"
+                        labelLine={false}
+                        label={(entry: { category: string; value: number }) => {
+                          const total = data.categoryBreakdown.reduce(
+                            (sum: number, item: { value: number }) =>
+                              sum + item.value,
+                            0,
+                          );
+                          const percentage =
+                            total > 0
+                              ? Math.round((entry.value / total) * 100)
+                              : 0;
+                          return percentage > 5 ? `${percentage}%` : "";
+                        }}
+                        outerRadius={REPORT_PIE_OUTER_RADIUS}
+                        innerRadius={REPORT_PIE_INNER_RADIUS}
+                        fill="hsl(25, 95%, 53%)"
+                        dataKey="value"
+                        nameKey="category"
+                        paddingAngle={2}
+                      >
+                        {data.categoryBreakdown.map(
+                          (_entry: { category: string }, index: number) => (
+                            <Cell
+                              key={`cell-${index}`}
+                              fill={REPORT_PIE_COLORS[index % REPORT_PIE_COLORS.length]}
+                            />
+                          ),
+                        )}
+                      </Pie>
+                      <Tooltip
+                        content={
+                          <ReportPieTooltip
+                            formatValue={formatCurrency}
+                            showProductCount
+                          />
+                        }
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <ReportPieCategoryLegend
+                  items={data.categoryBreakdown}
+                  formatValue={formatCurrency}
+                  showProductCount
                 />
-                <XAxis
-                  dataKey="category"
-                  stroke="hsl(var(--muted-foreground))"
-                  style={{ fontSize: "0.75rem" }}
-                  angle={-45}
-                  textAnchor="end"
-                  height={REPORT_CHART_ANGLED_XAXIS_HEIGHT}
-                />
-                <YAxis
-                  stroke="hsl(var(--muted-foreground))"
-                  style={{ fontSize: "0.75rem" }}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--popover))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "8px",
-                  }}
-                  formatter={(value: number, name: string) =>
-                    name === "Product Count"
-                      ? [Number(value).toLocaleString(), name]
-                      : [formatCurrency(value), name]
-                  }
-                />
-                <Bar
-                  dataKey="value"
-                  fill="hsl(25, 95%, 53%)"
-                  name="Stock Value"
-                />
-                <Bar
-                  dataKey="count"
-                  fill="hsl(199, 55%, 38%)"
-                  name="Product Count"
-                />
-              </BarChart>
-            </ResponsiveContainer>
+              </div>
+            )}
           </CardContent>
         </Card>
 

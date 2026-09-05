@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -25,63 +25,57 @@ export function CollapsibleFilterPanel({
   embedded = false,
 }: CollapsibleFilterPanelProps) {
   const [open, setOpen] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(true);
 
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
-    const sync = () => {
-      const desktop = mq.matches;
-      setIsDesktop(desktop);
-      setOpen(desktop);
-    };
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
-
-  const showContent = isDesktop || open;
-
-  const toggleButton = !isDesktop ? (
+  const toggleButton = (
     <Button
       type="button"
       variant="outline"
-      className="h-10 w-full justify-between md:hidden"
+      size="sm"
+      className={cn(
+        "h-8 w-full justify-between px-2.5 text-xs",
+        !embedded && "sm:w-auto sm:min-w-[9.5rem]"
+      )}
       onClick={() => setOpen((prev) => !prev)}
       aria-expanded={open}
     >
-      <span className="flex items-center gap-2">
-        <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden />
+      <span className="flex items-center gap-1.5">
+        <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden />
         <span>{title}</span>
         {activeCount > 0 ? (
-          <Badge variant="secondary" className="h-5 px-1.5 text-[0.65rem]">
+          <Badge variant="secondary" className="h-4 px-1 text-[0.6rem]">
             {activeCount}
           </Badge>
         ) : null}
       </span>
       <ChevronDown
         className={cn(
-          "h-4 w-4 shrink-0 transition-transform",
+          "h-3.5 w-3.5 shrink-0 transition-transform",
           open && "rotate-180"
         )}
         aria-hidden
       />
     </Button>
-  ) : null;
+  );
 
   if (embedded) {
     return (
-      <div className={cn("space-y-3 border-t border-border/60 pt-4", className)}>
+      <div
+        className={cn(
+          "space-y-2 border-t border-border/60 pt-2",
+          className
+        )}
+      >
         {toggleButton}
-        {showContent ? <div>{children}</div> : null}
+        {open ? <div>{children}</div> : null}
       </div>
     );
   }
 
   return (
     <Card className={cn(dashboardSectionCardClass, "bg-card", className)}>
-      <CardContent className="space-y-3 p-4 sm:p-6">
+      <CardContent className="space-y-2 p-2.5 sm:p-3">
         {toggleButton}
-        {showContent ? children : null}
+        {open ? children : null}
       </CardContent>
     </Card>
   );

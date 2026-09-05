@@ -41,7 +41,7 @@ export function PlatformNavbar() {
           )}
         </Button>
 
-        <div className="relative flex-1 max-w-md">
+        <div className="relative hidden min-w-0 flex-1 max-w-md sm:block">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
@@ -54,7 +54,7 @@ export function PlatformNavbar() {
           Platform admin
         </Badge>
       </div>
-      <div className="flex items-center gap-2 sm:gap-4">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-4">
         {session?.user?.name && (
           <span className="hidden md:inline text-sm text-sidebar-muted truncate max-w-[140px]">
             {session.user.name}

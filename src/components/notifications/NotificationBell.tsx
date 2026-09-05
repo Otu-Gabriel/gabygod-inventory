@@ -130,7 +130,7 @@ export function NotificationBell({ apiPath, className }: NotificationBellProps) 
           variant="ghost"
           size="icon"
           className={cn(
-            "relative hidden sm:flex text-sidebar-foreground hover:bg-foreground/5 hover:text-sidebar-foreground",
+            "relative shrink-0 text-sidebar-foreground hover:bg-foreground/5 hover:text-sidebar-foreground",
             className
           )}
           aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ""}`}
@@ -227,7 +227,7 @@ export function NotificationBell({ apiPath, className }: NotificationBellProps) 
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-7 w-7 shrink-0 opacity-0 group-hover:opacity-100"
+                          className="h-7 w-7 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                           aria-label="Dismiss"
                           disabled={dismissing}
                           onClick={() => dismiss([item.id])}

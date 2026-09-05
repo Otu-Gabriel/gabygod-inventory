@@ -196,6 +196,10 @@ export async function GET(request: NextRequest) {
         ]);
 
         const totalProducts = products.length;
+        const totalStockOnHand = products.reduce(
+          (sum, p) => sum + Math.max(0, p.stock),
+          0
+        );
         const totalStockValue = products.reduce(
           (sum, p) => sum + p.price * p.stock,
           0
@@ -207,7 +211,10 @@ export async function GET(request: NextRequest) {
           canViewProductCost && totalStockCost != null
             ? totalStockValue - totalStockCost
             : null;
-        const lowStockItems = products.filter((p) => p.stock <= p.minStock);
+        const inStockItems = products.filter((p) => p.stock > p.minStock);
+        const lowStockItems = products.filter(
+          (p) => p.stock > 0 && p.stock <= p.minStock
+        );
         const outOfStockItems = products.filter((p) => p.stock === 0);
 
         // Inventory by category
@@ -244,9 +251,11 @@ export async function GET(request: NextRequest) {
           canViewProductCost,
           summary: {
             totalProducts,
+            totalStockOnHand,
             totalStockValue,
             totalStockCost,
             totalStockProfit,
+            inStockCount: inStockItems.length,
             lowStockCount: lowStockItems.length,
             outOfStockCount: outOfStockItems.length,
             totalCategories,

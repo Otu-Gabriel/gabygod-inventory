@@ -18,6 +18,8 @@ export const reportMetricValueClass = cn(
 
 interface ReportMetricCardProps {
   title: string;
+  /** Short helper text under the value (e.g. what the metric measures). */
+  description?: string;
   icon: LucideIcon;
   /** Background + text color for the icon tile (e.g. bg-primary/15 text-primary) */
   iconClassName: string;
@@ -30,6 +32,7 @@ interface ReportMetricCardProps {
  */
 export function ReportMetricCard({
   title,
+  description,
   icon: Icon,
   iconClassName,
   className,
@@ -56,7 +59,14 @@ export function ReportMetricCard({
           <Icon className="h-3 w-3" aria-hidden />
         </div>
       </CardHeader>
-      <CardContent className="px-2.5 pb-2.5 pt-0">{children}</CardContent>
+      <CardContent className="px-2.5 pb-2.5 pt-0">
+        {children}
+        {description ? (
+          <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
+            {description}
+          </p>
+        ) : null}
+      </CardContent>
     </Card>
   );
 }

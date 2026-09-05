@@ -14,3 +14,7 @@ export const REPORT_PIE_OUTER_RADIUS_SOLID = 72;
 
 /** Report summary KPI tiles: 2 per row on mobile, 4 on large screens. */
 export { dashboardKpiGridClass as reportMetricGridClass } from "@/lib/dashboard-card";
+
+/** Inventory report KPI tiles: 2 on mobile, 5 from sm breakpoint up. */
+export const reportInventoryMetricGridClass =
+  "grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-3";

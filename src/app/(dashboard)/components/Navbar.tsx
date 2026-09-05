@@ -41,8 +41,8 @@ export function Navbar() {
           )}
         </Button>
 
-        {/* Search bar */}
-        <div className="relative flex-1 max-w-md">
+        {/* Search bar — hidden on very small screens to keep action icons visible */}
+        <div className="relative hidden min-w-0 flex-1 max-w-md sm:block">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
@@ -51,7 +51,7 @@ export function Navbar() {
           />
         </div>
       </div>
-      <div className="flex items-center gap-2 sm:gap-4">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-4">
         <ThemeToggle className="text-sidebar-foreground hover:bg-foreground/5" />
         <NotificationBell apiPath="/api/notifications" />
         <Button
