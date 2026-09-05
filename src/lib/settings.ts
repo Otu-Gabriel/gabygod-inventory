@@ -41,6 +41,14 @@ async function fetchSettings(organizationId: string) {
     dailySummaryEmail: settings.dailySummaryEmail,
     dailySummaryTime: settings.dailySummaryTime,
     dailySummaryTimezone: settings.dailySummaryTimezone,
+    autoSnapshotEnabled: settings.autoSnapshotEnabled,
+    autoSnapshotFrequency: settings.autoSnapshotFrequency,
+    autoSnapshotType: settings.autoSnapshotType,
+    autoSnapshotTime: settings.autoSnapshotTime,
+    autoSnapshotTimezone: settings.autoSnapshotTimezone,
+    autoSnapshotDayOfMonth: settings.autoSnapshotDayOfMonth,
+    autoSnapshotDayOfWeek: settings.autoSnapshotDayOfWeek,
+    autoSnapshotIncludeCost: settings.autoSnapshotIncludeCost,
   };
 }
 
@@ -73,6 +81,14 @@ export async function getOrganizationSettings(organizationId: string) {
       dailySummaryEmail: null,
       dailySummaryTime: "09:00",
       dailySummaryTimezone: "UTC",
+      autoSnapshotEnabled: false,
+      autoSnapshotFrequency: "MONTHLY_END",
+      autoSnapshotType: "COMBINED",
+      autoSnapshotTime: "23:59",
+      autoSnapshotTimezone: "UTC",
+      autoSnapshotDayOfMonth: 1,
+      autoSnapshotDayOfWeek: 7,
+      autoSnapshotIncludeCost: false,
     };
   }
 }
@@ -108,6 +124,14 @@ export async function getSystemSettings(organizationId?: string) {
     dailySummaryEmail: null,
     dailySummaryTime: "09:00",
     dailySummaryTimezone: "UTC",
+    autoSnapshotEnabled: false,
+    autoSnapshotFrequency: "MONTHLY_END",
+    autoSnapshotType: "COMBINED",
+    autoSnapshotTime: "23:59",
+    autoSnapshotTimezone: "UTC",
+    autoSnapshotDayOfMonth: 1,
+    autoSnapshotDayOfWeek: 7,
+    autoSnapshotIncludeCost: false,
   };
 }
 

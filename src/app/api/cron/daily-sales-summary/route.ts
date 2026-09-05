@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runDailySalesSummaryJob } from "@/lib/email/daily-sales-summary";
+import { runAutoSnapshotJob } from "@/lib/auto-snapshot";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Hobby-friendly: schedule in vercel.json should run **once per day** (UTC).
- * Pick minute/hour so this runs **after** your Settings “daily summary” local time,
- * converted to UTC (e.g. 17:00 Africa/Accra → 17:00 UTC → `0 17 * * *`).
+ * Hobby-friendly: one daily cron (vercel.json). Runs tenant email summary + auto snapshots.
+ * Schedule UTC after your latest local send/snapshot times (catch-up handles earlier times).
  *
- * Auth: Authorization: Bearer <CRON_SECRET> (same as process.env.CRON_SECRET)
+ * Auth: Authorization: Bearer <CRON_SECRET>
  */
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -28,29 +28,39 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const result = await runDailySalesSummaryJob();
-  if ("results" in result) {
-    const sentCount = result.results.filter((r) => r.sent).length;
-    return NextResponse.json({
-      ok: true,
-      sent: sentCount > 0,
-      sentCount,
-      total: result.results.length,
-      results: result.results,
-    });
-  }
-  if ("error" in result && result.error) {
-    return NextResponse.json(
-      { ok: false, sent: false, error: result.error },
-      { status: 500 }
-    );
-  }
-  if ("reason" in result) {
-    return NextResponse.json({
-      ok: true,
-      sent: result.sent,
-      reason: result.reason,
-    });
-  }
-  return NextResponse.json({ ok: true, sent: true });
+  const [summaryResult, snapshotResult] = await Promise.all([
+    runDailySalesSummaryJob(),
+    runAutoSnapshotJob(),
+  ]);
+
+  const summaryPayload =
+    "results" in summaryResult
+      ? {
+          sentCount: summaryResult.results.filter((r) => r.sent).length,
+          total: summaryResult.results.length,
+          results: summaryResult.results,
+        }
+      : summaryResult;
+
+  const snapshotPayload =
+    "results" in snapshotResult
+      ? {
+          createdCount: snapshotResult.results.filter((r) => r.created).length,
+          total: snapshotResult.results.length,
+          results: snapshotResult.results,
+        }
+      : snapshotResult;
+
+  const hasError =
+    ("error" in summaryResult && summaryResult.error) ||
+    ("error" in snapshotResult && snapshotResult.error);
+
+  return NextResponse.json(
+    {
+      ok: !hasError,
+      dailySalesSummary: summaryPayload,
+      autoSnapshots: snapshotPayload,
+    },
+    { status: hasError ? 500 : 200 }
+  );
 }

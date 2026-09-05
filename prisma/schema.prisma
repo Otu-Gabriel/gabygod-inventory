@@ -523,6 +523,13 @@ model AuditLog {
   @@index([createdAt])
 }
 
+enum AutoSnapshotFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY_END
+  MONTHLY_DAY
+}
+
 model OrganizationSettings {
   id                     String       @id @default(cuid())
   organizationId         String       @unique
@@ -542,6 +549,15 @@ model OrganizationSettings {
   dailySummaryTime       String       @default("09:00")
   dailySummaryTimezone   String       @default("UTC")
   lastDailySummarySentOn String?
+  autoSnapshotEnabled           Boolean                @default(false)
+  autoSnapshotFrequency         AutoSnapshotFrequency  @default(MONTHLY_END)
+  autoSnapshotType              ReportSnapshotType     @default(COMBINED)
+  autoSnapshotTime              String                 @default("23:59")
+  autoSnapshotTimezone          String                 @default("UTC")
+  autoSnapshotDayOfMonth        Int                    @default(1)
+  autoSnapshotDayOfWeek         Int                    @default(7)
+  autoSnapshotIncludeCost       Boolean                @default(false)
+  lastAutoSnapshotKey           String?
   updatedAt              DateTime     @updatedAt
   updatedById            String?
   updatedBy              User?        @relation("SettingsUpdatedBy", fields: [updatedById], references: [id])

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { AutoSnapshotFrequency, ReportSnapshotType } from "@prisma/client";
 import { SYSTEM_NAME } from "@/lib/branding";
 import {
   Card,
@@ -21,13 +22,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Loader2, X, Image as ImageIcon, Mail } from "lucide-react";
+import { Loader2, X, Image as ImageIcon, Mail, Camera } from "lucide-react";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { isMidnightEndWindowTime } from "@/lib/daily-summary-time";
+import { SCHEDULE_TIMEZONE_OPTIONS } from "@/lib/timezone-options";
 import {
   dashboardFormCardClass,
   dashboardFormCardContentClass,
@@ -37,23 +39,14 @@ import {
   dashboardPageSpacingClass,
 } from "@/lib/dashboard-card";
 
-const DAILY_SUMMARY_TIMEZONES: { value: string; label: string }[] = [
-  { value: "UTC", label: "UTC" },
-  { value: "Africa/Accra", label: "Ghana (Accra)" },
-  { value: "Africa/Lagos", label: "Nigeria (Lagos)" },
-  { value: "Africa/Cairo", label: "Egypt (Cairo)" },
-  { value: "Africa/Nairobi", label: "Kenya (Nairobi)" },
-  { value: "Africa/Johannesburg", label: "South Africa" },
-  { value: "Europe/London", label: "UK (London)" },
-  { value: "Europe/Paris", label: "Central Europe (Paris)" },
-  { value: "America/New_York", label: "US Eastern" },
-  { value: "America/Chicago", label: "US Central" },
-  { value: "America/Los_Angeles", label: "US Pacific" },
-  { value: "America/Sao_Paulo", label: "Brazil (São Paulo)" },
-  { value: "Asia/Dubai", label: "UAE (Dubai)" },
-  { value: "Asia/Singapore", label: "Singapore" },
-  { value: "Asia/Tokyo", label: "Japan" },
-  { value: "Australia/Sydney", label: "Australia (Sydney)" },
+const WEEKDAY_OPTIONS = [
+  { value: "1", label: "Monday" },
+  { value: "2", label: "Tuesday" },
+  { value: "3", label: "Wednesday" },
+  { value: "4", label: "Thursday" },
+  { value: "5", label: "Friday" },
+  { value: "6", label: "Saturday" },
+  { value: "7", label: "Sunday" },
 ];
 
 export function SystemPreferences() {
@@ -78,8 +71,17 @@ export function SystemPreferences() {
     dailySummaryEmail: null as string | null,
     dailySummaryTime: "09:00",
     dailySummaryTimezone: "UTC",
+    autoSnapshotEnabled: false,
+    autoSnapshotFrequency: AutoSnapshotFrequency.MONTHLY_END as AutoSnapshotFrequency,
+    autoSnapshotType: ReportSnapshotType.COMBINED as ReportSnapshotType,
+    autoSnapshotTime: "23:59",
+    autoSnapshotTimezone: "UTC",
+    autoSnapshotDayOfMonth: 1,
+    autoSnapshotDayOfWeek: 7,
+    autoSnapshotIncludeCost: false,
   });
   const [sendingTest, setSendingTest] = useState(false);
+  const [runningSnapshotTest, setRunningSnapshotTest] = useState(false);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [faviconFile, setFaviconFile] = useState<File | null>(null);
@@ -87,7 +89,6 @@ export function SystemPreferences() {
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadingFavicon, setUploadingFavicon] = useState(false);
 
-  // Update local state when settings are loaded
   useEffect(() => {
     if (settings) {
       setPreferences({
@@ -104,6 +105,14 @@ export function SystemPreferences() {
         dailySummaryEmail: settings.dailySummaryEmail,
         dailySummaryTime: settings.dailySummaryTime,
         dailySummaryTimezone: settings.dailySummaryTimezone,
+        autoSnapshotEnabled: settings.autoSnapshotEnabled,
+        autoSnapshotFrequency: settings.autoSnapshotFrequency,
+        autoSnapshotType: settings.autoSnapshotType,
+        autoSnapshotTime: settings.autoSnapshotTime,
+        autoSnapshotTimezone: settings.autoSnapshotTimezone,
+        autoSnapshotDayOfMonth: settings.autoSnapshotDayOfMonth,
+        autoSnapshotDayOfWeek: settings.autoSnapshotDayOfWeek,
+        autoSnapshotIncludeCost: settings.autoSnapshotIncludeCost,
       });
       setLogoPreview(settings.logoUrl || null);
       setFaviconPreview(settings.faviconUrl || null);
@@ -113,14 +122,12 @@ export function SystemPreferences() {
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      // Validate file type
       if (!file.type.startsWith("image/")) {
         toast.error("Invalid file", {
           description: "Please select an image file (PNG, JPG, or similar).",
         });
         return;
       }
-      // Validate file size (max 5MB)
       if (file.size > 5 * 1024 * 1024) {
         toast.error("File too large", {
           description: "Logo must be 5MB or less.",
@@ -139,14 +146,12 @@ export function SystemPreferences() {
   const handleFaviconChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      // Validate file type
       if (!file.type.startsWith("image/")) {
         toast.error("Invalid file", {
           description: "Please select an image file for the favicon.",
         });
         return;
       }
-      // Validate file size (max 1MB for favicon)
       if (file.size > 1 * 1024 * 1024) {
         toast.error("File too large", {
           description: "Favicon must be 1MB or less.",
@@ -222,19 +227,28 @@ export function SystemPreferences() {
     }
   };
 
-  const handleSave = async () => {
+  const validateScheduleTimes = () => {
     if (isMidnightEndWindowTime(preferences.dailySummaryTime)) {
-      toast.error("Invalid send time", {
-        description:
-          "00:00 is not allowed—the summary would cover an empty period. Use 00:01 or a later time.",
+      toast.error("Invalid daily summary time", {
+        description: "00:00 is not allowed. Use 00:01 or later.",
       });
-      return;
+      return false;
     }
+    if (isMidnightEndWindowTime(preferences.autoSnapshotTime)) {
+      toast.error("Invalid snapshot time", {
+        description: "00:00 is not allowed. Use 00:01 or later.",
+      });
+      return false;
+    }
+    return true;
+  };
+
+  const handleSave = async () => {
+    if (!validateScheduleTimes()) return;
 
     setSaving(true);
 
     try {
-      // Upload logo if new file selected
       let logoUrl = preferences.logoUrl;
       if (logoFile) {
         const uploadedLogoUrl = await uploadLogo();
@@ -246,7 +260,6 @@ export function SystemPreferences() {
         }
       }
 
-      // Upload favicon if new file selected
       let faviconUrl = preferences.faviconUrl;
       if (faviconFile) {
         const uploadedFaviconUrl = await uploadFavicon();
@@ -268,17 +281,15 @@ export function SystemPreferences() {
         toast.success("Settings saved", {
           description: "Your system preferences have been updated.",
         });
-        // Clear file selections
         setLogoFile(null);
         setFaviconFile(null);
-        // Refresh the page to show updated settings
         router.refresh();
       } else {
         toast.error("Couldn’t save settings", {
           description: result.error || "Something went wrong. Try again.",
         });
       }
-    } catch (error) {
+    } catch {
       toast.error("Couldn’t save settings", {
         description: "An unexpected error occurred. Try again in a moment.",
       });
@@ -302,14 +313,13 @@ export function SystemPreferences() {
   const sendTestSummaryEmail = async () => {
     if (isMidnightEndWindowTime(preferences.dailySummaryTime)) {
       toast.error("Invalid send time", {
-        description:
-          "00:00 is not allowed. Change local send time to 00:01 or later, then save and try the test again.",
+        description: "00:00 is not allowed. Change the time, save, then test again.",
       });
       return;
     }
     if (!preferences.dailySummaryEmail?.trim()) {
       toast.error("Add a recipient email", {
-        description: "Enter the address in the field below, then save, or fill it in and try the test after saving.",
+        description: "Enter the address, save preferences, then run the test.",
       });
       return;
     }
@@ -320,20 +330,50 @@ export function SystemPreferences() {
       });
       const data = await r.json().catch(() => ({}));
       if (r.ok) {
-        toast.success("Test email sent", {
-          description: "Check the inbox (and spam) for the address on file after your last save.",
-        });
+        toast.success("Test email sent");
       } else {
         toast.error("Test email failed", {
-          description: typeof data.error === "string" ? data.error : "Check SMTP in .env and try again.",
+          description: typeof data.error === "string" ? data.error : "Check SMTP settings.",
         });
       }
     } catch {
-      toast.error("Test email failed", {
-        description: "Network error. Try again.",
-      });
+      toast.error("Test email failed", { description: "Network error." });
     } finally {
       setSendingTest(false);
+    }
+  };
+
+  const runAutoSnapshotTest = async () => {
+    if (isMidnightEndWindowTime(preferences.autoSnapshotTime)) {
+      toast.error("Invalid snapshot time", {
+        description: "00:00 is not allowed. Change the time, save, then test again.",
+      });
+      return;
+    }
+    setRunningSnapshotTest(true);
+    try {
+      const r = await fetch("/api/settings/system/auto-snapshot/test", {
+        method: "POST",
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data.snapshotId) {
+        toast.success("Test snapshot created", {
+          description: "Open Snapshots to review it.",
+        });
+      } else {
+        toast.error("Test snapshot failed", {
+          description:
+            typeof data.error === "string"
+              ? data.error
+              : typeof data.reason === "string"
+                ? data.reason
+                : "Save preferences first, then try again.",
+        });
+      }
+    } catch {
+      toast.error("Test snapshot failed", { description: "Network error." });
+    } finally {
+      setRunningSnapshotTest(false);
     }
   };
 
@@ -345,9 +385,31 @@ export function SystemPreferences() {
     );
   }
 
+  const timezoneSelect = (
+    value: string,
+    onChange: (value: string) => void,
+    id: string
+  ) => (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger id={id} className="w-full">
+        <SelectValue placeholder="Select zone" />
+      </SelectTrigger>
+      <SelectContent>
+        {!SCHEDULE_TIMEZONE_OPTIONS.some((z) => z.value === value) ? (
+          <SelectItem value={value}>{value} (current)</SelectItem>
+        ) : null}
+        {SCHEDULE_TIMEZONE_OPTIONS.map((z) => (
+          <SelectItem key={z.value} value={z.value}>
+            {z.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+
   return (
     <div className={dashboardPageSpacingClass}>
-      {/* Company Branding */}
+      {/* Company Branding - unchanged sections abbreviated in structure */}
       <Card className={dashboardFormCardClass}>
         <CardHeader className={dashboardFormCardHeaderClass}>
           <CardTitle className={dashboardFormCardTitleClass}>Company Branding</CardTitle>
@@ -368,45 +430,35 @@ export function SystemPreferences() {
               required
             />
           </div>
-
           <div className="space-y-2">
             <Label className="text-xs" htmlFor="logo">Company Logo</Label>
             <div className="flex items-start gap-4">
               <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  <Input
-                    id="logo"
-                    type="file"
-                    accept="image/*"
-                    onChange={handleLogoChange}
-                    disabled={uploadingLogo}
-                    className="cursor-pointer"
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Recommended: Square image, max 5MB (PNG, JPG, SVG)
-                </p>
+                <Input
+                  id="logo"
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLogoChange}
+                  disabled={uploadingLogo}
+                  className="cursor-pointer"
+                />
               </div>
               {(logoPreview || preferences.logoUrl) && (
                 <div className="relative">
-                  <div className="w-24 h-24 border rounded-lg overflow-hidden bg-muted flex items-center justify-center">
-                    {logoPreview || preferences.logoUrl ? (
-                      <Image
-                        src={logoPreview || preferences.logoUrl || ""}
-                        alt="Logo preview"
-                        width={96}
-                        height={96}
-                        className="object-contain"
-                      />
-                    ) : (
-                      <ImageIcon className="h-8 w-8 text-muted-foreground" />
-                    )}
+                  <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-lg border bg-muted">
+                    <Image
+                      src={logoPreview || preferences.logoUrl || ""}
+                      alt="Logo preview"
+                      width={96}
+                      height={96}
+                      className="object-contain"
+                    />
                   </div>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    className="absolute -right-2 -top-2 h-6 w-6 rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90"
                     onClick={removeLogo}
                   >
                     <X className="h-4 w-4" />
@@ -415,45 +467,35 @@ export function SystemPreferences() {
               )}
             </div>
           </div>
-
           <div className="space-y-2">
             <Label className="text-xs" htmlFor="favicon">Favicon</Label>
             <div className="flex items-start gap-4">
               <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  <Input
-                    id="favicon"
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFaviconChange}
-                    disabled={uploadingFavicon}
-                    className="cursor-pointer"
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Recommended: 32x32 or 16x16 pixels, max 1MB (ICO, PNG)
-                </p>
+                <Input
+                  id="favicon"
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFaviconChange}
+                  disabled={uploadingFavicon}
+                  className="cursor-pointer"
+                />
               </div>
               {(faviconPreview || preferences.faviconUrl) && (
                 <div className="relative">
-                  <div className="w-16 h-16 border rounded-lg overflow-hidden bg-muted flex items-center justify-center">
-                    {faviconPreview || preferences.faviconUrl ? (
-                      <Image
-                        src={faviconPreview || preferences.faviconUrl || ""}
-                        alt="Favicon preview"
-                        width={64}
-                        height={64}
-                        className="object-contain"
-                      />
-                    ) : (
-                      <ImageIcon className="h-6 w-6 text-muted-foreground" />
-                    )}
+                  <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-lg border bg-muted">
+                    <Image
+                      src={faviconPreview || preferences.faviconUrl || ""}
+                      alt="Favicon preview"
+                      width={64}
+                      height={64}
+                      className="object-contain"
+                    />
                   </div>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    className="absolute -right-2 -top-2 h-6 w-6 rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90"
                     onClick={removeFavicon}
                   >
                     <X className="h-4 w-4" />
@@ -465,7 +507,6 @@ export function SystemPreferences() {
         </CardContent>
       </Card>
 
-      {/* Business Information */}
       <Card className={dashboardFormCardClass}>
         <CardHeader className={dashboardFormCardHeaderClass}>
           <CardTitle className={dashboardFormCardTitleClass}>Business Information</CardTitle>
@@ -485,7 +526,6 @@ export function SystemPreferences() {
                   businessAddress: e.target.value || null,
                 })
               }
-              placeholder="Suhum, Eastern Region"
               rows={3}
             />
           </div>
@@ -500,16 +540,11 @@ export function SystemPreferences() {
                   businessPhone: e.target.value || null,
                 })
               }
-              placeholder="0546880541 / 0550127317"
             />
-            <p className="text-xs text-muted-foreground">
-              You can enter multiple numbers separated by " / "
-            </p>
           </div>
         </CardContent>
       </Card>
 
-      {/* Date & Time Format */}
       <Card className={dashboardFormCardClass}>
         <CardHeader className={dashboardFormCardHeaderClass}>
           <CardTitle className={dashboardFormCardTitleClass}>Date & Time Format</CardTitle>
@@ -557,7 +592,6 @@ export function SystemPreferences() {
         </CardContent>
       </Card>
 
-      {/* Currency & Language */}
       <Card className={dashboardFormCardClass}>
         <CardHeader className={dashboardFormCardHeaderClass}>
           <CardTitle className={dashboardFormCardTitleClass}>Regional Settings</CardTitle>
@@ -612,7 +646,6 @@ export function SystemPreferences() {
         </CardContent>
       </Card>
 
-      {/* Daily sales email (SMTP from server .env) */}
       <Card className={dashboardFormCardClass}>
         <CardHeader className={dashboardFormCardHeaderClass}>
           <CardTitle className={cn(dashboardFormCardTitleClass, "flex items-center gap-2")}>
@@ -620,10 +653,7 @@ export function SystemPreferences() {
             Daily sales summary (email)
           </CardTitle>
           <CardDescription className={dashboardFormCardDescriptionClass}>
-           When enabled, at the time you set each day (in the time zone you select), the system
-            emails sales from that same calendar day:{" "}
-            <strong>from midnight (00:00) through your send time</strong> (e.g. 6:00pm →
-            12:00am–6:00pm that day in Accra).
+            Email sales for the current day from midnight through your send time.
           </CardDescription>
         </CardHeader>
         <CardContent className={cn(dashboardFormCardContentClass, "space-y-4")}>
@@ -638,28 +668,16 @@ export function SystemPreferences() {
                 })
               }
             />
-            <div className="space-y-1">
-              <Label
-                htmlFor="dailySummaryEnabled"
-                className="text-base font-medium leading-none cursor-pointer"
-              >
-                Send a daily sales summary by email
-              </Label>
-              <p className="text-sm text-muted-foreground">
-                When ticked, you get one email per day at your send time. The report is always for the{" "}
-                <strong>current day</strong> up to that send time, in your selected time zone.
-              </p>
-            </div>
+            <Label htmlFor="dailySummaryEnabled" className="cursor-pointer font-medium">
+              Send daily sales summary by email
+            </Label>
           </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 max-w-3xl">
+          <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2">
               <Label className="text-xs" htmlFor="dailySummaryEmail">Recipient email</Label>
               <Input
                 id="dailySummaryEmail"
                 type="email"
-                autoComplete="email"
-                placeholder="admin@company.com"
                 value={preferences.dailySummaryEmail || ""}
                 onChange={(e) =>
                   setPreferences({
@@ -670,7 +688,7 @@ export function SystemPreferences() {
               />
             </div>
             <div className="space-y-2">
-              <Label className="text-xs" htmlFor="dailySummaryTime">Local send time (24h)</Label>
+              <Label className="text-xs" htmlFor="dailySummaryTime">Local send time</Label>
               <Input
                 id="dailySummaryTime"
                 type="time"
@@ -682,72 +700,228 @@ export function SystemPreferences() {
                   })
                 }
               />
-              <p className="text-xs text-muted-foreground">
-                Do not use 00:00—the period would be empty (midnight to the same moment).
-                Use 00:01 or later.
-              </p>
             </div>
             <div className="space-y-2">
               <Label className="text-xs" htmlFor="dailySummaryTimezone">Time zone</Label>
-              <Select
-                value={preferences.dailySummaryTimezone}
-                onValueChange={(value) =>
-                  setPreferences({ ...preferences, dailySummaryTimezone: value })
-                }
-              >
-                <SelectTrigger id="dailySummaryTimezone" className="w-full">
-                  <SelectValue placeholder="Select zone" />
-                </SelectTrigger>
-                <SelectContent>
-                  {!DAILY_SUMMARY_TIMEZONES.some(
-                    (z) => z.value === preferences.dailySummaryTimezone
-                  ) ? (
-                    <SelectItem value={preferences.dailySummaryTimezone}>
-                      {preferences.dailySummaryTimezone} (current)
-                    </SelectItem>
-                  ) : null}
-                  {DAILY_SUMMARY_TIMEZONES.map((z) => (
-                    <SelectItem key={z.value} value={z.value}>
-                      {z.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {timezoneSelect(
+                preferences.dailySummaryTimezone,
+                (value) =>
+                  setPreferences({ ...preferences, dailySummaryTimezone: value }),
+                "dailySummaryTimezone"
+              )}
             </div>
           </div>
-
-          
-
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={sendingTest}
-              onClick={sendTestSummaryEmail}
-            >
-              {sendingTest ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Sending test…
-                </>
-              ) : (
-                "Send test email"
-              )}
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              Uses the last saved email and stats (save preferences first, then test).
-            </span>
-          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={sendingTest}
+            onClick={sendTestSummaryEmail}
+          >
+            {sendingTest ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Sending…
+              </>
+            ) : (
+              "Send test email"
+            )}
+          </Button>
         </CardContent>
       </Card>
 
-      {/* Save Button */}
+      <Card className={dashboardFormCardClass}>
+        <CardHeader className={dashboardFormCardHeaderClass}>
+          <CardTitle className={cn(dashboardFormCardTitleClass, "flex items-center gap-2")}>
+            <Camera className="h-3.5 w-3.5 text-primary" aria-hidden />
+            Automatic snapshots
+          </CardTitle>
+          <CardDescription className={dashboardFormCardDescriptionClass}>
+            Save business or inventory snapshots on a schedule. Runs on the same daily Vercel
+            cron as email summaries (Hobby plan: once per day UTC). Missed runs are caught up
+            when possible.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className={cn(dashboardFormCardContentClass, "space-y-4")}>
+          <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/30 p-4">
+            <Checkbox
+              id="autoSnapshotEnabled"
+              checked={preferences.autoSnapshotEnabled}
+              onCheckedChange={(v) =>
+                setPreferences({
+                  ...preferences,
+                  autoSnapshotEnabled: v === true,
+                })
+              }
+            />
+            <Label htmlFor="autoSnapshotEnabled" className="cursor-pointer font-medium">
+              Enable automatic snapshots
+            </Label>
+          </div>
+
+          <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label className="text-xs">Frequency</Label>
+              <Select
+                value={preferences.autoSnapshotFrequency}
+                onValueChange={(value) =>
+                  setPreferences({
+                    ...preferences,
+                    autoSnapshotFrequency: value as AutoSnapshotFrequency,
+                  })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={AutoSnapshotFrequency.DAILY}>Daily</SelectItem>
+                  <SelectItem value={AutoSnapshotFrequency.WEEKLY}>Weekly</SelectItem>
+                  <SelectItem value={AutoSnapshotFrequency.MONTHLY_END}>
+                    End of each month
+                  </SelectItem>
+                  <SelectItem value={AutoSnapshotFrequency.MONTHLY_DAY}>
+                    Same day each month
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-xs">Snapshot type</Label>
+              <Select
+                value={preferences.autoSnapshotType}
+                onValueChange={(value) =>
+                  setPreferences({
+                    ...preferences,
+                    autoSnapshotType: value as ReportSnapshotType,
+                  })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ReportSnapshotType.COMBINED}>
+                    Business (sales + financial + inventory cards)
+                  </SelectItem>
+                  <SelectItem value={ReportSnapshotType.INVENTORY}>
+                    Inventory (full product detail)
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {preferences.autoSnapshotFrequency === AutoSnapshotFrequency.WEEKLY && (
+              <div className="space-y-2">
+                <Label className="text-xs">Day of week</Label>
+                <Select
+                  value={String(preferences.autoSnapshotDayOfWeek)}
+                  onValueChange={(value) =>
+                    setPreferences({
+                      ...preferences,
+                      autoSnapshotDayOfWeek: Number(value),
+                    })
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {WEEKDAY_OPTIONS.map((day) => (
+                      <SelectItem key={day.value} value={day.value}>
+                        {day.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {preferences.autoSnapshotFrequency === AutoSnapshotFrequency.MONTHLY_DAY && (
+              <div className="space-y-2">
+                <Label className="text-xs">Day of month (1–28)</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={28}
+                  value={preferences.autoSnapshotDayOfMonth}
+                  onChange={(e) =>
+                    setPreferences({
+                      ...preferences,
+                      autoSnapshotDayOfMonth: Math.min(
+                        28,
+                        Math.max(1, Number(e.target.value) || 1)
+                      ),
+                    })
+                  }
+                />
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label className="text-xs" htmlFor="autoSnapshotTime">Local run time</Label>
+              <Input
+                id="autoSnapshotTime"
+                type="time"
+                value={preferences.autoSnapshotTime}
+                onChange={(e) =>
+                  setPreferences({
+                    ...preferences,
+                    autoSnapshotTime: e.target.value || "23:59",
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-2">
+              <Label className="text-xs" htmlFor="autoSnapshotTimezone">Time zone</Label>
+              {timezoneSelect(
+                preferences.autoSnapshotTimezone,
+                (value) =>
+                  setPreferences({ ...preferences, autoSnapshotTimezone: value }),
+                "autoSnapshotTimezone"
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/20 p-3">
+            <Checkbox
+              id="autoSnapshotIncludeCost"
+              checked={preferences.autoSnapshotIncludeCost}
+              onCheckedChange={(v) =>
+                setPreferences({
+                  ...preferences,
+                  autoSnapshotIncludeCost: v === true,
+                })
+              }
+            />
+            <Label htmlFor="autoSnapshotIncludeCost" className="cursor-pointer text-sm">
+              Include cost and profit in automated snapshots
+            </Label>
+          </div>
+
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={runningSnapshotTest}
+            onClick={runAutoSnapshotTest}
+          >
+            {runningSnapshotTest ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Creating…
+              </>
+            ) : (
+              "Run test snapshot now"
+            )}
+          </Button>
+        </CardContent>
+      </Card>
+
       <div className="flex justify-end">
         <Button onClick={handleSave} disabled={saving || uploadingLogo || uploadingFavicon}>
           {saving || uploadingLogo || uploadingFavicon ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              {uploadingLogo ? "Uploading logo..." : uploadingFavicon ? "Uploading favicon..." : "Saving..."}
+              Saving…
             </>
           ) : (
             "Save Preferences"

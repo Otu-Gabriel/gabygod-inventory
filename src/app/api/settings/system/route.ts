@@ -2,12 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions, hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { Permission } from "@prisma/client";
+import {
+  AutoSnapshotFrequency,
+  Permission,
+  ReportSnapshotType,
+} from "@prisma/client";
 import { clearSettingsCache, getOrganizationSettings } from "@/lib/settings";
 import { getPlatformSettings } from "@/lib/platform-settings";
 import { isMidnightEndWindowTime } from "@/lib/daily-summary-time";
 import { DateTime } from "luxon";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+
+const AUTO_SNAPSHOT_FREQUENCIES = new Set<string>(
+  Object.values(AutoSnapshotFrequency)
+);
+const AUTO_SNAPSHOT_TYPES = new Set<string>(Object.values(ReportSnapshotType));
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -75,6 +84,14 @@ export async function PUT(request: NextRequest) {
       dailySummaryEmail,
       dailySummaryTime,
       dailySummaryTimezone,
+      autoSnapshotEnabled,
+      autoSnapshotFrequency,
+      autoSnapshotType,
+      autoSnapshotTime,
+      autoSnapshotTimezone,
+      autoSnapshotDayOfMonth,
+      autoSnapshotDayOfWeek,
+      autoSnapshotIncludeCost,
     } = body;
 
     const validCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "JPY", "CNY"];
@@ -132,6 +149,58 @@ export async function PUT(request: NextRequest) {
       }
     }
 
+    if (autoSnapshotTime !== undefined && autoSnapshotTime !== null) {
+      const t = String(autoSnapshotTime).trim();
+      if (!hmRe.test(t)) {
+        return NextResponse.json(
+          { error: "Auto snapshot time must be 24-hour HH:MM" },
+          { status: 400 }
+        );
+      }
+      if (isMidnightEndWindowTime(t)) {
+        return NextResponse.json(
+          { error: "Auto snapshot time cannot be 00:00" },
+          { status: 400 }
+        );
+      }
+    }
+    if (autoSnapshotTimezone !== undefined && autoSnapshotTimezone !== null) {
+      const z = String(autoSnapshotTimezone).trim();
+      if (z && !DateTime.now().setZone(z).isValid) {
+        return NextResponse.json({ error: "Invalid auto snapshot time zone" }, { status: 400 });
+      }
+    }
+    if (
+      autoSnapshotFrequency !== undefined &&
+      !AUTO_SNAPSHOT_FREQUENCIES.has(String(autoSnapshotFrequency))
+    ) {
+      return NextResponse.json({ error: "Invalid auto snapshot frequency" }, { status: 400 });
+    }
+    if (
+      autoSnapshotType !== undefined &&
+      !AUTO_SNAPSHOT_TYPES.has(String(autoSnapshotType))
+    ) {
+      return NextResponse.json({ error: "Invalid auto snapshot type" }, { status: 400 });
+    }
+    if (autoSnapshotDayOfMonth !== undefined && autoSnapshotDayOfMonth !== null) {
+      const day = Number(autoSnapshotDayOfMonth);
+      if (!Number.isInteger(day) || day < 1 || day > 28) {
+        return NextResponse.json(
+          { error: "Monthly snapshot day must be between 1 and 28" },
+          { status: 400 }
+        );
+      }
+    }
+    if (autoSnapshotDayOfWeek !== undefined && autoSnapshotDayOfWeek !== null) {
+      const weekday = Number(autoSnapshotDayOfWeek);
+      if (!Number.isInteger(weekday) || weekday < 1 || weekday > 7) {
+        return NextResponse.json(
+          { error: "Weekly snapshot day must be 1 (Mon) through 7 (Sun)" },
+          { status: 400 }
+        );
+      }
+    }
+
     const settings = await prisma.organizationSettings.upsert({
       where: { organizationId: ctx.organizationId },
       update: {
@@ -160,6 +229,34 @@ export async function PUT(request: NextRequest) {
           dailySummaryTimezone !== null && {
             dailySummaryTimezone: String(dailySummaryTimezone).trim() || "UTC",
           }),
+        ...(autoSnapshotEnabled !== undefined && {
+          autoSnapshotEnabled: Boolean(autoSnapshotEnabled),
+        }),
+        ...(autoSnapshotFrequency !== undefined && {
+          autoSnapshotFrequency: autoSnapshotFrequency as AutoSnapshotFrequency,
+        }),
+        ...(autoSnapshotType !== undefined && {
+          autoSnapshotType: autoSnapshotType as ReportSnapshotType,
+        }),
+        ...(autoSnapshotTime !== undefined &&
+          autoSnapshotTime !== null && {
+            autoSnapshotTime: String(autoSnapshotTime).trim(),
+          }),
+        ...(autoSnapshotTimezone !== undefined &&
+          autoSnapshotTimezone !== null && {
+            autoSnapshotTimezone: String(autoSnapshotTimezone).trim() || "UTC",
+          }),
+        ...(autoSnapshotDayOfMonth !== undefined &&
+          autoSnapshotDayOfMonth !== null && {
+            autoSnapshotDayOfMonth: Number(autoSnapshotDayOfMonth),
+          }),
+        ...(autoSnapshotDayOfWeek !== undefined &&
+          autoSnapshotDayOfWeek !== null && {
+            autoSnapshotDayOfWeek: Number(autoSnapshotDayOfWeek),
+          }),
+        ...(autoSnapshotIncludeCost !== undefined && {
+          autoSnapshotIncludeCost: Boolean(autoSnapshotIncludeCost),
+        }),
         updatedById: ctx.userId,
       },
       create: {
@@ -183,6 +280,25 @@ export async function PUT(request: NextRequest) {
         dailySummaryTimezone: dailySummaryTimezone
           ? String(dailySummaryTimezone).trim()
           : "UTC",
+        autoSnapshotEnabled: Boolean(autoSnapshotEnabled),
+        autoSnapshotFrequency:
+          (autoSnapshotFrequency as AutoSnapshotFrequency) ??
+          AutoSnapshotFrequency.MONTHLY_END,
+        autoSnapshotType:
+          (autoSnapshotType as ReportSnapshotType) ?? ReportSnapshotType.COMBINED,
+        autoSnapshotTime: autoSnapshotTime
+          ? String(autoSnapshotTime).trim()
+          : "23:59",
+        autoSnapshotTimezone: autoSnapshotTimezone
+          ? String(autoSnapshotTimezone).trim()
+          : "UTC",
+        autoSnapshotDayOfMonth: autoSnapshotDayOfMonth
+          ? Number(autoSnapshotDayOfMonth)
+          : 1,
+        autoSnapshotDayOfWeek: autoSnapshotDayOfWeek
+          ? Number(autoSnapshotDayOfWeek)
+          : 7,
+        autoSnapshotIncludeCost: Boolean(autoSnapshotIncludeCost),
         updatedById: ctx.userId,
       },
     });

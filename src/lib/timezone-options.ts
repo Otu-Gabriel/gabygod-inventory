@@ -1,0 +1,18 @@
+export const SCHEDULE_TIMEZONE_OPTIONS: { value: string; label: string }[] = [
+  { value: "UTC", label: "UTC" },
+  { value: "Africa/Accra", label: "Ghana (Accra)" },
+  { value: "Africa/Lagos", label: "Nigeria (Lagos)" },
+  { value: "Africa/Cairo", label: "Egypt (Cairo)" },
+  { value: "Africa/Nairobi", label: "Kenya (Nairobi)" },
+  { value: "Africa/Johannesburg", label: "South Africa" },
+  { value: "Europe/London", label: "UK (London)" },
+  { value: "Europe/Paris", label: "Central Europe (Paris)" },
+  { value: "America/New_York", label: "US Eastern" },
+  { value: "America/Chicago", label: "US Central" },
+  { value: "America/Los_Angeles", label: "US Pacific" },
+  { value: "America/Sao_Paulo", label: "Brazil (São Paulo)" },
+  { value: "Asia/Dubai", label: "UAE (Dubai)" },
+  { value: "Asia/Singapore", label: "Singapore" },
+  { value: "Asia/Tokyo", label: "Japan" },
+  { value: "Australia/Sydney", label: "Australia (Sydney)" },
+];

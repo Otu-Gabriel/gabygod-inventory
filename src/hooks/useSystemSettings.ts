@@ -1,6 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import {
+  AutoSnapshotFrequency,
+  ReportSnapshotType,
+} from "@prisma/client";
 import { SYSTEM_NAME } from "@/lib/branding";
 
 interface SystemSettings {
@@ -17,6 +21,14 @@ interface SystemSettings {
   dailySummaryEmail: string | null;
   dailySummaryTime: string;
   dailySummaryTimezone: string;
+  autoSnapshotEnabled: boolean;
+  autoSnapshotFrequency: AutoSnapshotFrequency;
+  autoSnapshotType: ReportSnapshotType;
+  autoSnapshotTime: string;
+  autoSnapshotTimezone: string;
+  autoSnapshotDayOfMonth: number;
+  autoSnapshotDayOfWeek: number;
+  autoSnapshotIncludeCost: boolean;
 }
 
 function normalizeSystemSettings(data: Record<string, unknown>): SystemSettings {
@@ -35,6 +47,17 @@ function normalizeSystemSettings(data: Record<string, unknown>): SystemSettings 
       (data.dailySummaryEmail as string | null | undefined) ?? null,
     dailySummaryTime: (data.dailySummaryTime as string) || "09:00",
     dailySummaryTimezone: (data.dailySummaryTimezone as string) || "UTC",
+    autoSnapshotEnabled: Boolean(data.autoSnapshotEnabled),
+    autoSnapshotFrequency:
+      (data.autoSnapshotFrequency as AutoSnapshotFrequency) ??
+      AutoSnapshotFrequency.MONTHLY_END,
+    autoSnapshotType:
+      (data.autoSnapshotType as ReportSnapshotType) ?? ReportSnapshotType.COMBINED,
+    autoSnapshotTime: (data.autoSnapshotTime as string) || "23:59",
+    autoSnapshotTimezone: (data.autoSnapshotTimezone as string) || "UTC",
+    autoSnapshotDayOfMonth: Number(data.autoSnapshotDayOfMonth ?? 1),
+    autoSnapshotDayOfWeek: Number(data.autoSnapshotDayOfWeek ?? 7),
+    autoSnapshotIncludeCost: Boolean(data.autoSnapshotIncludeCost),
   };
 }
 
@@ -78,7 +101,7 @@ export function useSystemSettings() {
         const error = await response.json();
         return { success: false, error: error.error };
       }
-    } catch (error) {
+    } catch {
       return { success: false, error: "Failed to update settings" };
     }
   };
