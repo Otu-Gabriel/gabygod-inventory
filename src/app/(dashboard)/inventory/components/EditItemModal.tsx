@@ -26,21 +26,8 @@ import { Input } from "@/components/ui/input";
 
 import { Label } from "@/components/ui/label";
 
-import {
-
-  Select,
-
-  SelectContent,
-
-  SelectItem,
-
-  SelectTrigger,
-
-  SelectValue,
-
-} from "@/components/ui/select";
-
 import { Loader2 } from "lucide-react";
+import { ProductCategoryBrandFields } from "./ProductCategoryBrandFields";
 
 import {
 
@@ -622,6 +609,16 @@ export function EditItemModal({
 
     try {
 
+      if (!formData.categoryId) {
+
+        alert("Please select a category.");
+
+        setLoading(false);
+
+        return;
+
+      }
+
       let imageUrl = formData.imageUrl;
 
       if (imageFile) {
@@ -934,129 +931,18 @@ export function EditItemModal({
 
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-
-              <div className="space-y-2">
-
-                <Label htmlFor="categoryId">Category *</Label>
-
-                <Select
-
-                  value={formData.categoryId}
-
-                  onValueChange={handleCategoryChange}
-
-                  required
-
-                >
-
-                  <SelectTrigger>
-
-                    <SelectValue placeholder="Select a category" />
-
-                  </SelectTrigger>
-
-                  <SelectContent>
-
-                    {categories.map((category) => (
-
-                      <SelectItem key={category.id} value={category.id}>
-
-                        {category.name}
-
-                      </SelectItem>
-
-                    ))}
-
-                  </SelectContent>
-
-                </Select>
-
-              </div>
-
-              <div className="space-y-2">
-
-                <Label htmlFor="brandId">Brand</Label>
-
-                <Select
-
-                  value={formData.brandId || "none"}
-
-                  disabled={!formData.categoryId}
-
-                  onValueChange={(value) =>
-
-                    setFormData({
-
-                      ...formData,
-
-                      brandId: value === "none" ? "" : value,
-
-                    })
-
-                  }
-
-                >
-
-                  <SelectTrigger>
-
-                    <SelectValue
-
-                      placeholder={
-
-                        formData.categoryId
-
-                          ? "No brand"
-
-                          : "Select category first"
-
-                      }
-
-                    />
-
-                  </SelectTrigger>
-
-                  <SelectContent>
-
-                    <SelectItem value="none">No brand</SelectItem>
-
-                    {!formData.categoryId ? (
-
-                      <SelectItem value="pick-category" disabled>
-
-                        Select a category first
-
-                      </SelectItem>
-
-                    ) : brands.length === 0 ? (
-
-                      <SelectItem value="empty-list" disabled>
-
-                        No brands for this category
-
-                      </SelectItem>
-
-                    ) : (
-
-                      brands.map((brand) => (
-
-                        <SelectItem key={brand.id} value={brand.id}>
-
-                          {brand.name}
-
-                        </SelectItem>
-
-                      ))
-
-                    )}
-
-                  </SelectContent>
-
-                </Select>
-
-              </div>
-
-            </div>
+            <ProductCategoryBrandFields
+              categoryId={formData.categoryId}
+              brandId={formData.brandId}
+              categories={categories}
+              brands={brands}
+              onCategoryChange={handleCategoryChange}
+              onBrandChange={(value) =>
+                setFormData({ ...formData, brandId: value })
+              }
+              onCategoriesUpdate={setCategories}
+              onBrandsUpdate={setBrands}
+            />
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 
