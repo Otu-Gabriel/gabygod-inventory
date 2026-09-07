@@ -72,6 +72,15 @@ export async function GET(request: NextRequest) {
             email: true,
           },
         },
+        installmentPlan: {
+          select: {
+            catalogTotal: true,
+            pricingAdjustment: true,
+            adjustmentValue: true,
+            adjustmentAmount: true,
+            totalAmount: true,
+          },
+        },
       },
       orderBy: {
         saleDate: "desc",
@@ -94,6 +103,9 @@ export async function GET(request: NextRequest) {
       "Unit Price",
       "Discount",
       "Subtotal",
+      "Catalog Total",
+      "Installment Pricing",
+      "Installment Adjustment",
       "Total Amount",
       "Payment Method",
       "Status",
@@ -102,6 +114,12 @@ export async function GET(request: NextRequest) {
 
     // Data rows
     sales.forEach((sale) => {
+      const catalogTotal =
+        sale.installmentPlan?.catalogTotal ??
+        sale.items.reduce((sum, item) => sum + item.subtotal, 0);
+      const pricingRule = sale.installmentPlan?.pricingAdjustment ?? "NONE";
+      const pricingAdjustment = sale.installmentPlan?.adjustmentAmount ?? 0;
+
       if (sale.items.length === 0) {
         // Sale with no items
         csvRows.push([
@@ -116,6 +134,9 @@ export async function GET(request: NextRequest) {
           "",
           "",
           "",
+          catalogTotal.toString(),
+          pricingRule,
+          pricingAdjustment.toString(),
           sale.totalAmount.toString(),
           sale.paymentMethod || "",
           sale.status,
@@ -136,7 +157,10 @@ export async function GET(request: NextRequest) {
             item.price.toString(),
             (item.discount || 0).toString(),
             item.subtotal.toString(),
-            index === 0 ? sale.totalAmount.toString() : "", // Only show total on first row
+            index === 0 ? catalogTotal.toString() : "",
+            index === 0 ? pricingRule : "",
+            index === 0 ? pricingAdjustment.toString() : "",
+            index === 0 ? sale.totalAmount.toString() : "",
             index === 0 ? (sale.paymentMethod || "") : "",
             index === 0 ? sale.status : "",
             index === 0 ? (sale.user?.name || "") : "",

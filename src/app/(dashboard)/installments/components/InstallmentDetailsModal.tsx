@@ -21,6 +21,8 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InstallmentPricingBreakdown } from "@/app/(dashboard)/sales/components/InstallmentPricingBreakdown";
+import type { InstallmentPricingAdjustment } from "@prisma/client";
 
 interface InstallmentPayment {
   id: string;
@@ -52,6 +54,10 @@ interface InstallmentPlan {
     }>;
   };
   totalAmount: number;
+  catalogTotal: number;
+  pricingAdjustment: InstallmentPricingAdjustment;
+  adjustmentValue: number | null;
+  adjustmentAmount: number;
   downPayment: number;
   remainingAmount: number;
   numberOfInstallments: number;
@@ -257,6 +263,20 @@ export function InstallmentDetailsModal({
               </div>
             </CardContent>
           </Card>
+
+          <InstallmentPricingBreakdown
+            plan={{
+              catalogTotal: plan.catalogTotal,
+              pricingAdjustment: plan.pricingAdjustment,
+              adjustmentValue: plan.adjustmentValue,
+              adjustmentAmount: plan.adjustmentAmount,
+              totalAmount: plan.totalAmount,
+            }}
+            itemsSubtotal={plan.sale.items.reduce(
+              (sum, item) => sum + item.subtotal,
+              0
+            )}
+          />
 
           {/* Sale Items */}
           <Card>

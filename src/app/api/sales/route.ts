@@ -13,6 +13,10 @@ import {
 import { redactSaleForClient } from "@/lib/product-cost-access";
 import { allocateNextSaleNumber } from "@/lib/sale-number";
 import { roundMoney } from "@/lib/utils";
+import {
+  computeInstallmentPricing,
+  parseInstallmentPricingAdjustment,
+} from "@/lib/installment-pricing";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -81,6 +85,23 @@ export async function GET(request: NextRequest) {
             select: {
               name: true,
               email: true,
+            },
+          },
+          installmentPlan: {
+            select: {
+              id: true,
+              catalogTotal: true,
+              pricingAdjustment: true,
+              adjustmentValue: true,
+              adjustmentAmount: true,
+              totalAmount: true,
+              downPayment: true,
+              remainingAmount: true,
+              numberOfInstallments: true,
+              installmentAmount: true,
+              frequency: true,
+              startDate: true,
+              status: true,
             },
           },
         },
@@ -274,8 +295,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Calculate total amount
-    let totalAmount = 0;
+    // Calculate catalog total from line items
+    let catalogTotal = 0;
     const saleItems = [];
 
     const uniqueProductIds: string[] = Array.from(
@@ -310,7 +331,7 @@ export async function POST(request: NextRequest) {
       const itemDiscount = item.discount || 0;
       const unitPrice = getProductUnitPrice(product, saleUnit);
       const subtotal = unitPrice * item.quantity - itemDiscount;
-      totalAmount += subtotal;
+      catalogTotal += subtotal;
 
       const { unitCost, lineCOGS } = computeLineCOGS(product, item.quantity, saleUnit);
 
@@ -325,6 +346,32 @@ export async function POST(request: NextRequest) {
         unitCost,
         lineCOGS,
       });
+    }
+
+    const hasInstallmentPlan =
+      installmentPlan && installmentPlan.numberOfInstallments > 0;
+    let installmentPricing = computeInstallmentPricing(catalogTotal, "NONE", 0);
+    let totalAmount = catalogTotal;
+
+    if (hasInstallmentPlan) {
+      const pricingAdjustment = parseInstallmentPricingAdjustment(
+        installmentPlan.pricingAdjustment
+      );
+      const adjustmentValue = Number(installmentPlan.adjustmentValue ?? 0);
+      installmentPricing = computeInstallmentPricing(
+        catalogTotal,
+        pricingAdjustment,
+        Number.isFinite(adjustmentValue) ? adjustmentValue : 0
+      );
+      totalAmount = installmentPricing.finalTotal;
+
+      const downPayment = Number(installmentPlan.downPayment ?? 0);
+      if (downPayment > totalAmount) {
+        return NextResponse.json(
+          { error: "Down payment cannot exceed the final sale total" },
+          { status: 400 }
+        );
+      }
     }
 
     // Human-readable ref: REC-YYYYMMDD-0001 (daily sequence); retry on rare collision
@@ -380,7 +427,7 @@ export async function POST(request: NextRequest) {
 
         // Create installment plan if provided
         let installmentPlanData = null;
-        if (installmentPlan && installmentPlan.numberOfInstallments > 0) {
+        if (hasInstallmentPlan) {
           // Check if Prisma Client has been regenerated
           if (!prisma.installmentPlan) {
             console.error(
@@ -412,6 +459,10 @@ export async function POST(request: NextRequest) {
             data: {
               saleId: sale.id,
               totalAmount,
+              catalogTotal: installmentPricing.catalogTotal,
+              pricingAdjustment: installmentPricing.pricingAdjustment,
+              adjustmentValue: installmentPricing.adjustmentValue,
+              adjustmentAmount: installmentPricing.adjustmentAmount,
               downPayment,
               remainingAmount,
               numberOfInstallments,

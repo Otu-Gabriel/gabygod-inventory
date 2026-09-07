@@ -48,6 +48,23 @@ export async function GET(
             email: true,
           },
         },
+        installmentPlan: {
+          select: {
+            id: true,
+            catalogTotal: true,
+            pricingAdjustment: true,
+            adjustmentValue: true,
+            adjustmentAmount: true,
+            totalAmount: true,
+            downPayment: true,
+            remainingAmount: true,
+            numberOfInstallments: true,
+            installmentAmount: true,
+            frequency: true,
+            startDate: true,
+            status: true,
+          },
+        },
       },
     });
 

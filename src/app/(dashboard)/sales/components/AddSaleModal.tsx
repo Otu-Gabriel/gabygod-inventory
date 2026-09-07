@@ -26,6 +26,11 @@ import { useCurrency } from "@/hooks/useCurrency";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChevronDown, Search, X } from "lucide-react";
 import { ProductSearchInput } from "@/components/ProductSearchInput";
+import {
+  computeInstallmentPricing,
+  INSTALLMENT_PRICING_OPTIONS,
+  type InstallmentPricingAdjustmentType,
+} from "@/lib/installment-pricing";
 
 const DEFAULT_CUSTOMER_DISPLAY_NAME = ".............";
 
@@ -102,6 +107,9 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
   const [startDate, setStartDate] = useState(
     new Date().toISOString().split("T")[0],
   );
+  const [pricingAdjustment, setPricingAdjustment] =
+    useState<InstallmentPricingAdjustmentType>("NONE");
+  const [adjustmentInput, setAdjustmentInput] = useState("");
   const [items, setItems] = useState<SaleItem[]>([
     { productId: "", quantity: 1, discount: 0, saleUnit: "item" },
   ]);
@@ -130,6 +138,8 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
       setNumberOfInstallments(3);
       setFrequency("monthly");
       setStartDate(new Date().toISOString().split("T")[0]);
+      setPricingAdjustment("NONE");
+      setAdjustmentInput("");
       setMoreDetailsOpen(false);
     }
   }, [open]);
@@ -395,8 +405,23 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
 
   const { subtotal, totalDiscount, total } = calculateTotalsSync();
 
+  const parsedAdjustmentValue = parseFloat(adjustmentInput) || 0;
+  const installmentPricing = computeInstallmentPricing(
+    total,
+    isInstallment ? pricingAdjustment : "NONE",
+    isInstallment ? parsedAdjustmentValue : 0
+  );
+  const catalogTotal = total;
+  const finalTotal = isInstallment ? installmentPricing.finalTotal : total;
+
+  useEffect(() => {
+    if (downPayment > finalTotal) {
+      setDownPayment(finalTotal);
+    }
+  }, [downPayment, finalTotal]);
+
   // Calculate installment details
-  const remainingAmount = total - downPayment;
+  const remainingAmount = finalTotal - downPayment;
   const installmentAmount =
     numberOfInstallments > 0 ? remainingAmount / numberOfInstallments : 0;
 
@@ -450,6 +475,20 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
       return;
     }
 
+    if (isInstallment && downPayment > finalTotal) {
+      alert("Down payment cannot exceed the final sale total");
+      return;
+    }
+
+    if (
+      isInstallment &&
+      pricingAdjustment === "CUSTOM" &&
+      parsedAdjustmentValue <= 0
+    ) {
+      alert("Please enter a valid custom total for this installment sale");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -483,6 +522,9 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
               numberOfInstallments,
               frequency,
               startDate,
+              pricingAdjustment,
+              adjustmentValue:
+                pricingAdjustment === "NONE" ? 0 : parsedAdjustmentValue,
             },
           }),
         }),
@@ -692,14 +734,105 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
           {isInstallment && (
             <div className="border rounded-lg p-4 space-y-4 bg-muted/50">
               <div className="font-semibold">Installment Plan Details</div>
+              <div className="space-y-3 rounded-md border bg-background p-3">
+                <div className="font-medium text-sm">Installment pricing</div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="pricingAdjustment">Pricing rule</Label>
+                    <Select
+                      value={pricingAdjustment}
+                      onValueChange={(value) => {
+                        setPricingAdjustment(
+                          value as InstallmentPricingAdjustmentType
+                        );
+                        setAdjustmentInput("");
+                      }}
+                    >
+                      <SelectTrigger id="pricingAdjustment">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {INSTALLMENT_PRICING_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {pricingAdjustment !== "NONE" && (
+                    <div className="space-y-2">
+                      <Label htmlFor="adjustmentInput">
+                        {pricingAdjustment === "MARKUP_PERCENT" ||
+                        pricingAdjustment === "DISCOUNT_PERCENT"
+                          ? "Percentage"
+                          : pricingAdjustment === "CUSTOM"
+                            ? "Custom total"
+                            : "Amount"}
+                      </Label>
+                      <Input
+                        id="adjustmentInput"
+                        type="number"
+                        min="0"
+                        step={
+                          pricingAdjustment === "MARKUP_PERCENT" ||
+                          pricingAdjustment === "DISCOUNT_PERCENT"
+                            ? "0.1"
+                            : "0.01"
+                        }
+                        value={adjustmentInput}
+                        onChange={(e) => setAdjustmentInput(e.target.value)}
+                        placeholder={
+                          pricingAdjustment === "CUSTOM"
+                            ? formatCurrency(catalogTotal)
+                            : pricingAdjustment.includes("PERCENT")
+                              ? "10"
+                              : "100"
+                        }
+                      />
+                    </div>
+                  )}
+                </div>
+                <div className="space-y-1 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Catalog total</span>
+                    <span>{formatCurrency(catalogTotal)}</span>
+                  </div>
+                  {installmentPricing.adjustmentAmount !== 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">
+                        {installmentPricing.adjustmentAmount > 0
+                          ? "Installment markup"
+                          : "Installment discount"}
+                      </span>
+                      <span
+                        className={
+                          installmentPricing.adjustmentAmount > 0
+                            ? "text-orange-600"
+                            : "text-green-600"
+                        }
+                      >
+                        {installmentPricing.adjustmentAmount > 0 ? "+" : "-"}
+                        {formatCurrency(
+                          Math.abs(installmentPricing.adjustmentAmount)
+                        )}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between border-t pt-1 font-medium">
+                    <span>Final sale total</span>
+                    <span>{formatCurrency(finalTotal)}</span>
+                  </div>
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="downPayment">Down Payment ($)</Label>
+                  <Label htmlFor="downPayment">Down Payment</Label>
                   <Input
                     id="downPayment"
                     type="number"
                     min="0"
-                    max={total}
+                    max={finalTotal}
                     step="0.01"
                     value={downPayment === 0 ? "" : downPayment}
                     placeholder="0"
@@ -708,7 +841,7 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                       setDownPayment(
                         raw === ""
                           ? 0
-                          : Math.min(total, parseFloat(raw) || 0),
+                          : Math.min(finalTotal, parseFloat(raw) || 0),
                       );
                     }}
                   />
@@ -986,10 +1119,46 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                 -{formatCurrency(totalDiscount)}
               </span>
             </div>
-            <div className="flex justify-between text-base font-bold border-t pt-2 sm:text-lg">
-              <span>Total:</span>
-              <span>{formatCurrency(total)}</span>
-            </div>
+            {isInstallment ? (
+              <>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Catalog total:</span>
+                  <span className="font-medium">
+                    {formatCurrency(catalogTotal)}
+                  </span>
+                </div>
+                {installmentPricing.adjustmentAmount !== 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">
+                      {installmentPricing.adjustmentAmount > 0
+                        ? "Installment markup:"
+                        : "Installment discount:"}
+                    </span>
+                    <span
+                      className={`font-medium ${
+                        installmentPricing.adjustmentAmount > 0
+                          ? "text-orange-600"
+                          : "text-green-600"
+                      }`}
+                    >
+                      {installmentPricing.adjustmentAmount > 0 ? "+" : "-"}
+                      {formatCurrency(
+                        Math.abs(installmentPricing.adjustmentAmount)
+                      )}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between text-base font-bold border-t pt-2 sm:text-lg">
+                  <span>Final total:</span>
+                  <span>{formatCurrency(finalTotal)}</span>
+                </div>
+              </>
+            ) : (
+              <div className="flex justify-between text-base font-bold border-t pt-2 sm:text-lg">
+                <span>Total:</span>
+                <span>{formatCurrency(total)}</span>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button

@@ -13,6 +13,8 @@ import { useCurrency } from "@/hooks/useCurrency";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
 import { SYSTEM_NAME } from "@/lib/branding";
 import { Printer, X } from "lucide-react";
+import { InstallmentPricingBreakdown } from "./InstallmentPricingBreakdown";
+import type { InstallmentPricingAdjustment } from "@prisma/client";
 
 interface Sale {
   id: string;
@@ -41,6 +43,13 @@ interface Sale {
     name: string;
     email: string;
   };
+  installmentPlan?: {
+    catalogTotal: number;
+    pricingAdjustment: InstallmentPricingAdjustment;
+    adjustmentValue: number | null;
+    adjustmentAmount: number;
+    totalAmount: number;
+  } | null;
 }
 
 interface SaleDetailsModalProps {
@@ -62,6 +71,7 @@ export function SaleDetailsModal({
   const companyName = settings?.companyName || SYSTEM_NAME;
   const businessAddress = settings?.businessAddress || "Suhum, Eastern Region";
   const businessPhone = settings?.businessPhone || "0546880541 / 0550127317";
+  const itemsSubtotal = sale.items.reduce((sum, item) => sum + item.subtotal, 0);
 
   const handlePrint = () => {
     const printWindow = window.open("", "_blank");
@@ -258,6 +268,12 @@ export function SaleDetailsModal({
               </div>
             </div>
           </div>
+          {sale.installmentPlan && (
+            <InstallmentPricingBreakdown
+              plan={sale.installmentPlan}
+              itemsSubtotal={itemsSubtotal}
+            />
+          )}
           <div>
             <h3 className="font-semibold mb-2">Items</h3>
             <div className="border rounded-lg">
