@@ -4,6 +4,10 @@ import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import {
+  validateImportFile,
+  validateImportRowCount,
+} from "@/lib/file-upload-limits";
 import * as XLSX from "xlsx";
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +31,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
+    const fileValidation = validateImportFile(file);
+    if (!fileValidation.ok) {
+      return NextResponse.json({ error: fileValidation.error }, { status: 400 });
+    }
+
     // Read file buffer
     const buffer = await file.arrayBuffer();
     const workbook = XLSX.read(buffer, { type: "buffer" });
@@ -39,6 +48,11 @@ export async function POST(request: NextRequest) {
         { error: "Excel file is empty" },
         { status: 400 }
       );
+    }
+
+    const rowValidation = validateImportRowCount(data.length);
+    if (!rowValidation.ok) {
+      return NextResponse.json({ error: rowValidation.error }, { status: 400 });
     }
 
     // Expected columns: Name, Category (category name), Description (optional)

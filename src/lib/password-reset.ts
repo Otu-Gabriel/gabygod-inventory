@@ -1,10 +1,14 @@
-import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 import { isSmtpConfigured, sendSmtpEmail } from "./email/smtp";
 import { getPlatformSettings } from "./platform-settings";
 import { validatePassword } from "./password-policy";
 import { auditLogger } from "./audit";
+import {
+  generateSecureToken,
+  hashSecureToken,
+  tokenLookupCandidates,
+} from "./secure-token";
 
 const RESET_TTL_MS = 60 * 60 * 1000;
 
@@ -14,13 +18,13 @@ function buildResetUrl(token: string): string {
 }
 
 export async function issuePasswordResetToken(userId: string): Promise<string> {
-  const token = randomBytes(32).toString("hex");
+  const token = generateSecureToken();
   const passwordResetExpires = new Date(Date.now() + RESET_TTL_MS);
 
   await prisma.user.update({
     where: { id: userId },
     data: {
-      passwordResetToken: token,
+      passwordResetToken: hashSecureToken(token),
       passwordResetExpires,
     },
   });
@@ -109,6 +113,23 @@ export async function requestPasswordReset(
   return { success: true, sent: result.sent };
 }
 
+async function findUserByPasswordResetToken(token: string) {
+  const candidates = tokenLookupCandidates(token);
+
+  for (const candidate of candidates) {
+    const user = await prisma.user.findFirst({
+      where: { passwordResetToken: candidate },
+      select: {
+        id: true,
+        passwordResetExpires: true,
+      },
+    });
+    if (user) return user;
+  }
+
+  return null;
+}
+
 export async function validatePasswordResetToken(token: string): Promise<{
   valid: boolean;
   error?: string;
@@ -117,12 +138,7 @@ export async function validatePasswordResetToken(token: string): Promise<{
     return { valid: false, error: "Invalid reset link" };
   }
 
-  const user = await prisma.user.findFirst({
-    where: { passwordResetToken: token.trim() },
-    select: {
-      passwordResetExpires: true,
-    },
-  });
+  const user = await findUserByPasswordResetToken(token);
 
   if (!user) {
     return { valid: false, error: "Invalid or expired reset link" };
@@ -153,13 +169,7 @@ export async function resetPasswordWithToken(
     };
   }
 
-  const user = await prisma.user.findFirst({
-    where: { passwordResetToken: token.trim() },
-    select: {
-      id: true,
-      passwordResetExpires: true,
-    },
-  });
+  const user = await findUserByPasswordResetToken(token);
 
   if (!user) {
     return { success: false, error: "Invalid or expired reset link" };

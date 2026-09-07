@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { signOut } from "next-auth/react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { SubscriptionEndBanner } from "@/components/subscription/SubscriptionEndBanner";
 import { useSidebar } from "./SidebarContext";
 
 export function Navbar() {
@@ -52,6 +53,7 @@ export function Navbar() {
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-4">
+        <SubscriptionEndBanner />
         <ThemeToggle className="text-sidebar-foreground hover:bg-foreground/5" />
         <NotificationBell apiPath="/api/notifications" />
         <Button

@@ -2,10 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
-import { sendUserVerificationEmail } from "@/lib/email-verification";
+import {
+  cancelPendingEmailChange,
+  normalizeEmailAddress,
+  requestPendingEmailChange,
+  resendPendingEmailChangeVerification,
+} from "@/lib/email-change";
 
-export const dynamic = 'force-dynamic';
-export const runtime = 'nodejs';
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function GET() {
   try {
@@ -17,6 +22,7 @@ export async function GET() {
         id: true,
         name: true,
         email: true,
+        pendingEmail: true,
         role: true,
         permissions: true,
         createdAt: true,
@@ -63,48 +69,120 @@ export async function GET() {
 export async function PUT(request: NextRequest) {
   try {
     const ctx = await requireTenantSession();
-
     const body = await request.json();
-    const { name, email } = body;
-
-    const normalizedEmail = email?.toLowerCase().trim();
-
-    if (normalizedEmail && normalizedEmail !== ctx.session.user.email) {
-      const existingUser = await prisma.user.findUnique({
-        where: { email: normalizedEmail },
-      });
-
-      if (existingUser) {
-        return NextResponse.json(
-          { error: "Email already exists" },
-          { status: 400 }
-        );
-      }
-    }
+    const { name, email: requestedEmail, cancelEmailChange, resendEmailChange } =
+      body;
 
     const oldUser = await prisma.user.findFirst({
       where: { id: ctx.userId, organizationId: ctx.organizationId },
-      select: { name: true, email: true },
+      select: { name: true, email: true, pendingEmail: true },
     });
 
-    const emailChanged =
-      Boolean(normalizedEmail) && normalizedEmail !== oldUser?.email;
+    if (!oldUser) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    if (cancelEmailChange) {
+      await cancelPendingEmailChange(ctx.userId);
+      return NextResponse.json({
+        id: ctx.userId,
+        name: oldUser.name,
+        email: oldUser.email,
+        pendingEmail: null,
+        emailChangeCancelled: true,
+      });
+    }
+
+    if (resendEmailChange) {
+      if (!oldUser.pendingEmail) {
+        return NextResponse.json(
+          { error: "No pending email change to resend" },
+          { status: 400 }
+        );
+      }
+
+      const result = await resendPendingEmailChangeVerification({
+        userId: ctx.userId,
+        name: oldUser.name,
+        pendingEmail: oldUser.pendingEmail,
+      });
+
+      return NextResponse.json({
+        id: ctx.userId,
+        name: oldUser.name,
+        email: oldUser.email,
+        pendingEmail: oldUser.pendingEmail,
+        emailChangePending: true,
+        confirmationSent: result.sent,
+      });
+    }
+
+    const normalizedRequested = requestedEmail
+      ? normalizeEmailAddress(requestedEmail)
+      : null;
+    const nameChanged = Boolean(name) && name !== oldUser.name;
+    const emailChangeRequested =
+      Boolean(normalizedRequested) &&
+      normalizedRequested !== oldUser.email &&
+      normalizedRequested !== oldUser.pendingEmail;
+
+    if (!nameChanged && !emailChangeRequested) {
+      if (
+        normalizedRequested &&
+        normalizedRequested === oldUser.pendingEmail
+      ) {
+        const result = await resendPendingEmailChangeVerification({
+          userId: ctx.userId,
+          name: name ?? oldUser.name,
+          pendingEmail: oldUser.pendingEmail,
+        });
+
+        return NextResponse.json({
+          id: ctx.userId,
+          name: oldUser.name,
+          email: oldUser.email,
+          pendingEmail: oldUser.pendingEmail,
+          emailChangePending: true,
+          confirmationSent: result.sent,
+          confirmationResent: true,
+        });
+      }
+
+      return NextResponse.json({
+        id: ctx.userId,
+        name: oldUser.name,
+        email: oldUser.email,
+        pendingEmail: oldUser.pendingEmail,
+        unchanged: true,
+      });
+    }
+
+    let pendingEmail = oldUser.pendingEmail;
+    let emailChangePending = false;
+    let confirmationSent = false;
+
+    if (emailChangeRequested && normalizedRequested) {
+      const change = await requestPendingEmailChange({
+        userId: ctx.userId,
+        newEmail: normalizedRequested,
+        name: name ?? oldUser.name,
+        currentEmail: oldUser.email,
+      });
+      pendingEmail = change.pendingEmail;
+      emailChangePending = true;
+      confirmationSent = change.sent;
+    }
 
     const updatedUser = await prisma.user.update({
       where: { id: ctx.userId },
       data: {
-        ...(name && { name }),
-        ...(normalizedEmail && { email: normalizedEmail }),
-        ...(emailChanged && {
-          emailVerifiedAt: null,
-          emailVerificationToken: null,
-          emailVerificationExpires: null,
-        }),
+        ...(nameChanged ? { name } : {}),
       },
       select: {
         id: true,
         name: true,
         email: true,
+        pendingEmail: true,
         role: true,
         permissions: true,
         updatedAt: true,
@@ -112,37 +190,30 @@ export async function PUT(request: NextRequest) {
     });
 
     const metadata = getRequestMetadata(request);
-    const changes: Record<string, any> = {};
-    if (oldUser) {
-      if (name && name !== oldUser.name) changes.name = { from: oldUser.name, to: name };
-      if (email && email !== oldUser.email) changes.email = { from: oldUser.email, to: normalizedEmail };
+    const changes: Record<string, { from: string; to: string }> = {};
+    if (nameChanged && oldUser.name !== name) {
+      changes.name = { from: oldUser.name, to: name };
     }
-    await auditLogger.profileUpdated(ctx.userId, changes, metadata);
-
-    if (emailChanged) {
-      try {
-        await sendUserVerificationEmail({
-          userId: updatedUser.id,
-          email: updatedUser.email,
-          name: updatedUser.name,
-        });
-      } catch (mailError) {
-        console.error("Failed to send verification after email change:", mailError);
-      }
+    if (emailChangeRequested && pendingEmail) {
+      changes.pendingEmail = { from: oldUser.email, to: pendingEmail };
+    }
+    if (Object.keys(changes).length > 0) {
+      await auditLogger.profileUpdated(ctx.userId, changes, metadata);
     }
 
     return NextResponse.json({
       ...updatedUser,
-      emailVerificationRequired: emailChanged,
+      pendingEmail,
+      emailChangePending,
+      confirmationSent,
     });
   } catch (error) {
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
+    const message =
+      error instanceof Error ? error.message : "Failed to update profile";
     console.error("Error updating profile:", error);
-    return NextResponse.json(
-      { error: "Failed to update profile" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 }

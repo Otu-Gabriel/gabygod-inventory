@@ -23,25 +23,19 @@ import { useCurrency } from "@/hooks/useCurrency";
 import { ProductSearchInput } from "@/components/ProductSearchInput";
 import { ChevronDown } from "lucide-react";
 import { cn, numericInputValue, parseIntInput } from "@/lib/utils";
+import {
+  calculateLineGrossSubtotal,
+  calculateSaleCatalogTotals,
+  formatProductStockDisplay,
+  getItemBaseQuantity,
+  getProductUnitPrice,
+  getProductVariations,
+  type SaleFormProduct,
+} from "@/lib/sale-form-calculations";
 
 const DEFAULT_CUSTOMER_DISPLAY_NAME = ".............";
 
-interface Product {
-  id: string;
-  name: string;
-  price: number;
-  stock: number;
-  sku?: string;
-  category?: string;
-  unit?: string;
-  baseUnit?: string;
-  variations?: Array<{
-    name: string;
-    quantityInBaseUnit: number;
-    price: number;
-    cost?: number | null;
-  }>;
-}
+interface Product extends SaleFormProduct {}
 
 interface SaleItem {
   productId: string;
@@ -91,26 +85,6 @@ export function EditSaleModal({
   onOpenChange,
   onSaleUpdated,
 }: EditSaleModalProps) {
-  const normalizeVariations = (product: Product) => {
-    const raw = Array.isArray(product.variations) ? product.variations : [];
-    const normalized = raw
-      .map((variation) => ({
-        name: String(variation.name || "").trim(),
-        quantityInBaseUnit: Number(variation.quantityInBaseUnit || 0),
-        price: Number(variation.price || 0),
-      }))
-      .filter((variation) => variation.name && variation.quantityInBaseUnit > 0);
-
-    if (normalized.length > 0) return normalized;
-    return [
-      {
-        name: product.baseUnit || product.unit || "item",
-        quantityInBaseUnit: 1,
-        price: Number(product.price || 0),
-      },
-    ];
-  };
-
   const formatCurrency = useCurrency();
   const [loading, setLoading] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
@@ -246,51 +220,10 @@ export function EditSaleModal({
     });
   }, [items, products]);
 
-  const getVariation = (product: Product, saleUnit: string) => {
-    const variations = normalizeVariations(product);
-    return (
-      variations.find((v) => v.name.toLowerCase() === saleUnit.toLowerCase()) ||
-      variations.find((v) => v.quantityInBaseUnit === 1) ||
-      variations[0]
-    );
-  };
-
-  const getItemUnitPrice = (product: Product, saleUnit: string) => {
-    const variation = getVariation(product, saleUnit);
-    return variation ? variation.price : product.price;
-  };
-
-  const getBaseQuantity = (product: Product, item: SaleItem) => {
-    const variation = getVariation(product, item.saleUnit);
-    return item.quantity * (variation?.quantityInBaseUnit || 1);
-  };
-
-  const formatStockDisplay = (product: Product) => {
-    return `${product.stock} ${product.baseUnit || product.unit || "items"}`;
-  };
-
-  // Calculate totals
-  const calculateTotals = () => {
-    let subtotal = 0;
-    let totalDiscount = 0;
-
-    items.forEach((item) => {
-      if (item.productId) {
-        const product = products.find((p) => p.id === item.productId);
-        if (product) {
-          const itemSubtotal = getItemUnitPrice(product, item.saleUnit) * item.quantity;
-          const itemDiscount = item.discount || 0;
-          subtotal += itemSubtotal;
-          totalDiscount += itemDiscount;
-        }
-      }
-    });
-
-    const total = subtotal - totalDiscount;
-    return { subtotal, totalDiscount, total };
-  };
-
-  const { subtotal, totalDiscount, total } = calculateTotals();
+  const { subtotal, totalDiscount, total } = calculateSaleCatalogTotals(
+    items,
+    products
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -481,7 +414,7 @@ export function EditSaleModal({
               );
               const stockWarning =
                 selectedProduct &&
-                getBaseQuantity(selectedProduct, item) > selectedProduct.stock &&
+                getItemBaseQuantity(selectedProduct, item) > selectedProduct.stock &&
                 status === "completed";
 
               return (
@@ -504,8 +437,8 @@ export function EditSaleModal({
                         });
                         await cacheProductIfNeeded(product.id);
                         const firstVariation =
-                          normalizeVariations(product).find((v) => v.quantityInBaseUnit === 1) ||
-                          normalizeVariations(product)[0];
+                          getProductVariations(product).find((v) => v.quantityInBaseUnit === 1) ||
+                          getProductVariations(product)[0];
                         if (firstVariation?.name) {
                           updateItem(index, "saleUnit", firstVariation.name);
                         }
@@ -519,7 +452,7 @@ export function EditSaleModal({
 
                   {/* Quantity and Discount */}
                   <div className="flex gap-2 items-end">
-                    {selectedProduct && normalizeVariations(selectedProduct).length > 0 && (
+                    {selectedProduct && getProductVariations(selectedProduct).length > 0 && (
                       <div className="w-40 space-y-2">
                         <Label>Sell As</Label>
                         <Select
@@ -532,7 +465,7 @@ export function EditSaleModal({
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            {normalizeVariations(selectedProduct).map((variation) => (
+                            {getProductVariations(selectedProduct).map((variation) => (
                               <SelectItem key={variation.name} value={variation.name}>
                                 {variation.name}
                               </SelectItem>
@@ -578,14 +511,14 @@ export function EditSaleModal({
                     {selectedProduct && (
                       <div className="flex-1 text-sm text-muted-foreground pt-2">
                         <div>
-                          Price: {formatCurrency(getItemUnitPrice(selectedProduct, item.saleUnit))} ×{" "}
+                          Price: {formatCurrency(getProductUnitPrice(selectedProduct, item.saleUnit))} ×{" "}
                           {item.quantity} ={" "}
                           {formatCurrency(
-                            getItemUnitPrice(selectedProduct, item.saleUnit) * item.quantity -
+                            calculateLineGrossSubtotal(selectedProduct, item) -
                               (item.discount || 0)
                           )}
                         </div>
-                        <div>Stock: {formatStockDisplay(selectedProduct)}</div>
+                        <div>Stock: {formatProductStockDisplay(selectedProduct)}</div>
                       </div>
                     )}
                     {items.length > 1 && (
@@ -604,8 +537,8 @@ export function EditSaleModal({
                   {/* Stock Warnings */}
                   {stockWarning && (
                     <div className="text-sm text-red-600 bg-red-50 p-2 rounded">
-                      ⚠️ Insufficient stock! Available: {formatStockDisplay(selectedProduct!)}
-                      , Requested: {getBaseQuantity(selectedProduct!, item)} item(s)
+                      ⚠️ Insufficient stock! Available: {formatProductStockDisplay(selectedProduct!)}
+                      , Requested: {getItemBaseQuantity(selectedProduct!, item)} item(s)
                     </div>
                   )}
                   {selectedProduct &&

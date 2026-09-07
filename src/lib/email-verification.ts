@@ -1,25 +1,30 @@
-import { randomBytes } from "crypto";
 import { prisma } from "./prisma";
 import { isSmtpConfigured, sendSmtpEmail } from "./email/smtp";
 import { getPlatformSettings } from "./platform-settings";
+import {
+  generateSecureToken,
+  hashSecureToken,
+  tokenLookupCandidates,
+} from "./secure-token";
+import {
+  buildEmailVerificationUrl,
+  completePendingEmailChange,
+  normalizeEmailAddress,
+  resendPendingEmailChangeVerification,
+} from "./email-change";
 
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
-
-function buildVerificationUrl(token: string): string {
-  const base = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
-  return `${base.replace(/\/$/, "")}/api/auth/verify-email?token=${encodeURIComponent(token)}`;
-}
 
 export async function issueEmailVerificationToken(
   userId: string
 ): Promise<string> {
-  const token = randomBytes(32).toString("hex");
+  const token = generateSecureToken();
   const emailVerificationExpires = new Date(Date.now() + VERIFICATION_TTL_MS);
 
   await prisma.user.update({
     where: { id: userId },
     data: {
-      emailVerificationToken: token,
+      emailVerificationToken: hashSecureToken(token),
       emailVerificationExpires,
       emailVerifiedAt: null,
     },
@@ -34,7 +39,7 @@ export async function sendUserVerificationEmail(input: {
   name: string;
 }): Promise<{ sent: boolean; verifyUrl: string }> {
   const token = await issueEmailVerificationToken(input.userId);
-  const verifyUrl = buildVerificationUrl(token);
+  const verifyUrl = buildEmailVerificationUrl(token);
   const platform = await getPlatformSettings();
   const platformName = platform.platformName;
 
@@ -83,31 +88,40 @@ export async function sendUserVerificationEmail(input: {
   return { sent: false, verifyUrl };
 }
 
+async function findUserByVerificationToken(token: string) {
+  const candidates = tokenLookupCandidates(token);
+
+  for (const candidate of candidates) {
+    const user = await prisma.user.findFirst({
+      where: { emailVerificationToken: candidate },
+      select: {
+        id: true,
+        email: true,
+        pendingEmail: true,
+        emailVerificationExpires: true,
+        emailVerifiedAt: true,
+      },
+    });
+    if (user) return user;
+  }
+
+  return null;
+}
+
 export async function verifyEmailWithToken(token: string): Promise<{
   success: boolean;
   error?: string;
   email?: string;
+  emailChanged?: boolean;
 }> {
   if (!token?.trim()) {
     return { success: false, error: "Invalid verification link" };
   }
 
-  const user = await prisma.user.findFirst({
-    where: { emailVerificationToken: token.trim() },
-    select: {
-      id: true,
-      email: true,
-      emailVerificationExpires: true,
-      emailVerifiedAt: true,
-    },
-  });
+  const user = await findUserByVerificationToken(token);
 
   if (!user) {
     return { success: false, error: "Invalid or expired verification link" };
-  }
-
-  if (user.emailVerifiedAt) {
-    return { success: true, email: user.email };
   }
 
   if (
@@ -115,6 +129,25 @@ export async function verifyEmailWithToken(token: string): Promise<{
     user.emailVerificationExpires < new Date()
   ) {
     return { success: false, error: "Verification link has expired" };
+  }
+
+  if (user.pendingEmail) {
+    try {
+      await completePendingEmailChange(user.id, user.pendingEmail);
+      return {
+        success: true,
+        email: user.pendingEmail,
+        emailChanged: true,
+      };
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Unable to confirm new email";
+      return { success: false, error: message };
+    }
+  }
+
+  if (user.emailVerifiedAt) {
+    return { success: true, email: user.email };
   }
 
   await prisma.user.update({
@@ -132,21 +165,32 @@ export async function verifyEmailWithToken(token: string): Promise<{
 export async function resendVerificationEmail(
   email: string
 ): Promise<{ success: boolean; error?: string; sent?: boolean }> {
-  const normalized = email.toLowerCase().trim();
-  const user = await prisma.user.findUnique({
-    where: { email: normalized },
+  const normalized = normalizeEmailAddress(email);
+  const user = await prisma.user.findFirst({
+    where: {
+      OR: [{ email: normalized }, { pendingEmail: normalized }],
+    },
     select: {
       id: true,
       email: true,
       name: true,
+      pendingEmail: true,
       emailVerifiedAt: true,
       userKind: true,
     },
   });
 
   if (!user) {
-    // Avoid email enumeration
     return { success: true, sent: true };
+  }
+
+  if (user.pendingEmail && normalized === user.pendingEmail) {
+    const result = await resendPendingEmailChangeVerification({
+      userId: user.id,
+      name: user.name,
+      pendingEmail: user.pendingEmail,
+    });
+    return { success: true, sent: result.sent };
   }
 
   if (user.emailVerifiedAt) {

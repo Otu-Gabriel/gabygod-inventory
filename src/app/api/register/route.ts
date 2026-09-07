@@ -16,8 +16,8 @@ import {
 } from "@/lib/paystack";
 import { getEnabledRegistrationModes } from "@/lib/registration-modes";
 import { sendUserVerificationEmail } from "@/lib/email-verification";
-
-
+import { generateSubscriptionVerifyToken } from "@/lib/subscription-verify-token";
+import { enforceRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export async function GET() {
 
@@ -100,6 +100,9 @@ export async function GET() {
 export async function POST(request: NextRequest) {
 
   try {
+
+    const limited = enforceRateLimit(request, "auth:register", RATE_LIMITS.register);
+    if (limited) return limited;
 
     const body = await request.json();
 
@@ -184,6 +187,7 @@ export async function POST(request: NextRequest) {
     if (result.requiresPayment && result.plan) {
 
       const reference = generatePaymentReference("reg");
+      const verifyToken = generateSubscriptionVerifyToken();
 
       let amount = result.plan.amount;
 
@@ -209,7 +213,7 @@ export async function POST(request: NextRequest) {
 
 
 
-      const callbackUrl = `${process.env.NEXTAUTH_URL}/register/complete?reference=${reference}`;
+      const callbackUrl = `${process.env.NEXTAUTH_URL}/register/complete?reference=${encodeURIComponent(reference)}&token=${encodeURIComponent(verifyToken)}`;
 
       const paystack = await initializeTransaction({
 
@@ -246,6 +250,8 @@ export async function POST(request: NextRequest) {
           paystackReference: reference,
 
           paystackAccessCode: paystack.access_code,
+
+          verifyToken,
 
           amount,
 

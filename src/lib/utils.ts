@@ -41,11 +41,14 @@ export function formatCurrency(
 
 // Format date with optional format (defaults to US format)
 export function formatDate(
-  date: Date | string,
+  date: Date | string | null | undefined,
   dateFormat: string = "MM/DD/YYYY",
   timeFormat: string = "12h"
 ): string {
+  if (date == null || date === "") return "—";
+
   const dateObj = new Date(date);
+  if (Number.isNaN(dateObj.getTime())) return "—";
 
   // Handle different date formats
   let options: Intl.DateTimeFormatOptions = {};
@@ -71,11 +74,14 @@ export function formatDate(
 
 // Format date and time together
 export function formatDateTime(
-  date: Date | string,
+  date: Date | string | null | undefined,
   dateFormat: string = "MM/DD/YYYY",
   timeFormat: string = "12h"
 ): string {
+  if (date == null || date === "") return "—";
+
   const dateObj = new Date(date);
+  if (Number.isNaN(dateObj.getTime())) return "—";
 
   let dateOptions: Intl.DateTimeFormatOptions = {};
   let timeOptions: Intl.DateTimeFormatOptions = {

@@ -5,6 +5,7 @@ import { hasPermission } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
 import { validatePassword } from "@/lib/password-policy";
+import { validateUserAssignment } from "@/lib/user-assignment-policy";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { requireLimit } from "@/lib/entitlements";
 import { sendUserVerificationEmail } from "@/lib/email-verification";
@@ -138,13 +139,25 @@ export async function POST(request: NextRequest) {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
+    const assignment = validateUserAssignment(
+      {
+        role: ctx.userRole ?? ctx.session.user.role,
+        permissions: ctx.userPermissions ?? ctx.session.user.permissions,
+      },
+      { role: role as Role, permissions: permissions as Permission[] }
+    );
+
+    if (!assignment.ok) {
+      return NextResponse.json({ error: assignment.error }, { status: 403 });
+    }
+
     const user = await prisma.user.create({
       data: {
         name,
         email: normalizedEmail,
         password: hashedPassword,
-        role: role as Role,
-        permissions: (permissions || []) as Permission[],
+        role: assignment.role,
+        permissions: assignment.permissions,
         organizationId: ctx.organizationId,
         userKind: UserKind.TENANT_USER,
       },

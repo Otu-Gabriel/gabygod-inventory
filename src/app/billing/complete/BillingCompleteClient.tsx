@@ -11,14 +11,16 @@ export function BillingCompleteClient() {
   const router = useRouter();
   const { update } = useSession();
   const reference = searchParams.get("reference");
+  const token = searchParams.get("token");
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
 
   useEffect(() => {
-    if (!reference) {
+    if (!reference || !token) {
       setStatus("error");
       return;
     }
-    fetch(`/api/billing/verify?reference=${encodeURIComponent(reference)}`)
+    const params = new URLSearchParams({ reference, token });
+    fetch(`/api/billing/verify?${params.toString()}`)
       .then((r) => r.json())
       .then(async (data) => {
         if (data.success) {
@@ -30,7 +32,7 @@ export function BillingCompleteClient() {
         }
       })
       .catch(() => setStatus("error"));
-  }, [reference, router, update]);
+  }, [reference, token, router, update]);
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">

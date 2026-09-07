@@ -16,18 +16,25 @@ import {
   dashboardPageTitleClass,
   dashboardPageSubtitleClass,
 } from "@/lib/dashboard-card";
+import { dashboardSaleWhere } from "@/lib/dashboard-sales-filter";
 
-async function getDayGrossProfit(dayStart: Date, dayEnd: Date): Promise<number> {
+async function getDayGrossProfit(
+  organizationId: string,
+  dayStart: Date,
+  dayEnd: Date
+): Promise<number> {
   const result = await prisma.$queryRaw<Array<{ profit: number }>>`
     SELECT COALESCE(SUM(si.subtotal - COALESCE(si."lineCOGS", 0)), 0)::float AS profit
     FROM "SaleItem" si
     INNER JOIN "Sale" s ON s.id = si."saleId"
-    WHERE s."saleDate" >= ${dayStart} AND s."saleDate" <= ${dayEnd}
+    WHERE s."organizationId" = ${organizationId}
+      AND s.status IN ('completed', 'installment')
+      AND s."saleDate" >= ${dayStart} AND s."saleDate" <= ${dayEnd}
   `;
   return Number(result[0]?.profit ?? 0);
 }
 
-async function getDashboardStats() {
+async function getDashboardStats(organizationId: string) {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -40,14 +47,18 @@ async function getDashboardStats() {
 
   const [todayAgg, yesterdayAgg] = await Promise.all([
     prisma.sale.aggregate({
-      where: { saleDate: { gte: todayStart, lte: todayEnd } },
+      where: dashboardSaleWhere(organizationId, {
+        gte: todayStart,
+        lte: todayEnd,
+      }),
       _sum: { totalAmount: true },
       _count: { _all: true },
     }),
     prisma.sale.aggregate({
-      where: {
-        saleDate: { gte: yesterdayStart, lte: yesterdayEnd },
-      },
+      where: dashboardSaleWhere(organizationId, {
+        gte: yesterdayStart,
+        lte: yesterdayEnd,
+      }),
       _sum: { totalAmount: true },
       _count: { _all: true },
     }),
@@ -95,7 +106,7 @@ async function getDashboardStats() {
   };
 }
 
-async function getSalesOverview() {
+async function getSalesOverview(organizationId: string) {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -106,7 +117,9 @@ async function getSalesOverview() {
     SELECT EXTRACT(HOUR FROM s."saleDate")::int AS hour,
            COALESCE(SUM(s."totalAmount"), 0)::float AS revenue
     FROM "Sale" s
-    WHERE s."saleDate" >= ${todayStart} AND s."saleDate" <= ${todayEnd}
+    WHERE s."organizationId" = ${organizationId}
+      AND s.status IN ('completed', 'installment')
+      AND s."saleDate" >= ${todayStart} AND s."saleDate" <= ${todayEnd}
     GROUP BY EXTRACT(HOUR FROM s."saleDate")
     ORDER BY hour ASC
   `;
@@ -126,7 +139,7 @@ async function getSalesOverview() {
   return data;
 }
 
-async function getCategorySales() {
+async function getCategorySales(organizationId: string) {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -134,12 +147,10 @@ async function getCategorySales() {
   todayEnd.setHours(23, 59, 59, 999);
 
   const sales = await prisma.sale.findMany({
-    where: {
-      saleDate: {
-        gte: todayStart,
-        lte: todayEnd,
-      },
-    },
+    where: dashboardSaleWhere(organizationId, {
+      gte: todayStart,
+      lte: todayEnd,
+    }),
     include: {
       items: {
         include: {
@@ -173,7 +184,7 @@ async function getCategorySales() {
     .sort((a, b) => b.value - a.value);
 }
 
-async function getTopProductsSoldToday() {
+async function getTopProductsSoldToday(organizationId: string) {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -183,9 +194,10 @@ async function getTopProductsSoldToday() {
   const grouped = await prisma.saleItem.groupBy({
     by: ["productId"],
     where: {
-      sale: {
-        saleDate: { gte: todayStart, lte: todayEnd },
-      },
+      sale: dashboardSaleWhere(organizationId, {
+        gte: todayStart,
+        lte: todayEnd,
+      }),
     },
     _sum: { quantity: true },
     orderBy: { _sum: { quantity: "desc" } },
@@ -197,7 +209,10 @@ async function getTopProductsSoldToday() {
   }
 
   const products = await prisma.product.findMany({
-    where: { id: { in: grouped.map((g) => g.productId) } },
+    where: {
+      id: { in: grouped.map((g) => g.productId) },
+      organizationId,
+    },
     select: { id: true, name: true },
   });
   const nameById = new Map(products.map((p) => [p.id, p.name]));
@@ -213,10 +228,13 @@ export default async function DashboardPage() {
 
   if (
     !session ||
-    !hasPermission(session.user.permissions, Permission.VIEW_DASHBOARD)
+    !hasPermission(session.user.permissions, Permission.VIEW_DASHBOARD) ||
+    !session.user.organizationId
   ) {
     redirect("/login");
   }
+
+  const organizationId = session.user.organizationId;
 
   const now = new Date();
   const todayStart = new Date(now);
@@ -235,8 +253,8 @@ export default async function DashboardPage() {
 
   const profitPromise = canSeeProfit
     ? Promise.all([
-        getDayGrossProfit(todayStart, todayEnd),
-        getDayGrossProfit(yesterdayStart, yesterdayEnd),
+        getDayGrossProfit(organizationId, todayStart, todayEnd),
+        getDayGrossProfit(organizationId, yesterdayStart, yesterdayEnd),
       ]).then(([todayProfit, yesterdayProfit]) => {
         const profitChange =
           yesterdayProfit > 0
@@ -252,10 +270,10 @@ export default async function DashboardPage() {
 
   const [stats, salesOverview, categorySales, topProductsToday, adminProfit] =
     await Promise.all([
-      getDashboardStats(),
-      getSalesOverview(),
-      getCategorySales(),
-      getTopProductsSoldToday(),
+      getDashboardStats(organizationId),
+      getSalesOverview(organizationId),
+      getCategorySales(organizationId),
+      getTopProductsSoldToday(organizationId),
       profitPromise,
     ]);
 

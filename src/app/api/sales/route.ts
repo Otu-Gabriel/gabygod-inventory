@@ -17,6 +17,7 @@ import {
   computeInstallmentPricing,
   parseInstallmentPricingAdjustment,
 } from "@/lib/installment-pricing";
+import { buildInstallmentPaymentSchedule } from "@/lib/installment-plan-schedule";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -453,6 +454,7 @@ export async function POST(request: NextRequest) {
           const baseInstallment = roundMoney(
             remainingAmount / numberOfInstallments
           );
+          const start = startDate ? new Date(startDate) : new Date();
 
           // Create the installment plan
           const plan = await prisma.installmentPlan.create({
@@ -468,51 +470,26 @@ export async function POST(request: NextRequest) {
               numberOfInstallments,
               installmentAmount: baseInstallment,
               frequency,
-              startDate: startDate ? new Date(startDate) : new Date(),
+              startDate: start,
               status: "active",
             },
           });
 
-          // Create payment schedule
-          const payments = [];
-          const start = startDate ? new Date(startDate) : new Date();
-          let daysToAdd = 0;
+          const schedule = buildInstallmentPaymentSchedule({
+            remainingAmount,
+            numberOfInstallments,
+            frequency,
+            startDate: start,
+          });
 
-          switch (frequency) {
-            case "weekly":
-              daysToAdd = 7;
-              break;
-            case "bi-weekly":
-              daysToAdd = 14;
-              break;
-            case "monthly":
-              daysToAdd = 30;
-              break;
-            default:
-              daysToAdd = 30;
-          }
-
-          for (let i = 0; i < numberOfInstallments; i++) {
-            const dueDate = new Date(start);
-            dueDate.setDate(dueDate.getDate() + i * daysToAdd);
-
-            const paymentAmount =
-              i === numberOfInstallments - 1
-                ? roundMoney(
-                    remainingAmount -
-                      baseInstallment * (numberOfInstallments - 1)
-                  )
-                : baseInstallment;
-
-            payments.push({
-              installmentPlanId: plan.id,
-              installmentNumber: i + 1,
-              dueDate,
-              amount: paymentAmount,
-              paidAmount: 0,
-              status: "pending",
-            });
-          }
+          const payments = schedule.map((entry) => ({
+            installmentPlanId: plan.id,
+            installmentNumber: entry.installmentNumber,
+            dueDate: entry.dueDate,
+            amount: entry.amount,
+            paidAmount: 0,
+            status: "pending",
+          }));
 
           // Check if Prisma Client has been regenerated for payments
           if (!prisma.installmentPayment) {

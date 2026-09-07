@@ -48,7 +48,7 @@ export interface CombinedSnapshotPayload {
   includeCost: boolean;
 }
 
-function buildSaleDateFilter(
+export function buildSaleDateFilter(
   organizationId: string,
   period: ResolvedSnapshotPeriod
 ): Prisma.SaleWhereInput {
@@ -57,6 +57,53 @@ function buildSaleDateFilter(
     saleDate: {
       ...(period.start ? { gte: period.start } : {}),
       lte: period.end,
+    },
+  };
+}
+
+export interface ReportDateRange {
+  start?: Date;
+  end?: Date;
+}
+
+export function parseReportDateRange(
+  startDate?: string | null,
+  endDate?: string | null
+): ReportDateRange {
+  const range: ReportDateRange = {};
+
+  if (startDate && startDate.trim() !== "") {
+    const parsedStart = new Date(startDate);
+    if (!Number.isNaN(parsedStart.getTime())) {
+      parsedStart.setHours(0, 0, 0, 0);
+      range.start = parsedStart;
+    }
+  }
+
+  if (endDate && endDate.trim() !== "") {
+    const parsedEnd = new Date(endDate);
+    if (!Number.isNaN(parsedEnd.getTime())) {
+      parsedEnd.setHours(23, 59, 59, 999);
+      range.end = parsedEnd;
+    }
+  }
+
+  return range;
+}
+
+export function buildSaleDateFilterFromRange(
+  organizationId: string,
+  range: ReportDateRange
+): Prisma.SaleWhereInput {
+  if (!range.start && !range.end) {
+    return { organizationId };
+  }
+
+  return {
+    organizationId,
+    saleDate: {
+      ...(range.start ? { gte: range.start } : {}),
+      ...(range.end ? { lte: range.end } : {}),
     },
   };
 }
@@ -80,6 +127,139 @@ async function fetchSalesForPeriod(
       },
     },
   });
+}
+
+export type ReportSale = Awaited<ReturnType<typeof fetchSalesForPeriod>>[number];
+
+export async function fetchSalesForReport(
+  organizationId: string,
+  range: ReportDateRange
+) {
+  return prisma.sale.findMany({
+    where: buildSaleDateFilterFromRange(organizationId, range),
+    include: {
+      items: {
+        include: {
+          product: true,
+        },
+      },
+      installmentPlan: {
+        include: {
+          payments: true,
+        },
+      },
+      user: {
+        select: {
+          name: true,
+          email: true,
+        },
+      },
+    },
+    orderBy: {
+      saleDate: "desc",
+    },
+  });
+}
+
+export function buildSalesReportBreakdown(sales: ReportSale[]) {
+  const categoryMap = new Map<string, number>();
+  const productMap = new Map<
+    string,
+    { name: string; quantity: number; revenue: number }
+  >();
+  const dailySalesMap = new Map<string, number>();
+  const paymentMethodMap = new Map<string, number>();
+
+  sales.forEach((sale) => {
+    const dateKey = sale.saleDate.toISOString().split("T")[0];
+    dailySalesMap.set(
+      dateKey,
+      (dailySalesMap.get(dateKey) || 0) + sale.totalAmount
+    );
+
+    const method = sale.paymentMethod || "cash";
+    paymentMethodMap.set(
+      method,
+      (paymentMethodMap.get(method) || 0) + sale.totalAmount
+    );
+
+    sale.items.forEach((item) => {
+      const category = item.product.category;
+      categoryMap.set(
+        category,
+        (categoryMap.get(category) || 0) + item.subtotal
+      );
+
+      const existing = productMap.get(item.productId) || {
+        name: item.product.name,
+        quantity: 0,
+        revenue: 0,
+      };
+      productMap.set(item.productId, {
+        name: item.product.name,
+        quantity: existing.quantity + item.quantity,
+        revenue: existing.revenue + item.subtotal,
+      });
+    });
+  });
+
+  const topProducts = Array.from(productMap.values())
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 10);
+
+  const dailySales = Array.from(dailySalesMap.entries())
+    .map(([date, revenue]) => ({ date, revenue }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  return {
+    categorySales: Array.from(categoryMap.entries()).map(([category, value]) => ({
+      category,
+      value,
+    })),
+    topProducts,
+    dailySales,
+    paymentMethods: Array.from(paymentMethodMap.entries()).map(
+      ([method, value]) => ({ method, value })
+    ),
+  };
+}
+
+export function buildFinancialMonthlyBreakdown(
+  sales: ReportSale[],
+  includeCost: boolean
+) {
+  const monthlyMap = new Map<
+    string,
+    { revenue: number; cost: number; profit: number }
+  >();
+
+  sales.forEach((sale) => {
+    const monthKey = `${sale.saleDate.getFullYear()}-${String(sale.saleDate.getMonth() + 1).padStart(2, "0")}`;
+    const existing = monthlyMap.get(monthKey) || { revenue: 0, cost: 0, profit: 0 };
+    const saleRevenue = sale.totalAmount;
+    const saleCost = includeCost
+      ? sale.items.reduce((sum, item) => sum + saleItemLineCogs(item), 0)
+      : 0;
+
+    monthlyMap.set(monthKey, {
+      revenue: existing.revenue + saleRevenue,
+      cost: existing.cost + saleCost,
+      profit: existing.profit + (saleCost ? saleRevenue - saleCost : 0),
+    });
+  });
+
+  return Array.from(monthlyMap.entries())
+    .map(([month, data]) => ({
+      month,
+      revenue: data.revenue,
+      cost: includeCost ? data.cost : null,
+      profit: includeCost ? data.profit : null,
+      margin:
+        includeCost && data.revenue > 0
+          ? Math.round((data.profit / data.revenue) * 10000) / 100
+          : null,
+    }))
+    .sort((a, b) => a.month.localeCompare(b.month));
 }
 
 export function buildSalesSnapshotSummary(

@@ -1,52 +1,50 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { getSessionContext } from "@/lib/tenant";
 import { getOrganizationSettings } from "@/lib/settings";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { isSafeExternalAssetUrl } from "@/lib/safe-external-url";
 
-export const dynamic = 'force-dynamic';
-export const runtime = 'nodejs';
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {
-    const queryOrgId = request.nextUrl.searchParams.get("organizationId");
-    const ctx = await getSessionContext();
-    const organizationId =
-      queryOrgId || ctx?.organizationId || null;
+    const ctx = await requireTenantSession();
+    const organizationId = ctx.organizationId;
 
-    let faviconUrl: string | null = null;
-
-    if (organizationId) {
-      const settings = await getOrganizationSettings(organizationId);
-      faviconUrl = settings.faviconUrl;
-    } else {
-      const settings = await prisma.organizationSettings.findFirst({
-        where: { faviconUrl: { not: null } },
-        orderBy: { updatedAt: "asc" },
-        select: { faviconUrl: true },
-      });
-      faviconUrl = settings?.faviconUrl ?? null;
-    }
+    const settings = await getOrganizationSettings(organizationId);
+    const faviconUrl = settings.faviconUrl;
 
     if (!faviconUrl) {
       return new NextResponse(null, { status: 404 });
     }
 
-    const faviconResponse = await fetch(faviconUrl);
+    if (!isSafeExternalAssetUrl(faviconUrl)) {
+      return new NextResponse(null, { status: 404 });
+    }
+
+    const faviconResponse = await fetch(faviconUrl, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(10_000),
+    });
 
     if (!faviconResponse.ok) {
       return new NextResponse(null, { status: 404 });
     }
 
     const faviconBuffer = await faviconResponse.arrayBuffer();
-    const contentType = faviconResponse.headers.get("content-type") || "image/x-icon";
+    const contentType =
+      faviconResponse.headers.get("content-type") || "image/x-icon";
 
     return new NextResponse(faviconBuffer, {
       headers: {
         "Content-Type": contentType,
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": "private, max-age=3600",
       },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return new NextResponse(null, { status: error.status === 401 ? 401 : 404 });
+    }
     return new NextResponse(null, { status: 404 });
   }
 }

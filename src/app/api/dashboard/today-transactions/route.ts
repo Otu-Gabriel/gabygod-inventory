@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { dashboardSaleWhere } from "@/lib/dashboard-sales-filter";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -32,13 +33,10 @@ export async function GET(request: NextRequest) {
     const todayEnd = new Date(now);
     todayEnd.setHours(23, 59, 59, 999);
 
-    const where = {
-      organizationId: ctx.organizationId,
-      saleDate: {
-        gte: todayStart,
-        lte: todayEnd,
-      },
-    };
+    const where = dashboardSaleWhere(ctx.organizationId, {
+      gte: todayStart,
+      lte: todayEnd,
+    });
 
     const [transactions, total] = await Promise.all([
       prisma.sale.findMany({

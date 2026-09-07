@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useSession } from "next-auth/react";
+import { Permission } from "@prisma/client";
+import { hasPermission } from "@/lib/permissions";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +40,10 @@ interface FiltersProps {
 }
 
 export function Filters({ onFilterChange }: FiltersProps) {
+  const { data: session } = useSession();
+  const canExport =
+    session?.user?.permissions &&
+    hasPermission(session.user.permissions, Permission.EXPORT_REPORTS);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [productId, setProductId] = useState("all");
@@ -164,6 +171,7 @@ export function Filters({ onFilterChange }: FiltersProps) {
                 <X className="h-4 w-4" />
               </Button>
             )}
+            {canExport && (
             <Dialog open={exportOpen} onOpenChange={setExportOpen}>
               <DialogTrigger asChild>
                 <Button variant="brandOutline">
@@ -248,6 +256,7 @@ export function Filters({ onFilterChange }: FiltersProps) {
                 </DialogFooter>
               </DialogContent>
             </Dialog>
+            )}
           </div>
     </CollapsibleFilterPanel>
   );

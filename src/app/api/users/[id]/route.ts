@@ -6,6 +6,11 @@ import { hasPermission } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
 import { validatePassword } from "@/lib/password-policy";
+import { validateUserAssignment } from "@/lib/user-assignment-policy";
+import {
+  normalizeEmailAddress,
+  requestPendingEmailChange,
+} from "@/lib/email-change";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -30,6 +35,7 @@ export async function GET(
         id: true,
         name: true,
         email: true,
+        pendingEmail: true,
         role: true,
         permissions: true,
         createdAt: true,
@@ -94,25 +100,30 @@ export async function PUT(
     }
 
     // Check if email is being changed and if it already exists
-    if (email && email !== existingUser.email) {
-      const emailExists = await prisma.user.findUnique({
-        where: { email },
-      });
+    const normalizedEmail = email ? normalizeEmailAddress(email) : null;
+    const emailChangeRequested =
+      Boolean(normalizedEmail) &&
+      normalizedEmail !== existingUser.email &&
+      normalizedEmail !== existingUser.pendingEmail;
 
-      if (emailExists) {
-        return NextResponse.json(
-          { error: "User with this email already exists" },
-          { status: 400 }
-        );
+    if (emailChangeRequested && normalizedEmail) {
+      try {
+        await requestPendingEmailChange({
+          userId: existingUser.id,
+          newEmail: normalizedEmail,
+          name: name ?? existingUser.name,
+          currentEmail: existingUser.email,
+        });
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Invalid email address";
+        return NextResponse.json({ error: message }, { status: 400 });
       }
     }
 
     // Prepare update data
-    const updateData: any = {};
+    const updateData: Record<string, unknown> = {};
     if (name) updateData.name = name;
-    if (email) updateData.email = email;
-    if (role) updateData.role = role as Role;
-    if (permissions !== undefined) updateData.permissions = permissions as Permission[];
     if (password) {
       // Validate password policy
       const passwordValidation = validatePassword(password);
@@ -128,33 +139,86 @@ export async function PUT(
       updateData.password = await bcrypt.hash(password, 10);
     }
 
-    const user = await prisma.user.update({ where: { id: id },
-      data: updateData,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        permissions: true,
-        createdAt: true,
-        updatedAt: true,
-        _count: {
-          select: {
-            sales: true,
-          },
+    if (role !== undefined || permissions !== undefined) {
+      const assignment = validateUserAssignment(
+        {
+          role: ctx.userRole ?? ctx.session.user.role,
+          permissions: ctx.userPermissions ?? ctx.session.user.permissions,
         },
-      },
-    });
+        {
+          role: (role as Role | undefined) ?? existingUser.role,
+          permissions:
+            permissions !== undefined
+              ? (permissions as Permission[])
+              : existingUser.permissions,
+        }
+      );
+
+      if (!assignment.ok) {
+        return NextResponse.json({ error: assignment.error }, { status: 403 });
+      }
+
+      updateData.role = assignment.role;
+      updateData.permissions = assignment.permissions;
+    }
+
+    const user =
+      Object.keys(updateData).length > 0
+        ? await prisma.user.update({
+            where: { id: id },
+            data: updateData,
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              pendingEmail: true,
+              role: true,
+              permissions: true,
+              createdAt: true,
+              updatedAt: true,
+              _count: {
+                select: {
+                  sales: true,
+                },
+              },
+            },
+          })
+        : await prisma.user.findFirst({
+            where: { id: id, organizationId: orgId },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              pendingEmail: true,
+              role: true,
+              permissions: true,
+              createdAt: true,
+              updatedAt: true,
+              _count: {
+                select: {
+                  sales: true,
+                },
+              },
+            },
+          });
+
+    if (!user) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
 
     // Log audit
     const metadata = getRequestMetadata(request);
     const changes: Record<string, any> = {};
     if (name && name !== existingUser.name) changes.name = { from: existingUser.name, to: name };
-    if (email && email !== existingUser.email) changes.email = { from: existingUser.email, to: email };
-    if (role && role !== existingUser.role) changes.role = { from: existingUser.role, to: role };
+    if (emailChangeRequested && normalizedEmail) {
+      changes.pendingEmail = { from: existingUser.email, to: normalizedEmail };
+    }
+    if (updateData.role && updateData.role !== existingUser.role) {
+      changes.role = { from: existingUser.role, to: updateData.role };
+    }
     if (permissions !== undefined) {
       const oldPerms = existingUser.permissions.map((p) => p.toString());
-      const newPerms = (permissions as Permission[]).map((p) => p.toString());
+      const newPerms = user.permissions.map((p) => p.toString());
       if (JSON.stringify(oldPerms.sort()) !== JSON.stringify(newPerms.sort())) {
         await auditLogger.permissionChanged(
           ctx.userId,
@@ -176,7 +240,10 @@ export async function PUT(
       );
     }
 
-    return NextResponse.json(user);
+    return NextResponse.json({
+      ...user,
+      emailChangePending: emailChangeRequested,
+    });
   } catch (error) {
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });

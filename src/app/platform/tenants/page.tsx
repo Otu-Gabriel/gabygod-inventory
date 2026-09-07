@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
@@ -14,6 +15,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { PlatformPageHeader } from "../components/PlatformPageHeader";
 import { PlatformListSkeleton } from "../components/PlatformSkeletons";
 import {
@@ -21,7 +30,11 @@ import {
   dashboardSectionCardHeaderPadding,
   dashboardSectionTableContentClass,
 } from "@/lib/dashboard-card";
-import { cn } from "@/lib/utils";
+import { cn, formatDate, formatDateTime } from "@/lib/utils";
+import {
+  formatRelativeTime,
+  formatSubscriptionStatus,
+} from "@/lib/platform-tenant-summary";
 
 interface Tenant {
   id: string;
@@ -29,8 +42,43 @@ interface Tenant {
   slug: string;
   status: string;
   subscriptionStatus: string;
+  signupTypeLabel: string;
+  planLabel: string;
+  expiresAt: string | null;
+  expiresLabel: string;
+  lastActiveAt: string | null;
+  lastPaidAt: string | null;
   createdAt: string;
+  owner: {
+    name: string;
+    email: string;
+    emailVerified: boolean;
+  } | null;
   _count: { users: number; products: number; sales: number };
+}
+
+function subscriptionBadgeVariant(
+  status: string
+): "default" | "secondary" | "destructive" | "outline" {
+  switch (status) {
+    case "ACTIVE":
+      return "default";
+    case "TRIALING":
+      return "secondary";
+    case "PENDING_PAYMENT":
+    case "PAST_DUE":
+      return "outline";
+    case "EXPIRED":
+    case "CANCELLED":
+      return "destructive";
+    default:
+      return "outline";
+  }
+}
+
+function isExpiredDate(value: string | null): boolean {
+  if (!value) return false;
+  return new Date(value).getTime() < Date.now();
 }
 
 export default function PlatformTenantsPage() {
@@ -69,7 +117,9 @@ export default function PlatformTenantsPage() {
       toast.error(data.error ?? "Failed to update tenant");
       return;
     }
-    toast.success(status === "SUSPENDED" ? "Tenant suspended" : "Tenant activated");
+    toast.success(
+      status === "SUSPENDED" ? "Tenant suspended" : "Tenant activated"
+    );
     load();
   };
 
@@ -101,12 +151,12 @@ export default function PlatformTenantsPage() {
     <div className="space-y-6">
       <PlatformPageHeader
         title="Tenants"
-        description="View and manage all registered organizations on the platform."
+        description="Operational view of every organization: billing status, owner contact, and last activity. Customer and sale details stay inside each tenant."
       />
 
       <div className="flex gap-2">
         <Input
-          placeholder="Search tenants..."
+          placeholder="Search by org name, slug, or owner email…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && load()}
@@ -135,54 +185,164 @@ export default function PlatformTenantsPage() {
           <CardContent
             className={cn(
               dashboardSectionTableContentClass,
-              "space-y-0 px-4 sm:px-6"
+              "px-0 sm:px-0"
             )}
           >
             {tenants.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
+              <p className="px-4 py-8 text-center text-sm text-muted-foreground sm:px-6">
                 No tenants found.
               </p>
             ) : (
-              tenants.map((t) => (
-                <div
-                  key={t.id}
-                  className="flex flex-wrap items-center justify-between gap-2 border-b py-3 text-sm last:border-0"
-                >
-                  <div>
-                    <p className="font-medium">{t.name}</p>
-                    <p className="text-muted-foreground">
-                      {t._count.users} users · {t._count.products} products ·{" "}
-                      {t._count.sales} sales · {t.subscriptionStatus}
-                      {t.status === "SUSPENDED" ? " · suspended" : ""}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant={
-                        t.status === "SUSPENDED" ? "default" : "destructive"
-                      }
-                      size="sm"
-                      onClick={() => toggleSuspend(t.id, t.status)}
-                    >
-                      {t.status === "SUSPENDED" ? "Activate" : "Suspend"}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      title={
-                        isProtectedTenant(t.slug)
-                          ? "Protected organization"
-                          : "Delete tenant"
-                      }
-                      className="text-destructive hover:text-destructive"
-                      disabled={isProtectedTenant(t.slug)}
-                      onClick={() => setDeleteTarget(t)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="min-w-[180px] pl-4 sm:pl-6">
+                        Organization
+                      </TableHead>
+                      <TableHead className="min-w-[200px]">Owner</TableHead>
+                      <TableHead className="min-w-[120px]">Plan</TableHead>
+                      <TableHead className="min-w-[130px]">
+                        Subscription
+                      </TableHead>
+                      <TableHead className="min-w-[140px]">
+                        Expires / renews
+                      </TableHead>
+                      <TableHead className="min-w-[140px]">
+                        Last active
+                      </TableHead>
+                      <TableHead className="min-w-[110px]">Joined</TableHead>
+                      <TableHead className="min-w-[150px]">Usage</TableHead>
+                      <TableHead className="min-w-[120px] pr-4 text-right sm:pr-6">
+                        Actions
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {tenants.map((t) => (
+                      <TableRow key={t.id}>
+                        <TableCell className="pl-4 sm:pl-6">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-medium">{t.name}</span>
+                              {t.status === "SUSPENDED" && (
+                                <Badge variant="destructive">Suspended</Badge>
+                              )}
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                              {t.slug} · {t.signupTypeLabel}
+                            </p>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {t.owner ? (
+                            <div className="space-y-1">
+                              <p className="font-medium">{t.owner.name}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {t.owner.email}
+                              </p>
+                              {!t.owner.emailVerified && (
+                                <Badge variant="outline" className="text-[10px]">
+                                  Email unverified
+                                </Badge>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell>{t.planLabel}</TableCell>
+                        <TableCell>
+                          <Badge variant={subscriptionBadgeVariant(t.subscriptionStatus)}>
+                            {formatSubscriptionStatus(t.subscriptionStatus)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {t.expiresAt ? (
+                            <div className="space-y-0.5">
+                              <p
+                                className={cn(
+                                  "text-sm",
+                                  isExpiredDate(t.expiresAt) &&
+                                    "font-medium text-destructive"
+                                )}
+                              >
+                                {formatDate(t.expiresAt)}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {t.expiresLabel}
+                              </p>
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">
+                              {t.expiresLabel}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-0.5">
+                            <p className="text-sm">
+                              {formatRelativeTime(t.lastActiveAt)}
+                            </p>
+                            {t.lastActiveAt && (
+                              <p className="text-xs text-muted-foreground">
+                                {formatDateTime(t.lastActiveAt)}
+                              </p>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <span className="text-sm">
+                            {formatDate(t.createdAt)}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <p className="text-sm tabular-nums">
+                            {t._count.users} users
+                          </p>
+                          <p className="text-xs text-muted-foreground tabular-nums">
+                            {t._count.products} products · {t._count.sales} sales
+                          </p>
+                          {t.lastPaidAt && (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              Last paid {formatDate(t.lastPaidAt)}
+                            </p>
+                          )}
+                        </TableCell>
+                        <TableCell className="pr-4 text-right sm:pr-6">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant={
+                                t.status === "SUSPENDED"
+                                  ? "default"
+                                  : "destructive"
+                              }
+                              size="sm"
+                              onClick={() => toggleSuspend(t.id, t.status)}
+                            >
+                              {t.status === "SUSPENDED" ? "Activate" : "Suspend"}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title={
+                                isProtectedTenant(t.slug)
+                                  ? "Protected organization"
+                                  : "Delete tenant"
+                              }
+                              className="text-destructive hover:text-destructive"
+                              disabled={isProtectedTenant(t.slug)}
+                              onClick={() => setDeleteTarget(t)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             )}
           </CardContent>
         </Card>

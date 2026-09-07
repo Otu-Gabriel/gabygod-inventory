@@ -11,6 +11,11 @@ import {
   normalizeSaleUnit,
 } from "@/lib/product-variations";
 import { redactSaleForClient } from "@/lib/product-cost-access";
+import {
+  syncInstallmentPlanWithCatalogTotal,
+  InstallmentPlanSyncError,
+  saleStatusDeductsStock,
+} from "@/lib/installment-plan-sync";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -115,6 +120,11 @@ export async function PUT(
             product: true,
           },
         },
+        installmentPlan: {
+          include: {
+            payments: true,
+          },
+        },
       },
     });
 
@@ -138,8 +148,8 @@ export async function PUT(
 
     // If items are provided, update them
     if (items && Array.isArray(items)) {
-      // Calculate new total
-      let totalAmount = 0;
+      // Calculate catalog total from line items
+      let catalogTotal = 0;
       const saleItems = [];
 
       for (const item of items) {
@@ -158,7 +168,7 @@ export async function PUT(
         const itemDiscount = item.discount || 0;
         const unitPrice = getProductUnitPrice(product, saleUnit);
         const subtotal = unitPrice * item.quantity - itemDiscount;
-        totalAmount += subtotal;
+        catalogTotal += subtotal;
 
         const { unitCost, lineCOGS } = computeLineCOGS(product, item.quantity, saleUnit);
 
@@ -175,9 +185,34 @@ export async function PUT(
         });
       }
 
-      // First, restore stock for old items if the sale was completed
-      // This ensures we're working with the correct baseline
-      if (oldStatus === "completed") {
+      const oldDeductsStock = saleStatusDeductsStock(oldStatus);
+      const newDeductsStock = saleStatusDeductsStock(newStatus);
+
+      if (newDeductsStock) {
+        for (const newItem of saleItems) {
+          const product = await prisma.product.findFirst({ where: { id: newItem.productId, organizationId: orgId },
+          });
+          if (product && product.stock < (newItem.baseQuantity || newItem.quantity)) {
+            return NextResponse.json(
+              {
+                error: `Insufficient stock for ${product.name}. Available: ${product.stock}, Required: ${newItem.baseQuantity || newItem.quantity}`,
+              },
+              { status: 400 }
+            );
+          }
+        }
+      }
+
+      let saleTotalAmount = catalogTotal;
+      if (existingSale.installmentPlan) {
+        const synced = await syncInstallmentPlanWithCatalogTotal(
+          existingSale.installmentPlan,
+          catalogTotal
+        );
+        saleTotalAmount = synced.finalTotal;
+      }
+
+      if (oldDeductsStock) {
         for (const oldItem of existingSale.items) {
           await prisma.product.update({
             where: { id: oldItem.productId },
@@ -190,42 +225,11 @@ export async function PUT(
         }
       }
 
-      // Delete old items and create new ones
       await prisma.saleItem.deleteMany({
         where: { saleId: id },
       });
 
-      // Now handle stock based on new status and new items
-      if (newStatus === "completed") {
-        // Check stock availability for all new items
-        for (const newItem of saleItems) {
-          const product = await prisma.product.findFirst({ where: { id: newItem.productId, organizationId: orgId },
-          });
-          if (product && product.stock < (newItem.baseQuantity || newItem.quantity)) {
-            // If insufficient stock, restore what we already restored and return error
-            // (We already restored old items, so we need to restore them again if this fails)
-            if (oldStatus === "completed") {
-              for (const oldItem of existingSale.items) {
-                await prisma.product.update({
-                  where: { id: oldItem.productId },
-                  data: {
-                    stock: {
-                      decrement: oldItem.baseQuantity || oldItem.quantity,
-                    },
-                  },
-                });
-              }
-            }
-            return NextResponse.json(
-              {
-                error: `Insufficient stock for ${product.name}. Available: ${product.stock}, Required: ${newItem.baseQuantity || newItem.quantity}`,
-              },
-              { status: 400 }
-            );
-          }
-        }
-
-        // Deduct stock for new items
+      if (newDeductsStock) {
         for (const newItem of saleItems) {
           await prisma.product.update({
             where: { id: newItem.productId },
@@ -236,12 +240,6 @@ export async function PUT(
             },
           });
         }
-      } else if (newStatus === "cancelled" || newStatus === "returned") {
-        // If status is cancelled/returned, stock was already restored above (if oldStatus was completed)
-        // No additional action needed
-      } else if (newStatus === "pending") {
-        // If status is pending, stock was already restored above (if oldStatus was completed)
-        // No additional action needed
       }
 
       // Update sale with new items
@@ -253,7 +251,7 @@ export async function PUT(
           status: newStatus,
           paymentMethod: paymentMethod ?? existingSale.paymentMethod,
           notes: notes ?? existingSale.notes,
-          totalAmount,
+          totalAmount: saleTotalAmount,
           items: {
             create: saleItems,
           },
@@ -268,6 +266,13 @@ export async function PUT(
             select: {
               name: true,
               email: true,
+            },
+          },
+          installmentPlan: {
+            include: {
+              payments: {
+                orderBy: { installmentNumber: "asc" },
+              },
             },
           },
         },
@@ -290,14 +295,11 @@ export async function PUT(
         redactSaleForClient(sale as unknown as Record<string, unknown>, canViewCost)
       );
     } else {
-      // Update sale without changing items - only handle status changes
-      // Handle stock restoration if status changes to cancelled/returned
-      if (
-        (oldStatus === "completed" &&
-          (newStatus === "cancelled" || newStatus === "returned")) ||
-        (oldStatus === "pending" && newStatus === "cancelled")
-      ) {
-        // Restore stock for all items
+      // Update sale without changing items - handle status-driven stock changes
+      const oldDeductsStock = saleStatusDeductsStock(oldStatus);
+      const newDeductsStock = saleStatusDeductsStock(newStatus);
+
+      if (oldDeductsStock && !newDeductsStock) {
         for (const item of existingSale.items) {
           await prisma.product.update({
             where: { id: item.productId },
@@ -310,14 +312,7 @@ export async function PUT(
         }
       }
 
-      // Handle stock deduction if status changes from cancelled/returned/pending to completed
-      if (
-        (oldStatus === "cancelled" ||
-          oldStatus === "returned" ||
-          oldStatus === "pending") &&
-        newStatus === "completed"
-      ) {
-        // Check stock availability first
+      if (!oldDeductsStock && newDeductsStock) {
         for (const item of existingSale.items) {
           const product = await prisma.product.findFirst({ where: { id: item.productId, organizationId: orgId },
           });
@@ -331,7 +326,6 @@ export async function PUT(
           }
         }
 
-        // Deduct stock for all items
         for (const item of existingSale.items) {
           await prisma.product.update({
             where: { id: item.productId },
@@ -366,6 +360,13 @@ export async function PUT(
               email: true,
             },
           },
+          installmentPlan: {
+            include: {
+              payments: {
+                orderBy: { installmentNumber: "asc" },
+              },
+            },
+          },
         },
       });
 
@@ -388,6 +389,9 @@ export async function PUT(
   } catch (error) {
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    if (error instanceof InstallmentPlanSyncError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
     }
     console.error("Error updating sale:", error);
     return NextResponse.json(

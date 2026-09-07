@@ -3,8 +3,16 @@ import {
   resendVerificationEmail,
   verifyEmailWithToken,
 } from "@/lib/email-verification";
+import { enforceRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export async function GET(request: NextRequest) {
+  const limited = enforceRateLimit(
+    request,
+    "auth:verify-email",
+    RATE_LIMITS.verifyEmail
+  );
+  if (limited) return limited;
+
   const token = request.nextUrl.searchParams.get("token");
   const base = process.env.NEXTAUTH_URL ?? request.nextUrl.origin;
 
@@ -22,7 +30,10 @@ export async function GET(request: NextRequest) {
   const email = result.email
     ? `&email=${encodeURIComponent(result.email)}`
     : "";
-  return NextResponse.redirect(`${base}/login?verified=1${email}`);
+  const emailChanged = result.emailChanged ? "&emailChanged=1" : "";
+  return NextResponse.redirect(
+    `${base}/login?verified=1${email}${emailChanged}`
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -33,6 +44,14 @@ export async function POST(request: NextRequest) {
     if (!email || typeof email !== "string") {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });
     }
+
+    const limited = enforceRateLimit(
+      request,
+      "auth:verify-email-resend",
+      RATE_LIMITS.verifyEmail,
+      email.toLowerCase().trim()
+    );
+    if (limited) return limited;
 
     const result = await resendVerificationEmail(email);
 

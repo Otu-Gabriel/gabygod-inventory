@@ -242,6 +242,9 @@ export function InventoryTable({
   const canCreate =
     session?.user?.permissions &&
     hasPermission(session.user.permissions, Permission.CREATE_INVENTORY);
+  const canExport =
+    session?.user?.permissions &&
+    hasPermission(session.user.permissions, Permission.EXPORT_REPORTS);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -470,6 +473,7 @@ export function InventoryTable({
               </p>
             </div>
             <div className={dashboardImportExportRowClass}>
+              {canExport && (
               <Button
                 variant="brandOutline"
                 onClick={handleExport}
@@ -479,6 +483,7 @@ export function InventoryTable({
                 <Download className="mr-2 h-4 w-4" />
                 {exporting ? "Exporting..." : "Export"}
               </Button>
+              )}
               {canCreate && (
                 <Dialog open={importOpen} onOpenChange={setImportOpen}>
                   <DialogTrigger asChild>

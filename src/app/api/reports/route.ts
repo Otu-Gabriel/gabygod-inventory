@@ -4,8 +4,16 @@ import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { requireLimit } from "@/lib/entitlements";
-import { saleItemLineCogs, productStockCostValue } from "@/lib/product-variations";
+import { productStockCostValue } from "@/lib/product-variations";
 import { redactSaleForClient } from "@/lib/product-cost-access";
+import {
+  parseReportDateRange,
+  fetchSalesForReport,
+  buildSalesSnapshotSummary,
+  buildSalesReportBreakdown,
+  buildFinancialSnapshotSummary,
+  buildFinancialMonthlyBreakdown,
+} from "@/lib/report-snapshot";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -32,126 +40,25 @@ export async function GET(request: NextRequest) {
     const reportType = searchParams.get("type") || "sales";
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
-
-    let start: Date | undefined;
-    let end: Date | undefined;
-
-    // Only create dates if valid date strings are provided
-    if (startDate && startDate.trim() !== "") {
-      const parsedStart = new Date(startDate);
-      if (!isNaN(parsedStart.getTime())) {
-        start = parsedStart;
-        start.setHours(0, 0, 0, 0);
-      }
-    }
-    if (endDate && endDate.trim() !== "") {
-      const parsedEnd = new Date(endDate);
-      if (!isNaN(parsedEnd.getTime())) {
-        end = parsedEnd;
-        end.setHours(23, 59, 59, 999);
-      }
-    }
-
-    const dateFilter = start || end ? {
-      ...(start && { gte: start }),
-      ...(end && { lte: end }),
-    } : undefined;
+    const range = parseReportDateRange(startDate, endDate);
+    const dateFilter =
+      range.start || range.end
+        ? {
+            ...(range.start ? { gte: range.start } : {}),
+            ...(range.end ? { lte: range.end } : {}),
+          }
+        : undefined;
 
     switch (reportType) {
       case "sales": {
-        const sales = await prisma.sale.findMany({
-          where: { organizationId: orgId, ...(dateFilter && { saleDate: dateFilter }),
-          },
-          include: {
-            items: {
-              include: {
-                product: true,
-              },
-            },
-            user: {
-              select: {
-                name: true,
-                email: true,
-              },
-            },
-          },
-          orderBy: {
-            saleDate: "desc",
-          },
-        });
-
-        const totalRevenue = sales.reduce((sum, sale) => sum + sale.totalAmount, 0);
-        const totalOrders = sales.length;
-        const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
-
-        // Sales by category
-        const categoryMap = new Map<string, number>();
-        sales.forEach((sale) => {
-          sale.items.forEach((item) => {
-            const category = item.product.category;
-            const current = categoryMap.get(category) || 0;
-            categoryMap.set(category, current + item.subtotal);
-          });
-        });
-
-        // Top products
-        const productMap = new Map<string, { name: string; quantity: number; revenue: number }>();
-        sales.forEach((sale) => {
-          sale.items.forEach((item) => {
-            const existing = productMap.get(item.productId) || {
-              name: item.product.name,
-              quantity: 0,
-              revenue: 0,
-            };
-            productMap.set(item.productId, {
-              name: item.product.name,
-              quantity: existing.quantity + item.quantity,
-              revenue: existing.revenue + item.subtotal,
-            });
-          });
-        });
-
-        const topProducts = Array.from(productMap.values())
-          .sort((a, b) => b.revenue - a.revenue)
-          .slice(0, 10);
-
-        // Daily sales for chart
-        const dailySalesMap = new Map<string, number>();
-        sales.forEach((sale) => {
-          const dateKey = sale.saleDate.toISOString().split("T")[0];
-          const current = dailySalesMap.get(dateKey) || 0;
-          dailySalesMap.set(dateKey, current + sale.totalAmount);
-        });
-
-        const dailySales = Array.from(dailySalesMap.entries())
-          .map(([date, revenue]) => ({ date, revenue }))
-          .sort((a, b) => a.date.localeCompare(b.date));
-
-        // Sales by payment method
-        const paymentMethodMap = new Map<string, number>();
-        sales.forEach((sale) => {
-          const method = sale.paymentMethod || "cash";
-          const current = paymentMethodMap.get(method) || 0;
-          paymentMethodMap.set(method, current + sale.totalAmount);
-        });
+        const sales = await fetchSalesForReport(orgId, range);
+        const summary = buildSalesSnapshotSummary(sales);
+        const breakdown = buildSalesReportBreakdown(sales);
 
         return NextResponse.json({
           type: "sales",
-          summary: {
-            totalRevenue,
-            totalOrders,
-            averageOrderValue,
-          },
-          categorySales: Array.from(categoryMap.entries()).map(([category, value]) => ({
-            category,
-            value,
-          })),
-          topProducts,
-          dailySales,
-          paymentMethods: Array.from(paymentMethodMap.entries()).map(([method, value]) => ({
-            method,
-            value,
-          })),
+          summary,
+          ...breakdown,
           sales: sales
             .slice(0, 100)
             .map((s) =>
@@ -298,11 +205,11 @@ export async function GET(request: NextRequest) {
         // For display, optionally filter by hire date if date range is provided
         // Only filter if BOTH start and end dates are valid
         let employees = allEmployees;
-        if (dateFilter && start && end) {
+        if (dateFilter && range.start && range.end) {
           employees = allEmployees.filter((e) => {
             const hireDate = new Date(e.hireDate);
             hireDate.setHours(0, 0, 0, 0);
-            return hireDate >= start && hireDate <= end;
+            return hireDate >= range.start! && hireDate <= range.end!;
           });
         }
 
@@ -404,120 +311,20 @@ export async function GET(request: NextRequest) {
       }
 
       case "financial": {
-        const sales = await prisma.sale.findMany({
-          where: {
-            organizationId: orgId,
-            ...(dateFilter && { saleDate: dateFilter }),
-          },
-          include: {
-            items: {
-              include: {
-                product: true,
-              },
-            },
-            installmentPlan: {
-              include: {
-                payments: true,
-              },
-            },
-          },
-        });
-
-        const totalRevenue = sales.reduce((sum, sale) => sum + sale.totalAmount, 0);
-        const totalCost = sales.reduce((sum, sale) => {
-          const saleCost = sale.items.reduce(
-            (itemSum, item) => itemSum + saleItemLineCogs(item),
-            0
-          );
-          return sum + saleCost;
-        }, 0);
-        const grossProfit = totalRevenue - totalCost;
-        const profitMargin = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0;
-
-        // Installment statistics
-        const installmentSales = sales.filter((s) => s.installmentPlan);
-        const totalInstallmentAmount = installmentSales.reduce(
-          (sum, sale) => sum + sale.totalAmount,
-          0
+        const sales = await fetchSalesForReport(orgId, range);
+        const financialSummary = buildFinancialSnapshotSummary(
+          sales,
+          canViewProductCost
         );
-        const totalInstallmentPaid = installmentSales.reduce((sum, sale) => {
-          if (sale.installmentPlan) {
-            const paid = sale.installmentPlan.payments.reduce(
-              (pSum, p) => pSum + p.paidAmount,
-              0
-            );
-            return sum + paid;
-          }
-          return sum;
-        }, 0);
-        const totalInstallmentOutstanding = totalInstallmentAmount - totalInstallmentPaid;
-
-        // Monthly breakdown
-        const monthlyMap = new Map<string, { revenue: number; cost: number; profit: number }>();
-        sales.forEach((sale) => {
-          const monthKey = `${sale.saleDate.getFullYear()}-${String(sale.saleDate.getMonth() + 1).padStart(2, "0")}`;
-          const existing = monthlyMap.get(monthKey) || { revenue: 0, cost: 0, profit: 0 };
-          const saleRevenue = sale.totalAmount;
-          const saleCost = sale.items.reduce(
-            (sum, item) => sum + saleItemLineCogs(item),
-            0
-          );
-          monthlyMap.set(monthKey, {
-            revenue: existing.revenue + saleRevenue,
-            cost: existing.cost + saleCost,
-            profit: existing.profit + (saleRevenue - saleCost),
-          });
-        });
-
-        const monthlyBreakdown = Array.from(monthlyMap.entries())
-          .map(([month, data]) => ({
-            month,
-            ...data,
-            margin: data.revenue > 0 ? (data.profit / data.revenue) * 100 : 0,
-          }))
-          .sort((a, b) => a.month.localeCompare(b.month));
-
-        if (!canViewProductCost) {
-          return NextResponse.json({
-            type: "financial",
-            canViewProductCost: false,
-            summary: {
-              totalRevenue,
-              totalCost: null,
-              grossProfit: null,
-              profitMargin: null,
-              installmentStats: {
-                totalInstallmentAmount,
-                totalInstallmentPaid,
-                totalInstallmentOutstanding,
-                installmentCount: installmentSales.length,
-              },
-            },
-            monthlyBreakdown: monthlyBreakdown.map(({ month, revenue }) => ({
-              month,
-              revenue,
-              cost: null,
-              profit: null,
-              margin: null,
-            })),
-          });
-        }
+        const monthlyBreakdown = buildFinancialMonthlyBreakdown(
+          sales,
+          canViewProductCost
+        );
 
         return NextResponse.json({
           type: "financial",
-          canViewProductCost: true,
-          summary: {
-            totalRevenue,
-            totalCost,
-            grossProfit,
-            profitMargin: Math.round(profitMargin * 100) / 100,
-            installmentStats: {
-              totalInstallmentAmount,
-              totalInstallmentPaid,
-              totalInstallmentOutstanding,
-              installmentCount: installmentSales.length,
-            },
-          },
+          canViewProductCost,
+          summary: financialSummary,
           monthlyBreakdown,
         });
       }

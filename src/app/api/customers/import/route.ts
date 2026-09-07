@@ -4,6 +4,10 @@ import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import {
+  validateImportFile,
+  validateImportRowCount,
+} from "@/lib/file-upload-limits";
 import * as XLSX from "xlsx";
 
 export const dynamic = 'force-dynamic';
@@ -30,11 +34,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const fileValidation = validateImportFile(file);
+    if (!fileValidation.ok) {
+      return NextResponse.json({ error: fileValidation.error }, { status: 400 });
+    }
+
     const buffer = await file.arrayBuffer();
     const workbook = XLSX.read(buffer, { type: "buffer" });
     const sheetName = workbook.SheetNames[0];
     const worksheet = workbook.Sheets[sheetName];
     const data = XLSX.utils.sheet_to_json(worksheet) as any[];
+
+    if (data.length === 0) {
+      return NextResponse.json(
+        { error: "Import file is empty" },
+        { status: 400 }
+      );
+    }
+
+    const rowValidation = validateImportRowCount(data.length);
+    if (!rowValidation.ok) {
+      return NextResponse.json({ error: rowValidation.error }, { status: 400 });
+    }
 
     const results = {
       success: 0,

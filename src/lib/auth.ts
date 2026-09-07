@@ -43,6 +43,8 @@ export const authOptions: NextAuthOptions = {
                 id: true,
                 status: true,
                 subscriptionStatus: true,
+                trialEndsAt: true,
+                subscriptionEndsAt: true,
                 name: true,
                 slug: true,
               },
@@ -88,13 +90,15 @@ export const authOptions: NextAuthOptions = {
           organizationName: user.organization?.name ?? null,
           organizationSlug: user.organization?.slug ?? null,
           subscriptionStatus: user.organization?.subscriptionStatus ?? null,
+          trialEndsAt: user.organization?.trialEndsAt ?? null,
+          subscriptionEndsAt: user.organization?.subscriptionEndsAt ?? null,
           emailVerified: isEmailVerified(user),
         };
       },
     }),
   ],
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger }) {
       if (user) {
         token.id = user.id;
         token.role = user.role;
@@ -104,8 +108,29 @@ export const authOptions: NextAuthOptions = {
         token.organizationId = user.organizationId ?? null;
         token.organizationName = user.organizationName ?? null;
         token.subscriptionStatus = user.subscriptionStatus ?? null;
+        token.trialEndsAt = user.trialEndsAt ?? null;
+        token.subscriptionEndsAt = user.subscriptionEndsAt ?? null;
         token.emailVerified = Boolean(user.emailVerified);
       }
+
+      if (trigger === "update" && token.organizationId) {
+        const org = await prisma.organization.findUnique({
+          where: { id: token.organizationId as string },
+          select: {
+            subscriptionStatus: true,
+            subscriptionEndsAt: true,
+            trialEndsAt: true,
+            name: true,
+          },
+        });
+        if (org) {
+          token.subscriptionStatus = org.subscriptionStatus;
+          token.subscriptionEndsAt = org.subscriptionEndsAt;
+          token.trialEndsAt = org.trialEndsAt;
+          token.organizationName = org.name;
+        }
+      }
+
       return token;
     },
     async session({ session, token }) {
@@ -121,6 +146,9 @@ export const authOptions: NextAuthOptions = {
           (token.organizationName as string) ?? null;
         session.user.subscriptionStatus =
           (token.subscriptionStatus as SubscriptionStatus) ?? null;
+        session.user.trialEndsAt = (token.trialEndsAt as Date | null) ?? null;
+        session.user.subscriptionEndsAt =
+          (token.subscriptionEndsAt as Date | null) ?? null;
         session.user.emailVerified = Boolean(token.emailVerified);
       }
       return session;

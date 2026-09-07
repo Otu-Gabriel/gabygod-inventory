@@ -4,8 +4,12 @@ import { SidebarProvider } from "./components/SidebarContext";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { SubscriptionStatus, UserKind } from "@prisma/client";
+import { UserKind } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import {
+  getLastSuccessfulPaymentDate,
+  subscriptionNeedsBillingRedirect,
+} from "@/lib/subscription-lifecycle";
 
 export default async function DashboardLayout({
   children,
@@ -22,22 +26,26 @@ export default async function DashboardLayout({
     redirect("/platform");
   }
 
-  if (
-    session.user.subscriptionStatus === SubscriptionStatus.PENDING_PAYMENT
-  ) {
-    redirect("/billing");
-  }
-
-  if (
-    session.user.organizationId &&
-    session.user.subscriptionStatus === SubscriptionStatus.TRIALING
-  ) {
+  if (session.user.organizationId) {
     const org = await prisma.organization.findUnique({
       where: { id: session.user.organizationId },
-      select: { trialEndsAt: true },
+      select: {
+        subscriptionStatus: true,
+        trialEndsAt: true,
+        subscriptionEndsAt: true,
+        onboardingModeAtSignup: true,
+        planId: true,
+        plan: { select: { interval: true } },
+      },
     });
-    if (org?.trialEndsAt && new Date() > org.trialEndsAt) {
-      redirect("/billing");
+
+    if (org) {
+      const lastPaidAt = await getLastSuccessfulPaymentDate(
+        session.user.organizationId
+      );
+      if (subscriptionNeedsBillingRedirect(org, new Date(), lastPaidAt)) {
+        redirect("/billing");
+      }
     }
   }
 

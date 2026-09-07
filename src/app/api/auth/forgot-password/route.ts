@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requestPasswordReset } from "@/lib/password-reset";
+import { enforceRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,6 +13,14 @@ export async function POST(request: NextRequest) {
     if (!email || typeof email !== "string") {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });
     }
+
+    const limited = enforceRateLimit(
+      request,
+      "auth:forgot-password",
+      RATE_LIMITS.forgotPassword,
+      email.toLowerCase().trim()
+    );
+    if (limited) return limited;
 
     const result = await requestPasswordReset(email);
 

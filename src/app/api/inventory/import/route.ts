@@ -6,6 +6,10 @@ import { Permission, Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
 import { normalizeVariationsForStorage } from "@/lib/product-variations";
+import {
+  validateImportFile,
+  validateImportRowCount,
+} from "@/lib/file-upload-limits";
 import * as XLSX from "xlsx";
 
 export const dynamic = "force-dynamic";
@@ -79,6 +83,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const fileValidation = validateImportFile(file);
+    if (!fileValidation.ok) {
+      return NextResponse.json({ error: fileValidation.error }, { status: 400 });
+    }
+
     const buffer = await file.arrayBuffer();
     const lower = file.name.toLowerCase();
     let workbook: XLSX.WorkBook;
@@ -102,6 +111,11 @@ export async function POST(request: NextRequest) {
         { error: "File is empty or has no data rows" },
         { status: 400 }
       );
+    }
+
+    const rowValidation = validateImportRowCount(data.length);
+    if (!rowValidation.ok) {
+      return NextResponse.json({ error: rowValidation.error }, { status: 400 });
     }
 
     const results = {

@@ -12,6 +12,7 @@ import { getPlatformSettings } from "@/lib/platform-settings";
 import { isMidnightEndWindowTime } from "@/lib/daily-summary-time";
 import { DateTime } from "luxon";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { isSafeExternalAssetUrl } from "@/lib/safe-external-url";
 
 const AUTO_SNAPSHOT_FREQUENCIES = new Set<string>(
   Object.values(AutoSnapshotFrequency)
@@ -115,6 +116,23 @@ export async function PUT(request: NextRequest) {
     }
     if (language && !validLanguages.includes(language)) {
       return NextResponse.json({ error: "Invalid language" }, { status: 400 });
+    }
+
+    if (logoUrl !== undefined && logoUrl !== null && String(logoUrl).trim()) {
+      if (!isSafeExternalAssetUrl(String(logoUrl))) {
+        return NextResponse.json(
+          { error: "Logo URL must be a secure HTTPS URL from an allowed host" },
+          { status: 400 }
+        );
+      }
+    }
+    if (faviconUrl !== undefined && faviconUrl !== null && String(faviconUrl).trim()) {
+      if (!isSafeExternalAssetUrl(String(faviconUrl))) {
+        return NextResponse.json(
+          { error: "Favicon URL must be a secure HTTPS URL from an allowed host" },
+          { status: 400 }
+        );
+      }
     }
 
     const hmRe = /^([01]?\d|2[0-3]):[0-5]\d$/;

@@ -1,11 +1,17 @@
 import { getServerSession } from "next-auth";
 import {
   OrganizationStatus,
-  SubscriptionStatus,
+  Permission,
+  Role,
   UserKind,
 } from "@prisma/client";
 import { authOptions } from "./auth";
 import { prisma } from "./prisma";
+import { isEmailVerified } from "./email-verification-shared";
+import {
+  assertSubscriptionAccess,
+  getLastSuccessfulPaymentDate,
+} from "./subscription-lifecycle";
 
 export class TenantAccessError extends Error {
   constructor(
@@ -15,6 +21,20 @@ export class TenantAccessError extends Error {
     super(message);
     this.name = "TenantAccessError";
   }
+}
+
+async function loadFreshTenantUser(userId: string) {
+  return prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      role: true,
+      permissions: true,
+      emailVerifiedAt: true,
+      userKind: true,
+      organizationId: true,
+    },
+  });
 }
 
 export async function getSessionContext() {
@@ -52,6 +72,25 @@ export async function requireTenantSession() {
     throw new TenantAccessError("No organization associated with this account", 403);
   }
 
+  const freshUser = await loadFreshTenantUser(ctx.userId);
+  if (!freshUser || freshUser.userKind !== UserKind.TENANT_USER) {
+    throw new TenantAccessError("Unauthorized", 401);
+  }
+  if (freshUser.organizationId !== ctx.organizationId) {
+    throw new TenantAccessError("Organization mismatch", 403);
+  }
+
+  if (!isEmailVerified(freshUser)) {
+    throw new TenantAccessError(
+      "Please verify your email address before continuing",
+      403
+    );
+  }
+
+  ctx.session.user.role = freshUser.role;
+  ctx.session.user.permissions = freshUser.permissions;
+  ctx.session.user.emailVerified = true;
+
   const org = await prisma.organization.findUnique({
     where: { id: ctx.organizationId },
     select: {
@@ -59,8 +98,11 @@ export async function requireTenantSession() {
       status: true,
       subscriptionStatus: true,
       trialEndsAt: true,
+      subscriptionEndsAt: true,
       limits: true,
       onboardingModeAtSignup: true,
+      planId: true,
+      plan: { select: { interval: true } },
     },
   });
 
@@ -72,28 +114,21 @@ export async function requireTenantSession() {
     throw new TenantAccessError("Your organization has been suspended", 403);
   }
 
-  if (org.subscriptionStatus === SubscriptionStatus.PENDING_PAYMENT) {
-    throw new TenantAccessError("Payment required before access", 402);
-  }
-
-  if (
-    org.subscriptionStatus === SubscriptionStatus.EXPIRED ||
-    org.subscriptionStatus === SubscriptionStatus.CANCELLED
-  ) {
-    throw new TenantAccessError("Subscription expired. Please renew to continue.", 402);
-  }
-
-  if (org.subscriptionStatus === SubscriptionStatus.TRIALING && org.trialEndsAt) {
-    if (new Date() > org.trialEndsAt) {
-      throw new TenantAccessError("Trial expired. Please subscribe to continue.", 402);
-    }
-  }
+  const lastPaidAt = await getLastSuccessfulPaymentDate(org.id);
+  assertSubscriptionAccess(org, new Date(), lastPaidAt);
 
   return {
     ...ctx,
     organizationId: ctx.organizationId,
     organization: org,
-  } as typeof ctx & { organizationId: string; organization: typeof org };
+    userRole: freshUser.role as Role,
+    userPermissions: freshUser.permissions,
+  } as typeof ctx & {
+    organizationId: string;
+    organization: typeof org;
+    userRole: Role;
+    userPermissions: Permission[];
+  };
 }
 
 export function orgWhere(organizationId: string) {

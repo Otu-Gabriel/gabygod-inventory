@@ -10,17 +10,19 @@ export function RegisterCompleteClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const reference = searchParams.get("reference");
+  const token = searchParams.get("token");
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    if (!reference) {
+    if (!reference || !token) {
       setStatus("error");
-      setMessage("Missing payment reference");
+      setMessage("Missing payment verification details");
       return;
     }
 
-    fetch(`/api/billing/verify?reference=${encodeURIComponent(reference)}`)
+    const params = new URLSearchParams({ reference, token });
+    fetch(`/api/billing/verify?${params.toString()}`)
       .then((r) => r.json())
       .then((data) => {
         if (data.success) {
@@ -37,7 +39,7 @@ export function RegisterCompleteClient() {
         setStatus("error");
         setMessage("Verification failed");
       });
-  }, [reference]);
+  }, [reference, token]);
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">

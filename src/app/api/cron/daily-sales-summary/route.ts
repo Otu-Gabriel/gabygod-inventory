@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runDailySalesSummaryJob } from "@/lib/email/daily-sales-summary";
 import { runAutoSnapshotJob } from "@/lib/auto-snapshot";
+import { runSubscriptionLifecycleJob } from "@/lib/subscription-lifecycle";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,9 +29,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const [summaryResult, snapshotResult] = await Promise.all([
+  const [summaryResult, snapshotResult, lifecycleResult] = await Promise.all([
     runDailySalesSummaryJob(),
     runAutoSnapshotJob(),
+    runSubscriptionLifecycleJob(),
   ]);
 
   const summaryPayload =
@@ -60,6 +62,7 @@ export async function GET(request: NextRequest) {
       ok: !hasError,
       dailySalesSummary: summaryPayload,
       autoSnapshots: snapshotPayload,
+      subscriptionLifecycle: lifecycleResult,
     },
     { status: hasError ? 500 : 200 }
   );

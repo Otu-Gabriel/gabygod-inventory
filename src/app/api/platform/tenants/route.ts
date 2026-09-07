@@ -3,6 +3,7 @@ import { requirePlatformAdmin } from "@/lib/tenant";
 import { hasPlatformPermission } from "@/lib/auth";
 import { OrganizationStatus, PlatformPermission } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { fetchPlatformTenantSummaries } from "@/lib/platform-tenant-list";
 
 export async function GET(request: NextRequest) {
   try {
@@ -17,25 +18,14 @@ export async function GET(request: NextRequest) {
     }
 
     const search = request.nextUrl.searchParams.get("search") ?? "";
-    const tenants = await prisma.organization.findMany({
-      where: search
-        ? {
-            OR: [
-              { name: { contains: search, mode: "insensitive" } },
-              { slug: { contains: search, mode: "insensitive" } },
-            ],
-          }
-        : undefined,
-      orderBy: { createdAt: "desc" },
-      include: {
-        plan: { select: { id: true, name: true, amount: true } },
-        _count: { select: { users: true, products: true, sales: true } },
-      },
-    });
+    const tenants = await fetchPlatformTenantSummaries(search);
 
     return NextResponse.json(tenants);
   } catch (error) {
-    const status = error instanceof Error && "status" in error ? (error as { status: number }).status : 500;
+    const status =
+      error instanceof Error && "status" in error
+        ? (error as { status: number }).status
+        : 500;
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Error" },
       { status }
@@ -67,7 +57,10 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json(updated);
   } catch (error) {
-    const status = error instanceof Error && "status" in error ? (error as { status: number }).status : 500;
+    const status =
+      error instanceof Error && "status" in error
+        ? (error as { status: number }).status
+        : 500;
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Error" },
       { status }

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { Loader2, Shield, Mail, Calendar, Coins } from "lucide-react";
-import { useSession } from "next-auth/react";
 import { PlatformPermission } from "@prisma/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -19,11 +18,13 @@ import { toast } from "sonner";
 import { PLATFORM_CURRENCIES, getCurrencyMeta } from "@/lib/platform-currency";
 import type { PlatformSettingsData } from "@/lib/platform-settings";
 import { AppearanceSettings } from "@/app/(dashboard)/settings/components/AppearanceSettings";
+import { PendingEmailChangeBanner } from "@/components/account/PendingEmailChangeBanner";
 
 interface PlatformAccount {
   id: string;
   name: string;
   email: string;
+  pendingEmail?: string | null;
   role: string;
   userKind: string;
   platformPermissions: PlatformPermission[];
@@ -48,7 +49,6 @@ function AccountInfoSkeleton() {
 }
 
 export default function PlatformSettingsPage() {
-  const { data: session, update } = useSession();
   const [account, setAccount] = useState<PlatformAccount | null>(null);
   const [platformSettings, setPlatformSettings] =
     useState<PlatformSettingsData | null>(null);
@@ -56,7 +56,14 @@ export default function PlatformSettingsPage() {
   const [billingLoading, setBillingLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingBilling, setSavingBilling] = useState(false);
-  const [profile, setProfile] = useState({ name: "", email: "" });
+  const [profile, setProfile] = useState({
+    name: "",
+    currentEmail: "",
+    newEmail: "",
+    pendingEmail: null as string | null,
+  });
+  const [cancellingEmailChange, setCancellingEmailChange] = useState(false);
+  const [resendingEmailChange, setResendingEmailChange] = useState(false);
   const [passwordData, setPasswordData] = useState({
     currentPassword: "",
     newPassword: "",
@@ -69,7 +76,12 @@ export default function PlatformSettingsPage() {
         .then((r) => r.json())
         .then((data: PlatformAccount) => {
           setAccount(data);
-          setProfile({ name: data.name, email: data.email });
+          setProfile({
+            name: data.name,
+            currentEmail: data.email,
+            newEmail: "",
+            pendingEmail: data.pendingEmail ?? null,
+          });
         }),
       fetch("/api/platform/settings")
         .then((r) => r.json())
@@ -89,20 +101,82 @@ export default function PlatformSettingsPage() {
       const res = await fetch("/api/platform/account", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(profile),
+        body: JSON.stringify({
+          name: profile.name,
+          email: profile.newEmail.trim() || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
         toast.error(data.error || "Failed to update profile");
         return;
       }
-      setAccount(data);
-      toast.success("Profile updated");
-      if (data.email !== session?.user?.email) await update();
+      setAccount((prev) => (prev ? { ...prev, ...data } : data));
+      setProfile((prev) => ({
+        ...prev,
+        currentEmail: data.email ?? prev.currentEmail,
+        newEmail: "",
+        pendingEmail: data.pendingEmail ?? null,
+      }));
+      if (data.emailChangePending) {
+        toast.success("Confirmation sent", {
+          description: data.confirmationSent
+            ? `Check ${data.pendingEmail} to confirm your new email.`
+            : "Email change requested, but confirmation could not be sent.",
+        });
+      } else if (data.confirmationResent) {
+        toast.success("Confirmation resent");
+      } else if (!data.unchanged) {
+        toast.success("Profile updated");
+      }
     } catch {
       toast.error("Failed to update profile");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCancelEmailChange = async () => {
+    setCancellingEmailChange(true);
+    try {
+      const res = await fetch("/api/platform/account", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cancelEmailChange: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to cancel email change");
+        return;
+      }
+      setProfile((prev) => ({ ...prev, pendingEmail: null, newEmail: "" }));
+      setAccount((prev) => (prev ? { ...prev, pendingEmail: null } : prev));
+      toast.success("Email change cancelled");
+    } catch {
+      toast.error("Failed to cancel email change");
+    } finally {
+      setCancellingEmailChange(false);
+    }
+  };
+
+  const handleResendEmailChange = async () => {
+    setResendingEmailChange(true);
+    try {
+      const res = await fetch("/api/platform/account", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resendEmailChange: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to resend confirmation");
+        return;
+      }
+      toast.success("Confirmation resent");
+    } catch {
+      toast.error("Failed to resend confirmation");
+    } finally {
+      setResendingEmailChange(false);
     }
   };
 
@@ -196,11 +270,21 @@ export default function PlatformSettingsPage() {
                 <CardHeader>
                   <CardTitle>Profile information</CardTitle>
                   <CardDescription>
-                    Update your name and email address
+                    Update your name or request an email change. Your current
+                    email stays active until the new one is confirmed.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <form onSubmit={handleProfileUpdate} className="space-y-4 max-w-md">
+                    {profile.pendingEmail && (
+                      <PendingEmailChangeBanner
+                        pendingEmail={profile.pendingEmail}
+                        onCancel={handleCancelEmailChange}
+                        onResend={handleResendEmailChange}
+                        cancelling={cancellingEmailChange}
+                        resending={resendingEmailChange}
+                      />
+                    )}
                     <div className="space-y-2">
                       <Label htmlFor="name">Full name</Label>
                       <Input
@@ -213,15 +297,26 @@ export default function PlatformSettingsPage() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="email">Email address</Label>
+                      <Label htmlFor="current-email">Current email</Label>
                       <Input
-                        id="email"
+                        id="current-email"
                         type="email"
-                        value={profile.email}
+                        value={profile.currentEmail}
+                        readOnly
+                        disabled
+                        className="bg-muted/40"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="new-email">New email address</Label>
+                      <Input
+                        id="new-email"
+                        type="email"
+                        placeholder="Leave blank to keep current email"
+                        value={profile.newEmail}
                         onChange={(e) =>
-                          setProfile({ ...profile, email: e.target.value })
+                          setProfile({ ...profile, newEmail: e.target.value })
                         }
-                        required
                       />
                     </div>
                     <Button type="submit" disabled={saving}>

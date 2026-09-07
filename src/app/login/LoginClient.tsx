@@ -18,6 +18,7 @@ import { Grid3x3 } from "lucide-react";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
 import { SYSTEM_NAME } from "@/lib/branding";
 import { cn } from "@/lib/utils";
+import { subscriptionNeedsBillingRedirect } from "@/lib/subscription-lifecycle";
 
 const EMAIL_NOT_VERIFIED_ERROR = "EMAIL_NOT_VERIFIED";
 
@@ -25,6 +26,7 @@ type Props = {
   showIdleExpired?: boolean;
   showRegisteredHint?: boolean;
   showVerifiedHint?: boolean;
+  showEmailChangedHint?: boolean;
   showResetHint?: boolean;
 };
 
@@ -32,6 +34,7 @@ export function LoginClient({
   showIdleExpired,
   showRegisteredHint,
   showVerifiedHint,
+  showEmailChangedHint,
   showResetHint,
 }: Props) {
   const router = useRouter();
@@ -70,7 +73,12 @@ export function LoginClient({
         if (session?.user?.userKind === "PLATFORM_ADMIN") {
           router.push("/platform");
         } else if (
-          session?.user?.subscriptionStatus === "PENDING_PAYMENT"
+          session?.user?.subscriptionStatus &&
+          subscriptionNeedsBillingRedirect({
+            subscriptionStatus: session.user.subscriptionStatus,
+            trialEndsAt: session.user.trialEndsAt ?? null,
+            subscriptionEndsAt: session.user.subscriptionEndsAt ?? null,
+          })
         ) {
           router.push("/billing");
         } else {
@@ -165,9 +173,13 @@ export function LoginClient({
               role="status"
               className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm"
             >
-              <p className="font-medium text-foreground">Email verified</p>
+              <p className="font-medium text-foreground">
+                {showEmailChangedHint ? "Email updated" : "Email verified"}
+              </p>
               <p className="mt-1 text-muted-foreground leading-relaxed">
-                You can now sign in with your credentials.
+                {showEmailChangedHint
+                  ? "Your new email is confirmed. Sign in with your updated address."
+                  : "You can now sign in with your credentials."}
               </p>
             </div>
           )}

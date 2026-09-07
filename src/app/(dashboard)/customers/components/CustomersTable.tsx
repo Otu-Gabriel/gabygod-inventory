@@ -122,6 +122,9 @@ export function CustomersTable() {
   const canDelete =
     session?.user?.permissions &&
     hasPermission(session.user.permissions, Permission.DELETE_CUSTOMERS);
+  const canExport =
+    session?.user?.permissions &&
+    hasPermission(session.user.permissions, Permission.EXPORT_REPORTS);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -350,6 +353,7 @@ export function CustomersTable() {
                 {extracting ? "Extracting..." : "Extract from Sales"}
               </Button>
               <div className={dashboardImportExportRowClass}>
+                {canExport && (
                 <Button
                   variant="brandOutline"
                   onClick={handleExport}
@@ -359,6 +363,7 @@ export function CustomersTable() {
                   <Download className="mr-2 h-4 w-4" />
                   {exporting ? "Exporting..." : "Export"}
                 </Button>
+                )}
                 {canCreate && (
                   <Dialog open={importOpen} onOpenChange={setImportOpen}>
                     <DialogTrigger asChild>

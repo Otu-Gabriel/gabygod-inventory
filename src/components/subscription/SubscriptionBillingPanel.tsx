@@ -36,12 +36,16 @@ export interface BillingPlan {
 export interface BillingInfo {
   subscriptionStatus: string;
   trialEndsAt: string | null;
+  subscriptionEndsAt: string | null;
+  endLabel: string;
+  daysRemaining: number | null;
   plan: BillingPlan | null;
   limits: unknown;
   onboardingModeAtSignup: string;
   plans: BillingPlan[];
   canChangePlan: boolean;
   needsPayment: boolean;
+  isFreeTier: boolean;
   organizationName: string | null;
 }
 
@@ -115,7 +119,10 @@ export function SubscriptionBillingPanel({
 
   const status = info?.subscriptionStatus ?? session?.user?.subscriptionStatus;
   const currentPlanId = info?.plan?.id ?? null;
-  const isFreeTier = info?.onboardingModeAtSignup === "FREE_TIER" && !currentPlanId;
+  const isFreeTier = info?.isFreeTier ?? false;
+  const endDate = info?.subscriptionEndsAt ?? info?.trialEndsAt ?? null;
+  const endLabel = info?.endLabel ?? "Renews";
+  const daysRemaining = info?.daysRemaining ?? null;
 
   const content = (
     <div className="space-y-6">
@@ -126,15 +133,46 @@ export function SubscriptionBillingPanel({
             {formatStatus(status)}
           </Badge>
         </div>
-        {info?.trialEndsAt && (
+        {endDate ? (
+          <div
+            className={cn(
+              "rounded-lg border px-4 py-3 text-sm",
+              daysRemaining != null && daysRemaining <= 7 && daysRemaining >= 0
+                ? "border-amber-500/40 bg-amber-500/10"
+                : daysRemaining != null && daysRemaining < 0
+                  ? "border-destructive/40 bg-destructive/10"
+                  : "border-border bg-muted/30"
+            )}
+          >
+            <p className="font-medium text-foreground">
+              {endLabel}:{" "}
+              {new Date(endDate).toLocaleDateString(undefined, {
+                weekday: "long",
+                year: "numeric",
+                month: "long",
+                day: "numeric",
+              })}
+            </p>
+            {daysRemaining != null && (
+              <p className="mt-1 text-muted-foreground">
+                {daysRemaining < 0
+                  ? "This period has ended. Renew to restore full access."
+                  : daysRemaining === 0
+                    ? "Ends today"
+                    : daysRemaining === 1
+                      ? "1 day remaining"
+                      : `${daysRemaining} days remaining`}
+              </p>
+            )}
+          </div>
+        ) : isFreeTier ? (
           <p className="text-sm text-muted-foreground">
-            Trial ends: {new Date(info.trialEndsAt).toLocaleDateString()}
+            You are on the free tier with no subscription expiry.
           </p>
-        )}
-        {isFreeTier && (
+        ) : null}
+        {isFreeTier && endDate == null && (
           <p className="text-sm text-muted-foreground">
-            You are on the free tier. Choose a paid plan below to unlock more
-            features.
+            Choose a paid plan below to unlock more features.
           </p>
         )}
         {!info?.canChangePlan && (info?.plans?.length ?? 0) > 0 && (

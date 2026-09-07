@@ -241,7 +241,7 @@ export default function RegisterPage() {
       if (errors.password && password) {
         setPasswordValidation(validatePassword(password));
       }
-      setError("Please fix the highlighted fields below.");
+      setError("Please fix the highlighted fields.");
       return;
     }
 

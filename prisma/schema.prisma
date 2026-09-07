@@ -111,6 +111,8 @@ model Organization {
   onboardingModeAtSignup   RegistrationMode
   subscriptionStatus       SubscriptionStatus   @default(PENDING_PAYMENT)
   trialEndsAt              DateTime?
+  /// End of the current paid billing period (or grace extension after failed renewal)
+  subscriptionEndsAt       DateTime?
   planId                   String?
   plan                     Plan?                @relation(fields: [planId], references: [id], onDelete: SetNull)
   paystackCustomerCode     String?
@@ -209,6 +211,7 @@ model SubscriptionPayment {
   organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   paystackReference  String       @unique
   paystackAccessCode String?
+  verifyToken        String?
   amount             Int
   currency           String       @default("GHS")
   status             String       @default("pending")
@@ -220,6 +223,7 @@ model SubscriptionPayment {
 
   @@index([organizationId])
   @@index([status])
+  @@index([verifyToken])
 }
 
 model User {
@@ -234,6 +238,8 @@ model User {
   organizationId      String?
   organization        Organization?        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   emailVerifiedAt     DateTime?
+  /// New address awaiting confirmation before it replaces `email`
+  pendingEmail               String?   @unique
   emailVerificationToken     String?   @unique
   emailVerificationExpires   DateTime?
   passwordResetToken         String?   @unique

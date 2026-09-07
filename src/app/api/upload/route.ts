@@ -3,6 +3,7 @@ import { v2 as cloudinary } from "cloudinary";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { validateImageUpload } from "@/lib/file-upload-limits";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -33,6 +34,11 @@ export async function POST(request: NextRequest) {
         { error: "No file provided" },
         { status: 400 }
       );
+    }
+
+    const validation = validateImageUpload(file);
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
     }
 
     const bytes = await file.arrayBuffer();

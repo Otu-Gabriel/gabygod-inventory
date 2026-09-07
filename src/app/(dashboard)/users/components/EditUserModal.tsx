@@ -24,6 +24,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Permission, Role } from "@prisma/client";
 import { permissionGroups, formatPermissionLabel } from "@/lib/permission-groups";
+import { toast } from "sonner";
 
 interface User {
   id: string;
@@ -102,15 +103,23 @@ export function EditUserModal({
       });
 
       if (response.ok) {
+        const data = await response.json();
+        if (data.emailChangePending) {
+          toast.success("Email change requested", {
+            description: `A confirmation link was sent to ${email}. The user's current email stays active until they confirm.`,
+          });
+        } else {
+          toast.success("User updated");
+        }
         onOpenChange(false);
         onUserUpdated?.();
       } else {
         const error = await response.json();
-        alert(error.error || "Failed to update user");
+        toast.error(error.error || "Failed to update user");
       }
     } catch (error) {
       console.error("Error updating user:", error);
-      alert("Failed to update user");
+      toast.error("Failed to update user");
     } finally {
       setLoading(false);
     }

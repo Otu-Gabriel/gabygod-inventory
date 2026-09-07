@@ -6,8 +6,10 @@ import {
   generatePaymentReference,
   initializeTransaction,
 } from "@/lib/paystack";
-import { Role, SubscriptionStatus } from "@prisma/client";
+import { Role } from "@prisma/client";
 import { resolveTargetPlan } from "@/lib/subscription-payment";
+import { generateSubscriptionVerifyToken } from "@/lib/subscription-verify-token";
+import { buildTenantSubscriptionSummary } from "@/lib/subscription-lifecycle";
 
 export async function POST(request: NextRequest) {
   try {
@@ -55,7 +57,8 @@ export async function POST(request: NextRequest) {
 
     const isPlanChange = targetPlan.id !== org.planId;
     const reference = generatePaymentReference("sub");
-    const callbackUrl = `${process.env.NEXTAUTH_URL}/billing/complete?reference=${reference}`;
+    const verifyToken = generateSubscriptionVerifyToken();
+    const callbackUrl = `${process.env.NEXTAUTH_URL}/billing/complete?reference=${encodeURIComponent(reference)}&token=${encodeURIComponent(verifyToken)}`;
 
     const paystack = await initializeTransaction({
       email: session.user.email,
@@ -75,6 +78,7 @@ export async function POST(request: NextRequest) {
         organizationId: org.id,
         paystackReference: reference,
         paystackAccessCode: paystack.access_code,
+        verifyToken,
         amount: targetPlan.amount,
         currency: targetPlan.currency,
         planId: targetPlan.id,
@@ -133,21 +137,29 @@ export async function GET() {
     },
   });
 
+  const summary = await buildTenantSubscriptionSummary(session.user.organizationId);
+  if (!summary) {
+    return NextResponse.json({ error: "Organization not found" }, { status: 404 });
+  }
+
   const canChangePlan = session.user.role === Role.ADMIN;
   const needsPayment =
-    org.subscriptionStatus === SubscriptionStatus.PENDING_PAYMENT ||
-    org.subscriptionStatus === SubscriptionStatus.EXPIRED ||
-    org.subscriptionStatus === SubscriptionStatus.TRIALING;
+    summary.needsBilling ||
+    summary.subscriptionStatus === "TRIALING";
 
   return NextResponse.json({
-    subscriptionStatus: org.subscriptionStatus,
-    trialEndsAt: org.trialEndsAt,
-    plan: org.plan,
+    subscriptionStatus: summary.subscriptionStatus,
+    trialEndsAt: summary.trialEndsAt,
+    subscriptionEndsAt: summary.subscriptionEndsAt,
+    endLabel: summary.endLabel,
+    daysRemaining: summary.daysRemaining,
+    plan: summary.plan,
     limits: org.limits,
-    onboardingModeAtSignup: org.onboardingModeAtSignup,
+    onboardingModeAtSignup: summary.onboardingModeAtSignup,
     plans,
     canChangePlan,
     needsPayment,
+    isFreeTier: summary.isFreeTier,
     organizationName: session.user.organizationName,
   });
 }

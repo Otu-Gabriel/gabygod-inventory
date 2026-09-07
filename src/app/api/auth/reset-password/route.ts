@@ -4,11 +4,19 @@ import {
   validatePasswordResetToken,
 } from "@/lib/password-reset";
 import { getRequestMetadata } from "@/lib/audit";
+import { enforceRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
+  const limited = enforceRateLimit(
+    request,
+    "auth:reset-password",
+    RATE_LIMITS.resetPassword
+  );
+  if (limited) return limited;
+
   const token = request.nextUrl.searchParams.get("token");
 
   if (!token) {
@@ -32,6 +40,13 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const limited = enforceRateLimit(
+      request,
+      "auth:reset-password",
+      RATE_LIMITS.resetPassword
+    );
+    if (limited) return limited;
+
     const body = await request.json();
     const { token, password } = body;
 

@@ -4,7 +4,11 @@ import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { requireLimit } from "@/lib/entitlements";
-import { saleItemLineCogs } from "@/lib/product-variations";
+import {
+  parseReportDateRange,
+  fetchSalesForReport,
+  buildFinancialMonthlyBreakdown,
+} from "@/lib/report-snapshot";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -49,51 +53,14 @@ export async function GET(request: NextRequest) {
     const reportType = searchParams.get("type") || "sales";
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
-
-    let start: Date | undefined;
-    let end: Date | undefined;
-
-    if (startDate) {
-      start = new Date(startDate);
-      start.setHours(0, 0, 0, 0);
-    }
-    if (endDate) {
-      end = new Date(endDate);
-      end.setHours(23, 59, 59, 999);
-    }
-
-    const dateFilter = start || end ? {
-      ...(start && { gte: start }),
-      ...(end && { lte: end }),
-    } : undefined;
+    const range = parseReportDateRange(startDate, endDate);
 
     let csvContent = "";
     let filename = "";
 
     switch (reportType) {
       case "sales": {
-        const sales = await prisma.sale.findMany({
-          where: {
-            organizationId: orgId,
-            ...(dateFilter && { saleDate: dateFilter }),
-          },
-          include: {
-            items: {
-              include: {
-                product: true,
-              },
-            },
-            user: {
-              select: {
-                name: true,
-                email: true,
-              },
-            },
-          },
-          orderBy: {
-            saleDate: "desc",
-          },
-        });
+        const sales = await fetchSalesForReport(orgId, range);
 
         const exportData = sales.flatMap((sale) =>
           sale.items.map((item) => ({
@@ -229,53 +196,24 @@ export async function GET(request: NextRequest) {
       }
 
       case "financial": {
-        const sales = await prisma.sale.findMany({
-          where: {
-            organizationId: orgId,
-            ...(dateFilter && { saleDate: dateFilter }),
-          },
-          include: {
-            items: {
-              include: {
-                product: true,
-              },
-            },
-          },
-        });
+        const sales = await fetchSalesForReport(orgId, range);
+        const monthlyBreakdown = buildFinancialMonthlyBreakdown(
+          sales,
+          canViewProductCost
+        );
 
-        // Group by month
-        const monthlyMap = new Map<string, { revenue: number; cost: number; profit: number }>();
-        sales.forEach((sale) => {
-          const monthKey = `${sale.saleDate.getFullYear()}-${String(sale.saleDate.getMonth() + 1).padStart(2, "0")}`;
-          const existing = monthlyMap.get(monthKey) || { revenue: 0, cost: 0, profit: 0 };
-          const saleRevenue = sale.totalAmount;
-          const saleCost = sale.items.reduce(
-            (sum, item) => sum + saleItemLineCogs(item),
-            0
-          );
-          monthlyMap.set(monthKey, {
-            revenue: existing.revenue + saleRevenue,
-            cost: existing.cost + saleCost,
-            profit: existing.profit + (saleRevenue - saleCost),
-          });
-        });
-
-        const exportDataFull = Array.from(monthlyMap.entries())
-          .map(([month, data]) => ({
-            Month: month,
-            Revenue: data.revenue,
-            ...(canViewProductCost
-              ? {
-                  Cost: data.cost,
-                  Profit: data.profit,
-                  "Profit Margin":
-                    data.revenue > 0
-                      ? ((data.profit / data.revenue) * 100).toFixed(2)
-                      : "0.00",
-                }
-              : {}),
-          }))
-          .sort((a, b) => a.Month.localeCompare(b.Month));
+        const exportDataFull = monthlyBreakdown.map((row) => ({
+          Month: row.month,
+          Revenue: row.revenue,
+          ...(canViewProductCost
+            ? {
+                Cost: row.cost ?? 0,
+                Profit: row.profit ?? 0,
+                "Profit Margin":
+                  row.margin != null ? row.margin.toFixed(2) : "0.00",
+              }
+            : {}),
+        }));
 
         csvContent = convertToCSV(
           exportDataFull,
