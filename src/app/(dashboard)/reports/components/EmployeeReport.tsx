@@ -35,19 +35,17 @@ import {
 import { RefreshCw, Trophy, UserCheck, Users, UserX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
+import {
+  PieChartLegendLayout,
+  PieCountLegendList,
+  REPORT_PIE_COLORS,
+  ScrollablePieLegend,
+} from "./report-pie-chart";
 
 interface EmployeeReportProps {
   startDate: string;
   endDate: string;
 }
-
-const COLORS = [
-  "hsl(25, 95%, 53%)",
-  "hsl(199, 55%, 38%)",
-  "hsl(25, 80%, 44%)",
-  "hsl(199, 40%, 48%)",
-  "hsl(142, 65%, 42%)",
-];
 
 export function EmployeeReport({ startDate, endDate }: EmployeeReportProps) {
   const formatCurrency = useCurrency();
@@ -316,34 +314,68 @@ export function EmployeeReport({ startDate, endDate }: EmployeeReportProps) {
           </CardHeader>
           <CardContent>
             {data.positionBreakdown && data.positionBreakdown.length > 0 ? (
-              <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
-                <PieChart>
-                  <Pie
-                    data={data.positionBreakdown}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={({ position, count }) => `${position}: ${count}`}
-                    outerRadius={REPORT_PIE_OUTER_RADIUS_SOLID}
-                    fill="hsl(25, 95%, 53%)"
-                    dataKey="count"
-                  >
-                    {data.positionBreakdown.map((entry: any, index: number) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={COLORS[index % COLORS.length]}
+              <PieChartLegendLayout
+                chart={
+                  <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
+                    <PieChart>
+                      <Pie
+                        data={data.positionBreakdown}
+                        cx="50%"
+                        cy="50%"
+                        labelLine={false}
+                        label={({ count }: { count: number }) => {
+                          const total = data.positionBreakdown.reduce(
+                            (sum: number, item: { count: number }) =>
+                              sum + item.count,
+                            0,
+                          );
+                          const percentage =
+                            total > 0
+                              ? Math.round((count / total) * 100)
+                              : 0;
+                          return percentage > 8 ? `${percentage}%` : "";
+                        }}
+                        outerRadius={REPORT_PIE_OUTER_RADIUS_SOLID}
+                        fill="hsl(25, 95%, 53%)"
+                        dataKey="count"
+                        nameKey="position"
+                        paddingAngle={2}
+                      >
+                        {data.positionBreakdown.map(
+                          (entry: { position: string }, index: number) => (
+                            <Cell
+                              key={`cell-${index}`}
+                              fill={
+                                REPORT_PIE_COLORS[index % REPORT_PIE_COLORS.length]
+                              }
+                            />
+                          ),
+                        )}
+                      </Pie>
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "hsl(var(--popover))",
+                          border: "1px solid hsl(var(--border))",
+                          borderRadius: "8px",
+                        }}
                       />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "hsl(var(--popover))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: "8px",
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
+                    </PieChart>
+                  </ResponsiveContainer>
+                }
+                legend={
+                  <ScrollablePieLegend title="Positions">
+                    <PieCountLegendList
+                      items={data.positionBreakdown.map(
+                        (entry: { position: string; count: number }) => ({
+                          label: entry.position,
+                          count: entry.count,
+                        }),
+                      )}
+                      colors={REPORT_PIE_COLORS}
+                    />
+                  </ScrollablePieLegend>
+                }
+              />
             ) : (
               <div
                 className="flex items-center justify-center text-muted-foreground"

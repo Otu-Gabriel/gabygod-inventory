@@ -10,6 +10,7 @@ import { Loader2 } from "lucide-react";
 import { validatePassword, getPasswordPolicyText } from "@/lib/password-policy";
 import { toast } from "sonner";
 import { PendingEmailChangeBanner } from "@/components/account/PendingEmailChangeBanner";
+import { TenantAccountDangerZone } from "@/components/account/TenantAccountDangerZone";
 import {
   dashboardFormCardClass,
   dashboardFormCardContentClass,
@@ -408,6 +409,8 @@ export function ProfileSettings() {
           </CardContent>
         </Card>
       )}
+
+      <TenantAccountDangerZone />
     </div>
   );
 }

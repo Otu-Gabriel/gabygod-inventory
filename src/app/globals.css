@@ -6,7 +6,10 @@
     size: auto;
   }
 
+  html,
   body {
+    height: auto !important;
+    overflow: visible !important;
     background: #fff !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -22,11 +25,38 @@
   }
 
   .snapshot-print {
-    position: absolute;
-    left: 0;
-    top: 0;
+    position: static !important;
+    left: auto;
+    top: auto;
     width: 100%;
     padding: 0;
+    overflow: visible !important;
+  }
+
+  .flex.h-screen.overflow-hidden,
+  .flex.h-screen.overflow-hidden > .flex-1.overflow-hidden,
+  main.flex-1.overflow-y-auto {
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  .snapshot-print table {
+    page-break-inside: auto;
+    width: 100%;
+  }
+
+  .snapshot-print tr {
+    page-break-inside: avoid;
+    page-break-after: auto;
+  }
+
+  .snapshot-print thead {
+    display: table-header-group;
+  }
+
+  .snapshot-print .overflow-x-auto {
+    overflow: visible !important;
   }
 
   .print\:hidden {
@@ -35,5 +65,9 @@
 
   .print\:block {
     display: block !important;
+  }
+
+  .print\:table-cell {
+    display: table-cell !important;
   }
 }

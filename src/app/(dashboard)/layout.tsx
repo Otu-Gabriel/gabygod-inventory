@@ -55,9 +55,9 @@ export default async function DashboardLayout({
 
   return (
     <SidebarProvider>
-      <div className="flex h-screen overflow-hidden">
+      <div className="flex h-screen overflow-hidden print:h-auto print:overflow-visible">
         <Sidebar />
-        <div className="flex flex-1 flex-col overflow-hidden w-full lg:w-auto">
+        <div className="flex flex-1 flex-col overflow-hidden w-full lg:w-auto print:overflow-visible print:h-auto">
           <Navbar />
           <main className="flex-1 overflow-y-auto bg-background p-3 sm:p-4 print:overflow-visible print:p-0">
             <div className="mx-auto w-full max-w-7xl print:max-w-none">{children}</div>

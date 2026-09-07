@@ -36,6 +36,8 @@ import {
   Wallet,
 } from "lucide-react";
 import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
+import { fetchReportData } from "./report-fetch";
+import { ReportLoadError } from "./ReportLoadError";
 
 interface FinancialReportProps {
   startDate: string;
@@ -46,6 +48,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
   const formatCurrency = useCurrency();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchData();
@@ -53,19 +56,15 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
 
   const fetchData = async () => {
     setLoading(true);
-    try {
-      const params = new URLSearchParams({ type: "financial" });
-      if (startDate) params.append("startDate", startDate);
-      if (endDate) params.append("endDate", endDate);
-
-      const response = await fetch(`/api/reports?${params.toString()}`);
-      const result = await response.json();
-      setData(result);
-    } catch (error) {
-      console.error("Error fetching financial report:", error);
-    } finally {
-      setLoading(false);
+    setError(null);
+    const result = await fetchReportData("financial", startDate, endDate);
+    if (result.ok) {
+      setData(result.data);
+    } else {
+      setData(null);
+      setError(result.error);
     }
+    setLoading(false);
   };
 
   if (loading) {
@@ -79,7 +78,11 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
     );
   }
 
-  if (!data) {
+  if (error) {
+    return <ReportLoadError message={error} />;
+  }
+
+  if (!data?.summary) {
     return (
       <Card>
         <CardContent className="pt-6">
@@ -89,8 +92,10 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
     );
   }
 
+  const summary = data.summary;
+  const monthlyBreakdown = data.monthlyBreakdown ?? [];
   const showCostMetrics = data.canViewProductCost === true;
-  const isProfit = showCostMetrics && data.summary.grossProfit >= 0;
+  const isProfit = showCostMetrics && summary.grossProfit >= 0;
 
   return (
     <div className="space-y-4">
@@ -110,7 +115,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
           iconClassName="bg-amber-500/15 text-amber-800 dark:bg-amber-500/25 dark:text-amber-200"
         >
           <div className={reportMetricValueClass}>
-            {formatCurrency(data.summary.totalRevenue)}
+            {formatCurrency(summary.totalRevenue)}
           </div>
         </ReportMetricCard>
         {showCostMetrics && (
@@ -121,7 +126,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
               iconClassName="bg-rose-500/15 text-rose-700 dark:bg-rose-500/25 dark:text-rose-300"
             >
               <div className={reportMetricValueClass}>
-                {formatCurrency(data.summary.totalCost)}
+                {formatCurrency(summary.totalCost)}
               </div>
             </ReportMetricCard>
             <ReportMetricCard
@@ -141,7 +146,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                     : "text-red-600 dark:text-red-400",
                 )}
               >
-                {formatCurrency(data.summary.grossProfit)}
+                {formatCurrency(summary.grossProfit)}
               </div>
               <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                 {isProfit ? (
@@ -175,7 +180,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                     : "text-red-600 dark:text-red-400",
                 )}
               >
-                {data.summary.profitMargin.toFixed(2)}%
+                {summary.profitMargin.toFixed(2)}%
               </div>
             </ReportMetricCard>
           </>
@@ -192,7 +197,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
-              <LineChart data={data.monthlyBreakdown}>
+              <LineChart data={monthlyBreakdown}>
                 <CartesianGrid
                   strokeDasharray="3 3"
                   stroke="hsl(var(--muted))"
@@ -243,7 +248,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
             </CardHeader>
             <CardContent>
               <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
-                <BarChart data={data.monthlyBreakdown}>
+                <BarChart data={monthlyBreakdown}>
                   <CartesianGrid
                     strokeDasharray="3 3"
                     stroke="hsl(var(--muted))"
@@ -266,7 +271,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                     formatter={(value: number) => formatCurrency(value)}
                   />
                   <Bar dataKey="profit" name="Profit">
-                    {data.monthlyBreakdown.map((entry: any, index: number) => (
+                    {monthlyBreakdown.map((entry: any, index: number) => (
                       <Cell
                         key={`cell-${index}`}
                         fill={
@@ -305,7 +310,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.monthlyBreakdown.map((month: any) => (
+              {monthlyBreakdown.map((month: any) => (
                 <TableRow key={month.month}>
                   <TableCell className="font-medium">{month.month}</TableCell>
                   <TableCell>{formatCurrency(month.revenue)}</TableCell>

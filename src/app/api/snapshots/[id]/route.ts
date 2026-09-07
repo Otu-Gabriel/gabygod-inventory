@@ -13,45 +13,70 @@ import type {
   FinancialSnapshotSummary,
   SalesSnapshotSummary,
 } from "@/lib/report-snapshot";
+import { parseSnapshotPaginationParams } from "@/lib/snapshot-pagination";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-function serializeSnapshot(snapshot: {
-  id: string;
+function serializeLine(line: {
+  productId: string | null;
+  sku: string;
   name: string;
-  note: string | null;
-  snapshotType: ReportSnapshotType;
-  capturedAt: Date;
-  createdAt: Date;
-  periodStart: Date | null;
-  periodEnd: Date | null;
-  periodLabel: string | null;
-  includeCost: boolean;
-  summary: unknown;
-  categoryBreakdown: unknown;
-  salesSummary: unknown;
-  financialSummary: unknown;
-  createdBy: { id: string; name: string; email: string };
-  lines: Array<{
+  category: string;
+  brandName: string | null;
+  stock: number;
+  minStock: number;
+  price: number;
+  cost: number | null;
+  unit: string;
+  stockValue: number;
+  stockCost: number | null;
+  status: string;
+}): InventorySnapshotLineData {
+  return {
+    productId: line.productId,
+    sku: line.sku,
+    name: line.name,
+    category: line.category,
+    brandName: line.brandName,
+    stock: line.stock,
+    minStock: line.minStock,
+    price: line.price,
+    cost: line.cost,
+    unit: line.unit,
+    stockValue: line.stockValue,
+    stockCost: line.stockCost,
+    status: line.status as InventorySnapshotLineData["status"],
+  };
+}
+
+function serializeSnapshot(
+  snapshot: {
     id: string;
-    productId: string | null;
-    sku: string;
     name: string;
-    category: string;
-    brandName: string | null;
-    stock: number;
-    minStock: number;
-    price: number;
-    cost: number | null;
-    unit: string;
-    stockValue: number;
-    stockCost: number | null;
-    status: string;
-  }>;
-}) {
+    note: string | null;
+    snapshotType: ReportSnapshotType;
+    capturedAt: Date;
+    createdAt: Date;
+    periodStart: Date | null;
+    periodEnd: Date | null;
+    periodLabel: string | null;
+    includeCost: boolean;
+    summary: unknown;
+    categoryBreakdown: unknown;
+    salesSummary: unknown;
+    financialSummary: unknown;
+    createdBy: { id: string; name: string; email: string };
+  },
+  options: {
+    categoryBreakdown: InventorySnapshotCategoryRow[];
+    lines: InventorySnapshotLineData[];
+    categoryBreakdownTotal: number;
+    linesTotal: number;
+  }
+) {
   return {
     id: snapshot.id,
     name: snapshot.name,
@@ -64,33 +89,18 @@ function serializeSnapshot(snapshot: {
     periodLabel: snapshot.periodLabel,
     includeCost: snapshot.includeCost,
     summary: snapshot.summary as unknown as InventorySnapshotSummary,
-    categoryBreakdown:
-      snapshot.categoryBreakdown as unknown as InventorySnapshotCategoryRow[],
+    categoryBreakdown: options.categoryBreakdown,
+    categoryBreakdownTotal: options.categoryBreakdownTotal,
+    lines: options.lines,
+    linesTotal: options.linesTotal,
     salesSummary: snapshot.salesSummary as SalesSnapshotSummary | null,
     financialSummary:
       snapshot.financialSummary as FinancialSnapshotSummary | null,
     createdBy: snapshot.createdBy,
-    lines: snapshot.lines.map(
-      (line): InventorySnapshotLineData => ({
-        productId: line.productId,
-        sku: line.sku,
-        name: line.name,
-        category: line.category,
-        brandName: line.brandName,
-        stock: line.stock,
-        minStock: line.minStock,
-        price: line.price,
-        cost: line.cost,
-        unit: line.unit,
-        stockValue: line.stockValue,
-        stockCost: line.stockCost,
-        status: line.status as InventorySnapshotLineData["status"],
-      })
-    ),
   };
 }
 
-export async function GET(_request: NextRequest, context: RouteContext) {
+export async function GET(request: NextRequest, context: RouteContext) {
   try {
     const ctx = await requireTenantSession();
     const permissions = ctx.session.user.permissions ?? [];
@@ -100,11 +110,12 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const pagination = parseSnapshotPaginationParams(request.nextUrl.searchParams);
+
     const snapshot = await prisma.inventorySnapshot.findFirst({
       where: { id, organizationId: ctx.organizationId },
       include: {
         createdBy: { select: { id: true, name: true, email: true } },
-        lines: { orderBy: [{ category: "asc" }, { name: "asc" }] },
       },
     });
 
@@ -112,8 +123,41 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Snapshot not found" }, { status: 404 });
     }
 
+    const allCategories =
+      snapshot.categoryBreakdown as unknown as InventorySnapshotCategoryRow[];
+    const categoryBreakdownTotal =
+      (snapshot.summary as InventorySnapshotSummary | null)?.totalCategories ??
+      allCategories.length;
+
+    const linesTotal = await prisma.inventorySnapshotLine.count({
+      where: { snapshotId: id },
+    });
+
+    const categoryBreakdown =
+      pagination.categoriesLimit > 0
+        ? allCategories.slice(
+            pagination.categoriesOffset,
+            pagination.categoriesOffset + pagination.categoriesLimit
+          )
+        : [];
+
+    const lineRows =
+      pagination.linesLimit > 0
+        ? await prisma.inventorySnapshotLine.findMany({
+            where: { snapshotId: id },
+            orderBy: [{ category: "asc" }, { name: "asc" }],
+            skip: pagination.linesOffset,
+            take: pagination.linesLimit,
+          })
+        : [];
+
     return NextResponse.json({
-      snapshot: serializeSnapshot(snapshot),
+      snapshot: serializeSnapshot(snapshot, {
+        categoryBreakdown,
+        lines: lineRows.map(serializeLine),
+        categoryBreakdownTotal,
+        linesTotal,
+      }),
       canDelete: userCanDeleteSnapshot(permissions),
     });
   } catch (error) {

@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { ReportPageSkeleton } from "@/components/ui/table-skeletons";
 import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
 import {
+  PieChartLegendLayout,
   REPORT_PIE_COLORS,
   ReportPieCategoryLegend,
   ReportPieTooltip,
@@ -57,6 +58,8 @@ import {
 import { TakeSnapshotDialog } from "@/app/(dashboard)/snapshots/components/TakeSnapshotDialog";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { fetchReportData } from "./report-fetch";
+import { ReportLoadError } from "./ReportLoadError";
 
 interface InventoryReportProps {
   startDate: string;
@@ -68,6 +71,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
   const formatCurrency = useCurrency();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const canCreateSnapshot =
     session?.user?.permissions &&
@@ -83,19 +87,15 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
 
   const fetchData = async () => {
     setLoading(true);
-    try {
-      const params = new URLSearchParams({ type: "inventory" });
-      if (startDate) params.append("startDate", startDate);
-      if (endDate) params.append("endDate", endDate);
-
-      const response = await fetch(`/api/reports?${params.toString()}`);
-      const result = await response.json();
-      setData(result);
-    } catch (error) {
-      console.error("Error fetching inventory report:", error);
-    } finally {
-      setLoading(false);
+    setError(null);
+    const result = await fetchReportData("inventory", startDate, endDate);
+    if (result.ok) {
+      setData(result.data);
+    } else {
+      setData(null);
+      setError(result.error);
     }
+    setLoading(false);
   };
 
   if (loading) {
@@ -112,7 +112,11 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
     );
   }
 
-  if (!data) {
+  if (error) {
+    return <ReportLoadError message={error} />;
+  }
+
+  if (!data?.summary) {
     return (
       <Card>
         <CardContent className="pt-6">
@@ -122,11 +126,12 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
     );
   }
 
+  const summary = data.summary;
   const showCostMetrics = data.canViewProductCost === true;
   const isStockProfit =
     showCostMetrics &&
-    data.summary.totalStockProfit != null &&
-    data.summary.totalStockProfit >= 0;
+    summary.totalStockProfit != null &&
+    summary.totalStockProfit >= 0;
 
   return (
     <div className="space-y-4">
@@ -167,7 +172,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
           iconClassName="bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary"
         >
           <div className={reportMetricValueClass}>
-            {data.summary.totalProducts}
+            {summary.totalProducts}
           </div>
         </ReportMetricCard>
         <ReportMetricCard
@@ -176,7 +181,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
           iconClassName="bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary"
         >
           <div className={reportMetricValueClass}>
-            {data.summary.totalCategories ?? 0}
+            {summary.totalCategories ?? 0}
           </div>
         </ReportMetricCard>
         <ReportMetricCard
@@ -185,7 +190,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
           iconClassName="bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"
         >
           <div className={reportMetricValueClass}>
-            {data.summary.totalBrands ?? 0}
+            {summary.totalBrands ?? 0}
           </div>
         </ReportMetricCard>
         <ReportMetricCard
@@ -199,7 +204,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
               "text-emerald-700 dark:text-emerald-300",
             )}
           >
-            {data.summary.inStockCount ?? 0}
+            {summary.inStockCount ?? 0}
           </div>
         </ReportMetricCard>
         <ReportMetricCard
@@ -213,7 +218,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
               "text-amber-700 dark:text-amber-400",
             )}
           >
-            {data.summary.lowStockCount}
+            {summary.lowStockCount}
           </div>
         </ReportMetricCard>
         <ReportMetricCard
@@ -227,7 +232,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
               "text-red-600 dark:text-red-400",
             )}
           >
-            {data.summary.outOfStockCount}
+            {summary.outOfStockCount}
           </div>
         </ReportMetricCard>
         <ReportMetricCard
@@ -236,7 +241,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
           iconClassName="bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary"
         >
           <div className={reportMetricValueClass}>
-            {data.summary.totalStockOnHand?.toLocaleString() ?? 0}
+            {summary.totalStockOnHand?.toLocaleString() ?? 0}
           </div>
         </ReportMetricCard>
         <ReportMetricCard
@@ -245,7 +250,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
           iconClassName="bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
         >
           <div className={reportMetricValueClass}>
-            {formatCurrency(data.summary.totalStockValue)}
+            {formatCurrency(summary.totalStockValue)}
           </div>
         </ReportMetricCard>
         {showCostMetrics && (
@@ -256,7 +261,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
               iconClassName="bg-rose-500/15 text-rose-700 dark:bg-rose-500/25 dark:text-rose-300"
             >
               <div className={reportMetricValueClass}>
-                {formatCurrency(data.summary.totalStockCost ?? 0)}
+                {formatCurrency(summary.totalStockCost ?? 0)}
               </div>
             </ReportMetricCard>
             <ReportMetricCard
@@ -276,7 +281,7 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
                     : "text-red-600 dark:text-red-400",
                 )}
               >
-                {formatCurrency(data.summary.totalStockProfit ?? 0)}
+                {formatCurrency(summary.totalStockProfit ?? 0)}
               </div>
             </ReportMetricCard>
           </>
@@ -298,8 +303,8 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
                 No category data available
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center gap-4 lg:flex-row lg:items-start">
-                <div className="w-full lg:flex-1">
+              <PieChartLegendLayout
+                chart={
                   <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
                     <PieChart>
                       <Pie
@@ -330,7 +335,9 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
                           (_entry: { category: string }, index: number) => (
                             <Cell
                               key={`cell-${index}`}
-                              fill={REPORT_PIE_COLORS[index % REPORT_PIE_COLORS.length]}
+                              fill={
+                                REPORT_PIE_COLORS[index % REPORT_PIE_COLORS.length]
+                              }
                             />
                           ),
                         )}
@@ -345,14 +352,15 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
                       />
                     </PieChart>
                   </ResponsiveContainer>
-                </div>
-
-                <ReportPieCategoryLegend
-                  items={data.categoryBreakdown}
-                  formatValue={formatCurrency}
-                  showProductCount
-                />
-              </div>
+                }
+                legend={
+                  <ReportPieCategoryLegend
+                    items={data.categoryBreakdown}
+                    formatValue={formatCurrency}
+                    showProductCount
+                  />
+                }
+              />
             )}
           </CardContent>
         </Card>

@@ -37,6 +37,13 @@ import {
 import { ReportPageSkeleton } from "@/components/ui/table-skeletons";
 import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
 import { DollarSign, ShoppingCart, BadgePercent } from "lucide-react";
+import { fetchReportData, EMPTY_SALES_SUMMARY } from "./report-fetch";
+import { ReportLoadError } from "./ReportLoadError";
+import {
+  PieChartLegendLayout,
+  REPORT_PIE_COLORS,
+  ReportPieCategoryLegend,
+} from "./report-pie-chart";
 
 interface SalesReportProps {
   startDate: string;
@@ -85,23 +92,11 @@ function PieChartTooltipContent(props: {
   );
 }
 
-const COLORS = [
-  "hsl(25, 95%, 53%)",
-  "hsl(199, 55%, 38%)",
-  "hsl(25, 80%, 44%)",
-  "hsl(199, 40%, 48%)",
-  "hsl(142, 65%, 42%)",
-  "hsl(45, 90%, 48%)",
-  "hsl(25, 70%, 62%)",
-  "hsl(199, 35%, 55%)",
-  "hsl(168, 55%, 40%)",
-  "hsl(32, 85%, 55%)",
-];
-
 export function SalesReport({ startDate, endDate }: SalesReportProps) {
   const formatCurrency = useCurrency();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchData();
@@ -109,19 +104,15 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
 
   const fetchData = async () => {
     setLoading(true);
-    try {
-      const params = new URLSearchParams({ type: "sales" });
-      if (startDate) params.append("startDate", startDate);
-      if (endDate) params.append("endDate", endDate);
-
-      const response = await fetch(`/api/reports?${params.toString()}`);
-      const result = await response.json();
-      setData(result);
-    } catch (error) {
-      console.error("Error fetching sales report:", error);
-    } finally {
-      setLoading(false);
+    setError(null);
+    const result = await fetchReportData("sales", startDate, endDate);
+    if (result.ok) {
+      setData(result.data);
+    } else {
+      setData(null);
+      setError(result.error);
     }
+    setLoading(false);
   };
 
   if (loading) {
@@ -135,6 +126,10 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
     );
   }
 
+  if (error) {
+    return <ReportLoadError message={error} />;
+  }
+
   if (!data) {
     return (
       <Card>
@@ -144,6 +139,12 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
       </Card>
     );
   }
+
+  const summary = data.summary ?? EMPTY_SALES_SUMMARY;
+  const dailySales = data.dailySales ?? [];
+  const categorySales = data.categorySales ?? [];
+  const topProducts = data.topProducts ?? [];
+  const paymentMethods = data.paymentMethods ?? [];
 
   return (
     <div className="space-y-4">
@@ -155,7 +156,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
           iconClassName="bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
         >
           <div className={reportMetricValueClass}>
-            {formatCurrency(data.summary.totalRevenue)}
+            {formatCurrency(summary.totalRevenue)}
           </div>
         </ReportMetricCard>
         <ReportMetricCard
@@ -164,7 +165,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
           iconClassName="bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"
         >
           <div className={reportMetricValueClass}>
-            {data.summary.totalOrders}
+            {summary.totalOrders}
           </div>
         </ReportMetricCard>
         <ReportMetricCard
@@ -173,7 +174,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
           iconClassName="bg-violet-500/15 text-violet-700 dark:bg-violet-500/25 dark:text-violet-300"
         >
           <div className={reportMetricValueClass}>
-            {formatCurrency(data.summary.averageOrderValue)}
+            {formatCurrency(summary.averageOrderValue)}
           </div>
         </ReportMetricCard>
       </div>
@@ -186,7 +187,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
-              <LineChart data={data.dailySales}>
+              <LineChart data={dailySales}>
                 <CartesianGrid
                   strokeDasharray="3 3"
                   stroke="hsl(var(--muted))"
@@ -231,7 +232,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {!data.categorySales || data.categorySales.length === 0 ? (
+            {!categorySales || categorySales.length === 0 ? (
               <div
                 className="flex items-center justify-center text-muted-foreground"
                 style={{ height: REPORT_CHART_HEIGHT }}
@@ -239,86 +240,57 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
                 No sales data for selected period
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center gap-4 lg:flex-row">
-                <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
-                  <PieChart>
-                    <Pie
-                      data={data.categorySales}
-                      cx="50%"
-                      cy="50%"
-                      labelLine={false}
-                      label={(entry: any) => {
-                        const total = data.categorySales.reduce(
-                          (sum: number, item: any) => sum + item.value,
-                          0,
-                        );
-                        const percentage =
-                          total > 0
-                            ? Math.round((entry.value / total) * 100)
-                            : 0;
-                        return percentage > 5 ? `${percentage}%` : "";
-                      }}
-                      outerRadius={REPORT_PIE_OUTER_RADIUS}
-                      innerRadius={REPORT_PIE_INNER_RADIUS}
-                      fill="hsl(25, 95%, 53%)"
-                      dataKey="value"
-                      paddingAngle={2}
-                    >
-                      {data.categorySales.map((entry: any, index: number) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={COLORS[index % COLORS.length]}
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      content={
-                        <PieChartTooltipContent formatter={formatCurrency} />
-                      }
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-
-                {/* Custom Legend - same style as dashboard */}
-                <div className="space-y-3 min-w-[200px]">
-                  <h4 className="text-sm font-semibold mb-2">Categories</h4>
-                  {(() => {
-                    const total = data.categorySales.reduce(
-                      (sum: number, item: any) => sum + item.value,
-                      0,
-                    );
-                    return data.categorySales.map(
-                      (entry: any, index: number) => {
-                        const percentage =
-                          total > 0
-                            ? Math.round((entry.value / total) * 100)
-                            : 0;
-                        return (
-                          <div
-                            key={entry.category || entry.name}
-                            className="flex items-center gap-3"
-                          >
-                            <div
-                              className="w-4 h-4 rounded-full flex-shrink-0"
-                              style={{
-                                backgroundColor: COLORS[index % COLORS.length],
-                              }}
-                            />
-                            <div className="flex-1 min-w-0">
-                              <div className="text-sm font-medium truncate">
-                                {entry.category || entry.name}
-                              </div>
-                              <div className="text-xs text-muted-foreground">
-                                {formatCurrency(entry.value)} ({percentage}%)
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      },
-                    );
-                  })()}
-                </div>
-              </div>
+              <PieChartLegendLayout
+                chart={
+                  <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
+                    <PieChart>
+                      <Pie
+                        data={categorySales}
+                        cx="50%"
+                        cy="50%"
+                        labelLine={false}
+                        label={(entry: any) => {
+                          const total = categorySales.reduce(
+                            (sum: number, item: any) => sum + item.value,
+                            0,
+                          );
+                          const percentage =
+                            total > 0
+                              ? Math.round((entry.value / total) * 100)
+                              : 0;
+                          return percentage > 5 ? `${percentage}%` : "";
+                        }}
+                        outerRadius={REPORT_PIE_OUTER_RADIUS}
+                        innerRadius={REPORT_PIE_INNER_RADIUS}
+                        fill="hsl(25, 95%, 53%)"
+                        dataKey="value"
+                        paddingAngle={2}
+                      >
+                        {categorySales.map((entry: any, index: number) => (
+                          <Cell
+                            key={`cell-${index}`}
+                            fill={REPORT_PIE_COLORS[index % REPORT_PIE_COLORS.length]}
+                          />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        content={
+                          <PieChartTooltipContent formatter={formatCurrency} />
+                        }
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                }
+                legend={
+                  <ReportPieCategoryLegend
+                    items={categorySales.map((entry: any) => ({
+                      category: entry.category || entry.name,
+                      value: entry.value,
+                    }))}
+                    formatValue={formatCurrency}
+                  />
+                }
+              />
             )}
           </CardContent>
         </Card>
@@ -331,7 +303,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
-              <BarChart data={data.topProducts.slice(0, 10)}>
+              <BarChart data={topProducts.slice(0, 10)}>
                 <CartesianGrid
                   strokeDasharray="3 3"
                   stroke="hsl(var(--muted))"
@@ -370,7 +342,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
-              <BarChart data={data.paymentMethods}>
+              <BarChart data={paymentMethods}>
                 <CartesianGrid
                   strokeDasharray="3 3"
                   stroke="hsl(var(--muted))"
@@ -416,7 +388,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.topProducts.slice(0, 10).map((product: any) => (
+              {topProducts.slice(0, 10).map((product: any) => (
                 <TableRow key={product.name}>
                   <TableCell className="font-medium">{product.name}</TableCell>
                   <TableCell>{product.quantity}</TableCell>

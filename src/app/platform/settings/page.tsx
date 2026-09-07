@@ -19,6 +19,7 @@ import { PLATFORM_CURRENCIES, getCurrencyMeta } from "@/lib/platform-currency";
 import type { PlatformSettingsData } from "@/lib/platform-settings";
 import { AppearanceSettings } from "@/app/(dashboard)/settings/components/AppearanceSettings";
 import { PendingEmailChangeBanner } from "@/components/account/PendingEmailChangeBanner";
+import { PlatformAccountDangerZone } from "@/components/account/PlatformAccountDangerZone";
 
 interface PlatformAccount {
   id: string;
@@ -401,6 +402,8 @@ export default function PlatformSettingsPage() {
                   </form>
                 </CardContent>
               </Card>
+
+              <PlatformAccountDangerZone />
             </>
           )}
         </TabsContent>

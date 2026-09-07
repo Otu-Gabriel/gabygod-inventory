@@ -27,6 +27,8 @@ type Props = {
   showRegisteredHint?: boolean;
   showVerifiedHint?: boolean;
   showEmailChangedHint?: boolean;
+  showAccountDeletedHint?: boolean;
+  showOrganizationClosedHint?: boolean;
   showResetHint?: boolean;
 };
 
@@ -35,6 +37,8 @@ export function LoginClient({
   showRegisteredHint,
   showVerifiedHint,
   showEmailChangedHint,
+  showAccountDeletedHint,
+  showOrganizationClosedHint,
   showResetHint,
 }: Props) {
   const router = useRouter();
@@ -156,6 +160,28 @@ export function LoginClient({
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {showAccountDeletedHint && (
+            <div
+              role="status"
+              className="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
+            >
+              <p className="font-medium text-foreground">Account deleted</p>
+              <p className="mt-1 text-muted-foreground leading-relaxed">
+                Your account has been removed and you have been signed out.
+              </p>
+            </div>
+          )}
+          {showOrganizationClosedHint && (
+            <div
+              role="status"
+              className="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
+            >
+              <p className="font-medium text-foreground">Organization closed</p>
+              <p className="mt-1 text-muted-foreground leading-relaxed">
+                The organization and all of its data have been permanently deleted.
+              </p>
+            </div>
+          )}
           {showResetHint && (
             <div
               role="status"

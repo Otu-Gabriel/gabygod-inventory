@@ -19,6 +19,13 @@ import { Clock, PieChart as PieChartIcon, BarChart3 } from "lucide-react";
 import { useCurrency } from "@/hooks/useCurrency";
 import { cn } from "@/lib/utils";
 import {
+  PieChartLegendLayout,
+  PieCategoryLegendList,
+  PIE_CHART_COLORS,
+  PIE_CHART_LEGEND_MAX_HEIGHT,
+  ScrollablePieLegend,
+} from "@/components/charts/pie-chart-legend";
+import {
   dashboardSectionCardClass,
   dashboardSectionCardHeaderClass,
   dashboardSectionCardTitleClass,
@@ -242,20 +249,6 @@ function PieChartTooltipContent(props: {
 }
 
 
-/* Brand-forward palette: orange + navy-teal + supporting accents */
-const COLORS = [
-  "hsl(25, 95%, 53%)",
-  "hsl(199, 55%, 38%)",
-  "hsl(25, 80%, 44%)",
-  "hsl(199, 40%, 48%)",
-  "hsl(142, 65%, 42%)",
-  "hsl(45, 90%, 48%)",
-  "hsl(25, 70%, 62%)",
-  "hsl(199, 35%, 55%)",
-  "hsl(168, 55%, 40%)",
-  "hsl(32, 85%, 55%)",
-];
-
 export function SalesByCategory({ data }: CategorySalesProps) {
   const formatCurrency = useCurrency();
   
@@ -302,67 +295,59 @@ export function SalesByCategory({ data }: CategorySalesProps) {
         </div>
       </CardHeader>
       <CardContent className={dashboardSectionChartContentClass}>
-        <div className="flex min-h-[152px] w-full min-w-0 flex-row items-center gap-1.5 sm:gap-2">
-          <div className="h-[152px] min-w-0 flex-[3] basis-0 sm:h-[168px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
-                <Pie
-                  data={data}
-                  dataKey="value"
-                  nameKey="category"
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  label={({ percentage }) =>
-                    percentage > 10 ? `${percentage}%` : ""
-                  }
-                  outerRadius="80%"
-                  innerRadius="52%"
-                  fill="hsl(25, 95%, 53%)"
-                  paddingAngle={2}
-                >
-                  {data.map((entry, index) => (
-                    <Cell
-                      key={`cell-${index}`}
-                      fill={COLORS[index % COLORS.length]}
-                    />
-                  ))}
-                </Pie>
-                <Tooltip
-                  content={
-                    <PieChartTooltipContent formatter={formatCurrency} />
-                  }
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="flex max-h-[168px] min-h-0 w-[30%] max-w-[5.75rem] flex-shrink-0 flex-col gap-y-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pr-0.5 sm:max-w-[6.75rem] sm:text-[0.6rem]">
-            <h4 className="text-[0.5rem] font-semibold uppercase tracking-wide text-muted-foreground sm:text-[0.5625rem]">
-              Categories
-            </h4>
-            {data.map((entry, index) => (
-              <div key={entry.category} className="flex items-start gap-1.5">
-                <div
-                  className="mt-0.5 h-2 w-2 shrink-0 rounded-full shadow-sm ring-1 ring-black/5 dark:ring-white/10"
-                  style={{ backgroundColor: COLORS[index % COLORS.length] }}
-                />
-                <div className="min-w-0 flex-1 leading-tight">
-                  <div className="break-words text-[0.5rem] font-medium text-foreground sm:text-[0.5625rem]">
-                    {entry.category}
-                  </div>
-                  <div className="text-[0.5rem] font-medium tabular-nums text-primary sm:text-[0.5625rem]">
-                    {formatCurrency(entry.value)}
-                    <span className="font-normal text-muted-foreground">
-                      {" "}
-                      ({entry.percentage}%)
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <PieChartLegendLayout
+          className="lg:items-center"
+          chart={
+            <div className="h-[152px] w-full sm:h-[168px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
+                  <Pie
+                    data={data}
+                    dataKey="value"
+                    nameKey="category"
+                    cx="50%"
+                    cy="50%"
+                    labelLine={false}
+                    label={({ percentage }) =>
+                      percentage > 10 ? `${percentage}%` : ""
+                    }
+                    outerRadius="80%"
+                    innerRadius="52%"
+                    fill="hsl(25, 95%, 53%)"
+                    paddingAngle={2}
+                  >
+                    {data.map((entry, index) => (
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={PIE_CHART_COLORS[index % PIE_CHART_COLORS.length]}
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    content={
+                      <PieChartTooltipContent formatter={formatCurrency} />
+                    }
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          }
+          legend={
+            <ScrollablePieLegend
+              title="Categories"
+              maxHeight={PIE_CHART_LEGEND_MAX_HEIGHT}
+            >
+              <PieCategoryLegendList
+                items={data.map((entry) => ({
+                  label: entry.category,
+                  value: entry.value,
+                }))}
+                formatValue={formatCurrency}
+                colors={PIE_CHART_COLORS}
+              />
+            </ScrollablePieLegend>
+          }
+        />
       </CardContent>
     </Card>
   );

@@ -98,7 +98,7 @@ export function UsersTable() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this user? This action cannot be undone.")) return;
+    if (!confirm("Remove this user's account? They will lose access immediately. Business records they created will show as \"Deleted account\".")) return;
 
     try {
       const response = await fetch(`/api/users/${id}`, {

@@ -336,6 +336,15 @@ export async function GET(request: NextRequest) {
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
+    if (error instanceof Error) {
+      const message = error.message;
+      if (
+        message.includes("not available on your plan") ||
+        message.includes("limit reached")
+      ) {
+        return NextResponse.json({ error: message }, { status: 403 });
+      }
+    }
     console.error("Error fetching report:", error);
     return NextResponse.json(
       { error: "Failed to fetch report" },

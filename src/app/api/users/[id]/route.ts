@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
-import { Permission, Role } from "@prisma/client";
+import { Permission, Role, UserKind } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
@@ -11,6 +11,7 @@ import {
   normalizeEmailAddress,
   requestPendingEmailChange,
 } from "@/lib/email-change";
+import { retireTenantUserAccount, AccountDeletionError } from "@/lib/account-deletion";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -286,8 +287,33 @@ export async function DELETE(
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    await prisma.user.delete({ where: { id: id },
-    });
+    if (user.role === Role.ADMIN) {
+      const adminCount = await prisma.user.count({
+        where: {
+          organizationId: orgId,
+          userKind: UserKind.TENANT_USER,
+          role: Role.ADMIN,
+        },
+      });
+      if (adminCount <= 1) {
+        return NextResponse.json(
+          {
+            error:
+              "Cannot delete the only administrator. Transfer the admin role first, or close the organization.",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    try {
+      await retireTenantUserAccount(user.id);
+    } catch (error) {
+      if (error instanceof AccountDeletionError) {
+        return NextResponse.json({ error: error.message }, { status: error.status });
+      }
+      throw error;
+    }
 
     // Log audit
     const metadata = getRequestMetadata(request);

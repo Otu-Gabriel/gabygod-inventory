@@ -1,20 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatDate } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ArrowLeft,
   Download,
@@ -26,11 +17,11 @@ import {
 import { toast } from "sonner";
 import { SnapshotSummaryCards } from "./SnapshotSummaryCards";
 import { CombinedSnapshotSummaryCards } from "./CombinedSnapshotSummaryCards";
-import { SnapshotDetailSkeleton } from "@/components/ui/table-skeletons";
 import {
-  dashboardSectionCardClass,
-  dashboardSectionTableContentClass,
-} from "@/lib/dashboard-card";
+  SnapshotInventoryTables,
+  type SnapshotInventoryTablesHandle,
+} from "./SnapshotInventoryTables";
+import { SnapshotDetailSkeleton } from "@/components/ui/table-skeletons";
 import type {
   InventorySnapshotCategoryRow,
   InventorySnapshotLineData,
@@ -55,27 +46,25 @@ interface SnapshotDetail {
   includeCost: boolean;
   summary: InventorySnapshotSummary;
   categoryBreakdown: InventorySnapshotCategoryRow[];
+  categoryBreakdownTotal: number;
   salesSummary: SalesSnapshotSummary | null;
   financialSummary: FinancialSnapshotSummary | null;
   lines: InventorySnapshotLineData[];
+  linesTotal: number;
   createdBy: { id: string; name: string; email: string };
-}
-
-function formatStatus(status: string) {
-  return status
-    .replaceAll("_", " ")
-    .toLowerCase()
-    .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 export function SnapshotDetailClient({ snapshotId }: SnapshotDetailClientProps) {
   const router = useRouter();
   const formatCurrency = useCurrency();
+  const inventoryTablesRef = useRef<SnapshotInventoryTablesHandle>(null);
   const [loading, setLoading] = useState(true);
   const [snapshot, setSnapshot] = useState<SnapshotDetail | null>(null);
   const [compareTargetId, setCompareTargetId] = useState<string | null>(null);
   const [canDelete, setCanDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [preparingPrint, setPreparingPrint] = useState(false);
+  const [expandAllForPrint, setExpandAllForPrint] = useState(false);
 
   const loadSnapshot = useCallback(async () => {
     setLoading(true);
@@ -116,10 +105,34 @@ export function SnapshotDetailClient({ snapshotId }: SnapshotDetailClientProps) 
     loadSnapshot();
   }, [loadSnapshot]);
 
+  useEffect(() => {
+    const resetPrintState = () => setExpandAllForPrint(false);
+    window.addEventListener("afterprint", resetPrintState);
+    return () => window.removeEventListener("afterprint", resetPrintState);
+  }, []);
+
   const compareHref = useMemo(() => {
     if (!compareTargetId) return `/snapshots/compare?from=${snapshotId}`;
     return `/snapshots/compare?from=${snapshotId}&to=${compareTargetId}`;
   }, [compareTargetId, snapshotId]);
+
+  const handlePrint = async () => {
+    setPreparingPrint(true);
+    try {
+      await inventoryTablesRef.current?.ensureAllLoaded();
+      setExpandAllForPrint(true);
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+      window.print();
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to prepare print view"
+      );
+    } finally {
+      setPreparingPrint(false);
+    }
+  };
 
   const handleDelete = async () => {
     if (!snapshot) return;
@@ -162,6 +175,22 @@ export function SnapshotDetailClient({ snapshotId }: SnapshotDetailClientProps) 
       }`
     : `${formatDate(snapshot.capturedAt)} · ${snapshot.createdBy.name}`;
 
+  const inventoryTables = (
+    <SnapshotInventoryTables
+      ref={inventoryTablesRef}
+      snapshotId={snapshotId}
+      includeCost={snapshot.includeCost}
+      formatCurrency={formatCurrency}
+      totalCategories={
+        snapshot.categoryBreakdownTotal ?? snapshot.summary.totalCategories
+      }
+      totalProducts={snapshot.linesTotal ?? snapshot.summary.totalProducts}
+      initialCategories={snapshot.categoryBreakdown}
+      initialLines={snapshot.lines}
+      expandAll={expandAllForPrint}
+    />
+  );
+
   return (
     <div className="snapshot-print space-y-4">
       <div className="flex flex-col gap-3 print:hidden sm:flex-row sm:items-start sm:justify-between">
@@ -183,9 +212,13 @@ export function SnapshotDetailClient({ snapshotId }: SnapshotDetailClientProps) 
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => window.print()}>
-            <Printer className="mr-2 h-4 w-4" />
-            Print
+          <Button variant="outline" onClick={handlePrint} disabled={preparingPrint}>
+            {preparingPrint ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Printer className="mr-2 h-4 w-4" />
+            )}
+            {preparingPrint ? "Preparing…" : "Print"}
           </Button>
           <Button variant="outline" onClick={() => {
             window.location.href = `/api/snapshots/${snapshotId}/export`;
@@ -239,6 +272,8 @@ export function SnapshotDetailClient({ snapshotId }: SnapshotDetailClientProps) 
               formatCurrency={formatCurrency}
             />
           </section>
+
+          {inventoryTables}
         </>
       ) : (
         <>
@@ -248,79 +283,7 @@ export function SnapshotDetailClient({ snapshotId }: SnapshotDetailClientProps) 
             formatCurrency={formatCurrency}
           />
 
-          <Card className={dashboardSectionCardClass}>
-            <CardHeader>
-              <CardTitle className="text-sm">By category</CardTitle>
-            </CardHeader>
-            <CardContent className={dashboardSectionTableContentClass}>
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Category</TableHead>
-                      <TableHead>Products</TableHead>
-                      <TableHead>Units</TableHead>
-                      <TableHead>Stock Value</TableHead>
-                      {snapshot.includeCost && <TableHead>Stock Cost</TableHead>}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {snapshot.categoryBreakdown.map((row) => (
-                      <TableRow key={row.category}>
-                        <TableCell className="font-medium">{row.category}</TableCell>
-                        <TableCell>{row.count}</TableCell>
-                        <TableCell>{row.units.toLocaleString()}</TableCell>
-                        <TableCell>{formatCurrency(row.value)}</TableCell>
-                        {snapshot.includeCost && (
-                          <TableCell>{formatCurrency(row.cost ?? 0)}</TableCell>
-                        )}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className={dashboardSectionCardClass}>
-            <CardHeader>
-              <CardTitle className="text-sm">
-                Products ({snapshot.lines.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className={dashboardSectionTableContentClass}>
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Product</TableHead>
-                      <TableHead className="hidden md:table-cell">SKU</TableHead>
-                      <TableHead className="hidden lg:table-cell">Category</TableHead>
-                      <TableHead>Stock</TableHead>
-                      <TableHead className="hidden sm:table-cell">Value</TableHead>
-                      <TableHead className="hidden sm:table-cell">Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {snapshot.lines.map((line) => (
-                      <TableRow key={`${line.sku}-${line.name}`}>
-                        <TableCell className="font-medium">{line.name}</TableCell>
-                        <TableCell className="hidden md:table-cell">{line.sku}</TableCell>
-                        <TableCell className="hidden lg:table-cell">{line.category}</TableCell>
-                        <TableCell>{line.stock.toLocaleString()}</TableCell>
-                        <TableCell className="hidden sm:table-cell">
-                          {formatCurrency(line.stockValue)}
-                        </TableCell>
-                        <TableCell className="hidden sm:table-cell">
-                          {formatStatus(line.status)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
+          {inventoryTables}
         </>
       )}
     </div>

@@ -1,20 +1,14 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import {
+  PieCategoryLegendList,
+  PIE_CHART_COLORS,
+  ScrollablePieLegend,
+} from "@/components/charts/pie-chart-legend";
 
 /** Shared palette for report pie charts. */
-export const REPORT_PIE_COLORS = [
-  "hsl(25, 95%, 53%)",
-  "hsl(199, 55%, 38%)",
-  "hsl(25, 80%, 44%)",
-  "hsl(199, 40%, 48%)",
-  "hsl(142, 65%, 42%)",
-  "hsl(45, 90%, 48%)",
-  "hsl(25, 70%, 62%)",
-  "hsl(199, 35%, 55%)",
-  "hsl(168, 55%, 40%)",
-  "hsl(32, 85%, 55%)",
-];
+export const REPORT_PIE_COLORS = PIE_CHART_COLORS;
 
 /** Tooltip styles that work in light and dark mode. */
 export const CHART_TOOLTIP_STYLE = {
@@ -101,35 +95,25 @@ export function ReportPieCategoryLegend(props: {
     showProductCount = false,
   } = props;
 
-  const total = items.reduce((sum, item) => sum + item.value, 0);
-
   return (
-    <div className="w-full space-y-3 lg:min-w-[200px] lg:flex-1">
-      <h4 className="mb-2 text-sm font-semibold">{title}</h4>
-      {items.map((entry, index) => {
-        const percentage =
-          total > 0 ? Math.round((entry.value / total) * 100) : 0;
-
-        return (
-          <div key={entry.category} className="flex items-center gap-3">
-            <div
-              className="h-4 w-4 shrink-0 rounded-full"
-              style={{
-                backgroundColor: REPORT_PIE_COLORS[index % REPORT_PIE_COLORS.length],
-              }}
-            />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">{entry.category}</div>
-              <div className="text-xs text-muted-foreground">
-                {formatValue(entry.value)} ({percentage}%)
-                {showProductCount && entry.count != null
-                  ? ` · ${entry.count.toLocaleString()} product${entry.count === 1 ? "" : "s"}`
-                  : null}
-              </div>
-            </div>
-          </div>
-        );
-      })}
-    </div>
+    <ScrollablePieLegend title={title}>
+      <PieCategoryLegendList
+        items={items.map((item) => ({
+          label: item.category,
+          value: item.value,
+          count: item.count,
+        }))}
+        formatValue={formatValue}
+        showProductCount={showProductCount}
+        colors={REPORT_PIE_COLORS}
+      />
+    </ScrollablePieLegend>
   );
 }
+
+export {
+  PieChartLegendLayout,
+  ScrollablePieLegend,
+  PieCategoryLegendList,
+  PieCountLegendList,
+} from "@/components/charts/pie-chart-legend";

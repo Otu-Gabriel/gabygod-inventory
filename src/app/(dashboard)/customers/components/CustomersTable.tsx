@@ -25,6 +25,7 @@ import {
   dashboardSectionCardTitleClass,
   dashboardImportExportRowClass,
   dashboardTableCardHeaderClass,
+  dashboardToolbarActionsClass,
   dashboardFilteredTableContentClass,
   dashboardTableFiltersClass,
   dashboardTableFilterSearchClass,
@@ -334,10 +335,10 @@ export function CustomersTable() {
                 Search, filter, and manage customer records
               </p>
             </div>
-            <div className="flex w-full flex-col gap-2 lg:w-auto lg:items-end">
+            <div className={dashboardToolbarActionsClass}>
               {canCreate && (
                 <AddCustomerModal onSuccess={fetchCustomers}>
-                  <Button className="w-full lg:w-auto">
+                  <Button className="w-full sm:w-auto">
                     <Plus className="mr-2 h-4 w-4" />
                     Add Customer
                   </Button>
@@ -347,7 +348,7 @@ export function CustomersTable() {
                 variant="outline"
                 onClick={handleExtract}
                 disabled={extracting}
-                className="w-full lg:w-auto"
+                className="w-full sm:w-auto"
                 title="Extract customers from existing sales"
               >
                 {extracting ? "Extracting..." : "Extract from Sales"}
