@@ -9,14 +9,28 @@ import { TenantAccessError } from "@/lib/tenant";
 
 export const PAST_DUE_GRACE_DAYS = 7;
 
+export type SubscriptionDateInput = Date | string | null | undefined;
+
 export type SubscriptionOrgSnapshot = {
   subscriptionStatus: SubscriptionStatus;
-  trialEndsAt: Date | null;
-  subscriptionEndsAt: Date | null;
+  trialEndsAt: SubscriptionDateInput;
+  subscriptionEndsAt: SubscriptionDateInput;
   onboardingModeAtSignup?: RegistrationMode;
   planId?: string | null;
   plan?: Pick<Plan, "interval"> | null;
 };
+
+/** JWT/session values may be ISO strings; normalize before comparisons. */
+export function coerceSubscriptionDate(
+  value: SubscriptionDateInput
+): Date | null {
+  if (value == null) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
 export function computeSubscriptionPeriodEnd(
   from: Date,
@@ -42,25 +56,35 @@ export function addGraceDays(from: Date, days = PAST_DUE_GRACE_DAYS): Date {
  */
 export function resolveSubscriptionEndDate(
   org: SubscriptionOrgSnapshot,
-  lastPaidAt?: Date | null
+  lastPaidAt?: SubscriptionDateInput
 ): Date | null {
+  const trialEndsAt = coerceSubscriptionDate(org.trialEndsAt);
+  const subscriptionEndsAt = coerceSubscriptionDate(org.subscriptionEndsAt);
+  const paidAt = coerceSubscriptionDate(lastPaidAt);
+
   if (
     org.subscriptionStatus === SubscriptionStatus.TRIALING &&
-    org.trialEndsAt
+    trialEndsAt
   ) {
-    return org.trialEndsAt;
-  }
-
-  if (org.subscriptionEndsAt) {
-    return org.subscriptionEndsAt;
+    return trialEndsAt;
   }
 
   if (
     org.subscriptionStatus === SubscriptionStatus.ACTIVE &&
-    lastPaidAt &&
+    paidAt &&
     org.plan?.interval
   ) {
-    return computeSubscriptionPeriodEnd(lastPaidAt, org.plan.interval);
+    const paidPeriodEnd = computeSubscriptionPeriodEnd(paidAt, org.plan.interval);
+    if (
+      !subscriptionEndsAt ||
+      paidPeriodEnd.getTime() > subscriptionEndsAt.getTime()
+    ) {
+      return paidPeriodEnd;
+    }
+  }
+
+  if (subscriptionEndsAt) {
+    return subscriptionEndsAt;
   }
 
   return null;

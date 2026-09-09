@@ -18,7 +18,6 @@ import { Grid3x3 } from "lucide-react";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
 import { SYSTEM_NAME } from "@/lib/branding";
 import { cn } from "@/lib/utils";
-import { subscriptionNeedsBillingRedirect } from "@/lib/subscription-lifecycle";
 
 const EMAIL_NOT_VERIFIED_ERROR = "EMAIL_NOT_VERIFIED";
 
@@ -76,16 +75,8 @@ export function LoginClient({
         const session = await getSession();
         if (session?.user?.userKind === "PLATFORM_ADMIN") {
           router.push("/platform");
-        } else if (
-          session?.user?.subscriptionStatus &&
-          subscriptionNeedsBillingRedirect({
-            subscriptionStatus: session.user.subscriptionStatus,
-            trialEndsAt: session.user.trialEndsAt ?? null,
-            subscriptionEndsAt: session.user.subscriptionEndsAt ?? null,
-          })
-        ) {
-          router.push("/billing");
         } else {
+          // Let server layouts read fresh org subscription state (incl. last payment).
           router.push("/");
         }
         router.refresh();

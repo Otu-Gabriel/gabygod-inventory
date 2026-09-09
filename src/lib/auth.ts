@@ -108,12 +108,22 @@ export const authOptions: NextAuthOptions = {
         token.organizationId = user.organizationId ?? null;
         token.organizationName = user.organizationName ?? null;
         token.subscriptionStatus = user.subscriptionStatus ?? null;
-        token.trialEndsAt = user.trialEndsAt ?? null;
-        token.subscriptionEndsAt = user.subscriptionEndsAt ?? null;
+        token.trialEndsAt =
+          user.trialEndsAt instanceof Date
+            ? user.trialEndsAt.toISOString()
+            : user.trialEndsAt ?? null;
+        token.subscriptionEndsAt =
+          user.subscriptionEndsAt instanceof Date
+            ? user.subscriptionEndsAt.toISOString()
+            : user.subscriptionEndsAt ?? null;
         token.emailVerified = Boolean(user.emailVerified);
       }
 
-      if (trigger === "update" && token.organizationId) {
+      if (
+        token.organizationId &&
+        token.userKind === UserKind.TENANT_USER &&
+        (trigger === "update" || !user)
+      ) {
         const org = await prisma.organization.findUnique({
           where: { id: token.organizationId as string },
           select: {
@@ -125,8 +135,8 @@ export const authOptions: NextAuthOptions = {
         });
         if (org) {
           token.subscriptionStatus = org.subscriptionStatus;
-          token.subscriptionEndsAt = org.subscriptionEndsAt;
-          token.trialEndsAt = org.trialEndsAt;
+          token.subscriptionEndsAt = org.subscriptionEndsAt?.toISOString() ?? null;
+          token.trialEndsAt = org.trialEndsAt?.toISOString() ?? null;
           token.organizationName = org.name;
         }
       }
