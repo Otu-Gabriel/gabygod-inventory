@@ -156,9 +156,9 @@ export const authOptions: NextAuthOptions = {
           (token.organizationName as string) ?? null;
         session.user.subscriptionStatus =
           (token.subscriptionStatus as SubscriptionStatus) ?? null;
-        session.user.trialEndsAt = (token.trialEndsAt as Date | null) ?? null;
+        session.user.trialEndsAt = (token.trialEndsAt as string | null) ?? null;
         session.user.subscriptionEndsAt =
-          (token.subscriptionEndsAt as Date | null) ?? null;
+          (token.subscriptionEndsAt as string | null) ?? null;
         session.user.emailVerified = Boolean(token.emailVerified);
       }
       return session;

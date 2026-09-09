@@ -14,8 +14,9 @@ declare module "next-auth" {
       organizationId: string | null;
       organizationName: string | null;
       subscriptionStatus: SubscriptionStatus | null;
-      trialEndsAt: Date | null;
-      subscriptionEndsAt: Date | null;
+      /** ISO string in JWT-backed sessions (use coerceSubscriptionDate when comparing). */
+      trialEndsAt: string | null;
+      subscriptionEndsAt: string | null;
       emailVerified: boolean;
     };
   }
@@ -48,8 +49,8 @@ declare module "next-auth/jwt" {
     organizationId: string | null;
     organizationName: string | null;
     subscriptionStatus: SubscriptionStatus | null;
-    trialEndsAt: Date | null;
-    subscriptionEndsAt: Date | null;
+    trialEndsAt: string | null;
+    subscriptionEndsAt: string | null;
     emailVerified: boolean;
   }
 }
