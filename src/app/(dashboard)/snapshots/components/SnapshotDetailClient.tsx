@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/confirm/ConfirmProvider";
 import { SnapshotSummaryCards } from "./SnapshotSummaryCards";
 import { CombinedSnapshotSummaryCards } from "./CombinedSnapshotSummaryCards";
 import {
@@ -56,6 +57,7 @@ interface SnapshotDetail {
 
 export function SnapshotDetailClient({ snapshotId }: SnapshotDetailClientProps) {
   const router = useRouter();
+  const confirm = useConfirm();
   const formatCurrency = useCurrency();
   const inventoryTablesRef = useRef<SnapshotInventoryTablesHandle>(null);
   const [loading, setLoading] = useState(true);
@@ -136,7 +138,13 @@ export function SnapshotDetailClient({ snapshotId }: SnapshotDetailClientProps) 
 
   const handleDelete = async () => {
     if (!snapshot) return;
-    if (!confirm(`Delete snapshot "${snapshot.name}"?`)) return;
+    const ok = await confirm({
+      title: "Delete snapshot?",
+      description: `"${snapshot.name}" will be permanently removed. This action cannot be undone.`,
+      confirmLabel: "Delete",
+      variant: "destructive",
+    });
+    if (!ok) return;
 
     setDeleting(true);
     try {

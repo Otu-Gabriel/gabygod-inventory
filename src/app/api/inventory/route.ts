@@ -15,6 +15,7 @@ import {
   stripCostsFromVariationsInput,
   redactProductCostFields,
 } from "@/lib/product-cost-access";
+import { inventoryCreateErrorMessage } from "@/lib/inventory-product-errors";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -255,9 +256,30 @@ export async function POST(request: NextRequest) {
       canEditCost ? variations : stripCostsFromVariationsInput(variations)
     );
 
-    if (!name || !sku || !categoryId || normalizedVariations.length === 0) {
+    if (!name || !String(name).trim()) {
       return NextResponse.json(
-        { error: "Missing required fields" },
+        { error: "Product name is required" },
+        { status: 400 }
+      );
+    }
+    if (!sku || !String(sku).trim()) {
+      return NextResponse.json(
+        { error: "SKU is required" },
+        { status: 400 }
+      );
+    }
+    if (!categoryId) {
+      return NextResponse.json(
+        { error: "Category is required" },
+        { status: 400 }
+      );
+    }
+    if (normalizedVariations.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            "At least one valid variation is required (name, base units, and price).",
+        },
         { status: 400 }
       );
     }
@@ -348,10 +370,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
     console.error("Error creating product:", error);
-    return NextResponse.json(
-      { error: "Failed to create product" },
-      { status: 500 }
-    );
+    const message = inventoryCreateErrorMessage(error);
+    const status =
+      error instanceof Error &&
+      (message.toLowerCase().includes("plan limit") ||
+        message.toLowerCase().includes("not available on your plan"))
+        ? 403
+        : 400;
+    return NextResponse.json({ error: message }, { status });
   }
 }
 

@@ -22,6 +22,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/confirm/ConfirmProvider";
 import { TakeSnapshotDialog } from "./TakeSnapshotDialog";
 import { SnapshotsListSkeleton } from "@/components/ui/table-skeletons";
 import {
@@ -63,6 +64,7 @@ function compareHref(snapshot: SnapshotListItem, snapshots: SnapshotListItem[]) 
 }
 
 export function SnapshotsPageClient() {
+  const confirm = useConfirm();
   const [loading, setLoading] = useState(true);
   const [snapshots, setSnapshots] = useState<SnapshotListItem[]>([]);
   const [canCreate, setCanCreate] = useState(false);
@@ -92,7 +94,13 @@ export function SnapshotsPageClient() {
   }, []);
 
   const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Delete snapshot "${name}"? This cannot be undone.`)) return;
+    const ok = await confirm({
+      title: "Delete snapshot?",
+      description: `"${name}" will be permanently removed. This action cannot be undone.`,
+      confirmLabel: "Delete",
+      variant: "destructive",
+    });
+    if (!ok) return;
 
     setDeletingId(id);
     try {

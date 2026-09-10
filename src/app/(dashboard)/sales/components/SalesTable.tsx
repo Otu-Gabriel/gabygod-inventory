@@ -23,6 +23,9 @@ import { EditSaleModal } from "./EditSaleModal";
 import { saleItemLineCogs } from "@/lib/product-variations";
 import { formatSaleNumberShort } from "@/lib/sale-number";
 import { DataTableSkeleton } from "@/components/ui/table-skeletons";
+import { useConfirm } from "@/components/confirm/ConfirmProvider";
+import { toast } from "sonner";
+import { readApiError } from "@/lib/api-errors";
 import {
   dashboardSectionCardClass,
   dashboardSectionCardHeaderClass,
@@ -100,6 +103,7 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
   ) => {
     const formatCurrency = useCurrency();
     const { data: session } = useSession();
+    const confirm = useConfirm();
     const [sales, setSales] = useState<Sale[]>([]);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
@@ -148,8 +152,16 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
       }
     };
 
-    const handleDelete = async (id: string) => {
-      if (!confirm("Are you sure you want to delete this sale?")) return;
+    const handleDelete = async (id: string, saleNumber?: string) => {
+      const ok = await confirm({
+        title: "Delete sale?",
+        description: saleNumber
+          ? `Sale ${saleNumber} will be permanently removed. Stock and related records may be affected.`
+          : "This sale will be permanently removed. Stock and related records may be affected.",
+        confirmLabel: "Delete",
+        variant: "destructive",
+      });
+      if (!ok) return;
 
       try {
         const response = await fetch(`/api/sales/${id}`, {
@@ -157,11 +169,14 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
         });
 
         if (response.ok) {
+          toast.success("Sale deleted");
           fetchSales();
           onSaleChanged?.();
+        } else {
+          toast.error(await readApiError(response, "Failed to delete sale"));
         }
-      } catch (error) {
-        console.error("Error deleting sale:", error);
+      } catch {
+        toast.error("Failed to delete sale. Check your connection and try again.");
       }
     };
 
@@ -312,7 +327,7 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => handleDelete(sale.id)}
+                            onClick={() => handleDelete(sale.id, sale.saleNumber)}
                             title="Delete Sale"
                           >
                             <Trash2 className="h-4 w-4 text-primary" />

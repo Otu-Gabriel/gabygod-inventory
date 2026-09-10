@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label";
 
 import { Loader2 } from "lucide-react";
 import { ProductCategoryBrandFields } from "./ProductCategoryBrandFields";
+import { ProductImagePicker } from "./ProductImagePicker";
 
 import {
 
@@ -189,6 +190,8 @@ export function EditItemModal({
 
   const [imagePreview, setImagePreview] = useState<string | null>(null);
 
+  const [imageRemoved, setImageRemoved] = useState(false);
+
   const [skuManuallyEdited, setSkuManuallyEdited] = useState(false);
 
 
@@ -208,6 +211,8 @@ export function EditItemModal({
     setImageFile(null);
 
     setImagePreview(null);
+
+    setImageRemoved(false);
 
     setSkuManuallyEdited(false);
 
@@ -271,7 +276,14 @@ export function EditItemModal({
 
 
 
-        setBrands(list);
+        setBrands((prev) => {
+          const merged = new Map<string, Brand>();
+          for (const brand of list) merged.set(brand.id, brand);
+          for (const brand of prev) merged.set(brand.id, brand);
+          return Array.from(merged.values()).sort((a, b) =>
+            a.name.localeCompare(b.name)
+          );
+        });
 
         return list;
 
@@ -433,6 +445,8 @@ export function EditItemModal({
 
         setImageFile(null);
 
+        setImageRemoved(false);
+
         setSkuManuallyEdited(true);
 
       } catch (error) {
@@ -497,44 +511,38 @@ export function EditItemModal({
 
 
 
-  const handleCategoryChange = (value: string) => {
-
-    userChangedCategoryRef.current = true;
+  const handleCategoryChange = (
+    value: string,
+    options?: { created?: boolean }
+  ) => {
+    if (!options?.created) {
+      userChangedCategoryRef.current = true;
+    }
 
     setFormData((prev) => ({
-
       ...prev,
-
       categoryId: value,
-
-      brandId: "",
-
+      brandId: options?.created ? prev.brandId : "",
     }));
-
   };
 
 
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageSelect = (file: File) => {
+    setImageFile(file);
+    setImageRemoved(false);
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setImagePreview(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
 
-    const file = e.target.files?.[0];
-
-    if (file) {
-
-      setImageFile(file);
-
-      const reader = new FileReader();
-
-      reader.onloadend = () => {
-
-        setImagePreview(reader.result as string);
-
-      };
-
-      reader.readAsDataURL(file);
-
-    }
-
+  const handleImageRemove = () => {
+    setImageFile(null);
+    setImagePreview(null);
+    setImageRemoved(true);
+    setFormData((prev) => ({ ...prev, imageUrl: "" }));
   };
 
 
@@ -745,10 +753,12 @@ export function EditItemModal({
 
 
 
-      if (imageUrl) {
-
+      if (imageFile) {
         payload.imageUrl = imageUrl;
-
+      } else if (imageRemoved) {
+        payload.imageUrl = null;
+      } else if (imageUrl) {
+        payload.imageUrl = imageUrl;
       }
 
 
@@ -938,10 +948,22 @@ export function EditItemModal({
               brands={brands}
               onCategoryChange={handleCategoryChange}
               onBrandChange={(value) =>
-                setFormData({ ...formData, brandId: value })
+                setFormData((prev) => ({ ...prev, brandId: value }))
               }
               onCategoriesUpdate={setCategories}
               onBrandsUpdate={setBrands}
+              onCategoryCreated={(category) => {
+                setCategories((prev) =>
+                  [...prev, category].sort((a, b) => a.name.localeCompare(b.name))
+                );
+                setFormData((prev) => ({ ...prev, categoryId: category.id }));
+              }}
+              onBrandCreated={(brand) => {
+                setBrands((prev) =>
+                  [...prev, brand].sort((a, b) => a.name.localeCompare(b.name))
+                );
+                setFormData((prev) => ({ ...prev, brandId: brand.id }));
+              }}
             />
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1208,43 +1230,12 @@ export function EditItemModal({
 
             </div>
 
-            <div className="space-y-2">
-
-              <Label htmlFor="image">Product Image</Label>
-
-              <Input
-
-                id="image"
-
-                type="file"
-
-                accept="image/*"
-
-                onChange={handleImageChange}
-
-                className="cursor-pointer"
-
-              />
-
-              {imagePreview && (
-
-                <div className="relative mt-2 h-32 w-32 overflow-hidden rounded-md bg-muted">
-
-                  <img
-
-                    src={imagePreview}
-
-                    alt="Preview"
-
-                    className="h-full w-full object-cover"
-
-                  />
-
-                </div>
-
-              )}
-
-            </div>
+            <ProductImagePicker
+              id="edit-product-image"
+              preview={imagePreview}
+              onFileSelect={handleImageSelect}
+              onRemove={handleImageRemove}
+            />
 
             <DialogFooter>
 

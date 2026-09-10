@@ -42,6 +42,9 @@ import {
   dashboardImportExportRowClass,
 } from "@/lib/dashboard-card";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
+import { useConfirm } from "@/components/confirm/ConfirmProvider";
+import { toast } from "sonner";
+import { readApiError } from "@/lib/api-errors";
 import { ProductDetailsModal } from "./ProductDetailsModal";
 import { EditItemModal } from "./EditItemModal";
 import { AddStockModal } from "./AddStockModal";
@@ -202,6 +205,7 @@ export function InventoryTable({
 
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
+  const confirm = useConfirm();
   const [products, setProducts] = useState<Product[]>([]);
   const isFirstFetch = useRef(true);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -313,8 +317,16 @@ export function InventoryTable({
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this product?")) return;
+  const handleDelete = async (id: string, name?: string) => {
+    const ok = await confirm({
+      title: "Delete product?",
+      description: name
+        ? `"${name}" will be permanently removed from inventory. This action cannot be undone.`
+        : "This product will be permanently removed from inventory. This action cannot be undone.",
+      confirmLabel: "Delete",
+      variant: "destructive",
+    });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/inventory/${id}`, {
@@ -322,10 +334,13 @@ export function InventoryTable({
       });
 
       if (response.ok) {
+        toast.success("Product deleted");
         fetchProducts();
+      } else {
+        toast.error(await readApiError(response, "Failed to delete product"));
       }
-    } catch (error) {
-      console.error("Error deleting product:", error);
+    } catch {
+      toast.error("Failed to delete product. Check your connection and try again.");
     }
   };
 
@@ -370,15 +385,14 @@ export function InventoryTable({
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
-    } catch (e) {
-      console.error(e);
-      alert("Failed to download template");
+    } catch {
+      toast.error("Failed to download template");
     }
   };
 
   const handleImport = async () => {
     if (!importFile) {
-      alert("Please select a file");
+      toast.error("Please select a file to import");
       return;
     }
 
@@ -405,11 +419,10 @@ export function InventoryTable({
           setImportFile(null);
         }
       } else {
-        alert(data.error || "Failed to import products");
+        toast.error(data.error || "Failed to import products");
       }
-    } catch (error) {
-      console.error("Error importing products:", error);
-      alert("Failed to import products");
+    } catch {
+      toast.error("Failed to import products. Check your connection and try again.");
     } finally {
       setImporting(false);
     }
@@ -438,11 +451,10 @@ export function InventoryTable({
         window.URL.revokeObjectURL(url);
         document.body.removeChild(a);
       } else {
-        alert("Failed to export products");
+        toast.error("Failed to export products");
       }
-    } catch (error) {
-      console.error("Error exporting products:", error);
-      alert("Failed to export products");
+    } catch {
+      toast.error("Failed to export products. Check your connection and try again.");
     } finally {
       setExporting(false);
     }
@@ -810,7 +822,7 @@ export function InventoryTable({
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => handleDelete(product.id)}
+                              onClick={() => handleDelete(product.id, product.name)}
                             >
                               <Trash2 className="h-4 w-4 text-destructive" />
                             </Button>

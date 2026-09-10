@@ -38,6 +38,9 @@ import {
   dashboardTableFilterSearchClass,
   dashboardTableFilterSelectsClass,
 } from "@/lib/dashboard-card";
+import { useConfirm } from "@/components/confirm/ConfirmProvider";
+import { toast } from "sonner";
+import { readApiError } from "@/lib/api-errors";
 
 interface User {
   id: string;
@@ -54,6 +57,7 @@ interface User {
 
 export function UsersTable() {
   const { data: session } = useSession();
+  const confirm = useConfirm();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -97,8 +101,16 @@ export function UsersTable() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Remove this user's account? They will lose access immediately. Business records they created will show as \"Deleted account\".")) return;
+  const handleDelete = async (id: string, name?: string) => {
+    const ok = await confirm({
+      title: "Remove user account?",
+      description: name
+        ? `${name} will lose access immediately. Records they created will show as "Deleted account".`
+        : "This user will lose access immediately. Records they created will show as \"Deleted account\".",
+      confirmLabel: "Remove user",
+      variant: "destructive",
+    });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/users/${id}`, {
@@ -106,14 +118,13 @@ export function UsersTable() {
       });
 
       if (response.ok) {
+        toast.success("User removed");
         fetchUsers();
       } else {
-        const error = await response.json();
-        alert(error.error || "Failed to delete user");
+        toast.error(await readApiError(response, "Failed to remove user"));
       }
-    } catch (error) {
-      console.error("Error deleting user:", error);
-      alert("Failed to delete user");
+    } catch {
+      toast.error("Failed to remove user. Check your connection and try again.");
     }
   };
 
@@ -330,7 +341,7 @@ export function UsersTable() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => handleDelete(user.id)}
+                              onClick={() => handleDelete(user.id, user.name)}
                               title="Delete User"
                             >
                               <Trash2 className="h-4 w-4 text-destructive" />

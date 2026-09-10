@@ -1,6 +1,6 @@
 import { Sidebar } from "./components/Sidebar";
 import { Navbar } from "./components/Navbar";
-import { SidebarProvider } from "./components/SidebarContext";
+import { DashboardProviders } from "./components/DashboardProviders";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
@@ -54,7 +54,7 @@ export default async function DashboardLayout({
   }
 
   return (
-    <SidebarProvider>
+    <DashboardProviders>
       <div className="flex h-screen overflow-hidden print:h-auto print:overflow-visible">
         <Sidebar />
         <div className="flex flex-1 flex-col overflow-hidden w-full lg:w-auto print:overflow-visible print:h-auto">
@@ -64,6 +64,6 @@ export default async function DashboardLayout({
           </main>
         </div>
       </div>
-    </SidebarProvider>
+    </DashboardProviders>
   );
 }

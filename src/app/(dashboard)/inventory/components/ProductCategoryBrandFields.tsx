@@ -5,6 +5,7 @@ import { Plus, Loader2 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
+import { readApiError } from "@/lib/api-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,6 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { toast } from "sonner";
 
 export interface CategoryOption {
   id: string;
@@ -40,10 +42,16 @@ interface ProductCategoryBrandFieldsProps {
   brandId: string;
   categories: CategoryOption[];
   brands: BrandOption[];
-  onCategoryChange: (categoryId: string) => void;
+  onCategoryChange: (
+    categoryId: string,
+    options?: { created?: boolean }
+  ) => void;
   onBrandChange: (brandId: string) => void;
   onCategoriesUpdate: (categories: CategoryOption[]) => void;
   onBrandsUpdate: (brands: BrandOption[]) => void;
+  /** Atomically add + select (preferred for product forms). */
+  onCategoryCreated?: (category: CategoryOption) => void;
+  onBrandCreated?: (brand: BrandOption) => void;
 }
 
 export function ProductCategoryBrandFields({
@@ -55,6 +63,8 @@ export function ProductCategoryBrandFields({
   onBrandChange,
   onCategoriesUpdate,
   onBrandsUpdate,
+  onCategoryCreated,
+  onBrandCreated,
 }: ProductCategoryBrandFieldsProps) {
   const { data: session } = useSession();
   const canCreateCategory =
@@ -70,12 +80,17 @@ export function ProductCategoryBrandFields({
   const [newBrandName, setNewBrandName] = useState("");
   const [creatingCategory, setCreatingCategory] = useState(false);
   const [creatingBrand, setCreatingBrand] = useState(false);
+  const [categoryDialogError, setCategoryDialogError] = useState<string | null>(
+    null
+  );
+  const [brandDialogError, setBrandDialogError] = useState<string | null>(null);
 
   const handleCreateCategory = async () => {
     const name = newCategoryName.trim();
     if (!name || creatingCategory) return;
 
     setCreatingCategory(true);
+    setCategoryDialogError(null);
     try {
       const response = await fetch("/api/categories", {
         method: "POST",
@@ -84,19 +99,31 @@ export function ProductCategoryBrandFields({
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        alert(error.error || "Failed to create category");
+        const message = await readApiError(
+          response,
+          "Failed to create category"
+        );
+        setCategoryDialogError(message);
+        toast.error(message);
         return;
       }
 
       const category: CategoryOption = await response.json();
-      onCategoriesUpdate([...categories, category]);
-      onCategoryChange(category.id);
+      if (onCategoryCreated) {
+        onCategoryCreated(category);
+      } else {
+        onCategoriesUpdate(
+          [...categories, category].sort((a, b) => a.name.localeCompare(b.name))
+        );
+        onCategoryChange(category.id, { created: true });
+      }
       setCategoryAddOpen(false);
       setNewCategoryName("");
-    } catch (error) {
-      console.error("Error creating category:", error);
-      alert("Failed to create category");
+      toast.success(`Category "${category.name}" created`);
+    } catch {
+      const message = "Could not create category. Check your connection and try again.";
+      setCategoryDialogError(message);
+      toast.error(message);
     } finally {
       setCreatingCategory(false);
     }
@@ -104,30 +131,40 @@ export function ProductCategoryBrandFields({
 
   const handleCreateBrand = async () => {
     const name = newBrandName.trim();
-    if (!name || !categoryId || creatingBrand) return;
+    if (!name || creatingBrand) return;
 
     setCreatingBrand(true);
+    setBrandDialogError(null);
     try {
       const response = await fetch("/api/brands", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, categoryId }),
+        body: JSON.stringify({ name }),
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        alert(error.error || "Failed to create brand");
+        const message = await readApiError(response, "Failed to create brand");
+        setBrandDialogError(message);
+        toast.error(message);
         return;
       }
 
       const brand: BrandOption = await response.json();
-      onBrandsUpdate([...brands, brand]);
-      onBrandChange(brand.id);
+      if (onBrandCreated) {
+        onBrandCreated(brand);
+      } else {
+        onBrandsUpdate(
+          [...brands, brand].sort((a, b) => a.name.localeCompare(b.name))
+        );
+        onBrandChange(brand.id);
+      }
       setBrandAddOpen(false);
       setNewBrandName("");
-    } catch (error) {
-      console.error("Error creating brand:", error);
-      alert("Failed to create brand");
+      toast.success(`Brand "${brand.name}" created`);
+    } catch {
+      const message = "Could not create brand. Check your connection and try again.";
+      setBrandDialogError(message);
+      toast.error(message);
     } finally {
       setCreatingBrand(false);
     }
@@ -140,7 +177,11 @@ export function ProductCategoryBrandFields({
           <Label htmlFor="categoryId">Category *</Label>
           <div className="flex gap-2">
             <div className="min-w-0 flex-1">
-              <Select value={categoryId} onValueChange={onCategoryChange}>
+              <Select
+                key={`category-select-${categories.length}-${categoryId}`}
+                value={categoryId || undefined}
+                onValueChange={(value) => onCategoryChange(value)}
+              >
                 <SelectTrigger id="categoryId">
                   <SelectValue placeholder="Select a category" />
                 </SelectTrigger>
@@ -161,7 +202,10 @@ export function ProductCategoryBrandFields({
                 className="shrink-0"
                 title="Add category"
                 aria-label="Add category"
-                onClick={() => setCategoryAddOpen(true)}
+                onClick={() => {
+                  setCategoryDialogError(null);
+                  setCategoryAddOpen(true);
+                }}
               >
                 <Plus className="h-4 w-4" />
               </Button>
@@ -174,28 +218,20 @@ export function ProductCategoryBrandFields({
           <div className="flex gap-2">
             <div className="min-w-0 flex-1">
               <Select
+                key={`brand-select-${brands.length}-${brandId}`}
                 value={brandId || "none"}
-                disabled={!categoryId}
                 onValueChange={(value) =>
                   onBrandChange(value === "none" ? "" : value)
                 }
               >
                 <SelectTrigger id="brandId">
-                  <SelectValue
-                    placeholder={
-                      categoryId ? "No brand" : "Select category first"
-                    }
-                  />
+                  <SelectValue placeholder="No brand (optional)" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">No brand</SelectItem>
-                  {!categoryId ? (
-                    <SelectItem value="pick-category" disabled>
-                      Select a category first
-                    </SelectItem>
-                  ) : brands.length === 0 ? (
+                  {brands.length === 0 ? (
                     <SelectItem value="empty-list" disabled>
-                      No brands for this category
+                      No brands yet — add one with +
                     </SelectItem>
                   ) : (
                     brands.map((brand) => (
@@ -213,15 +249,20 @@ export function ProductCategoryBrandFields({
                 variant="outline"
                 size="icon"
                 className="shrink-0"
-                title="Add brand"
-                aria-label="Add brand"
-                disabled={!categoryId}
-                onClick={() => setBrandAddOpen(true)}
+                title="Add global brand"
+                aria-label="Add global brand"
+                onClick={() => {
+                  setBrandDialogError(null);
+                  setBrandAddOpen(true);
+                }}
               >
                 <Plus className="h-4 w-4" />
               </Button>
             )}
           </div>
+          <p className="text-xs text-muted-foreground">
+            Brands are global and can be used with any category.
+          </p>
         </div>
       </div>
 
@@ -234,6 +275,11 @@ export function ProductCategoryBrandFields({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
+            {categoryDialogError ? (
+              <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {categoryDialogError}
+              </p>
+            ) : null}
             <div className="space-y-2">
               <Label htmlFor="newCategoryName">Category name *</Label>
               <Input
@@ -282,10 +328,15 @@ export function ProductCategoryBrandFields({
           <DialogHeader>
             <DialogTitle>Add Brand</DialogTitle>
             <DialogDescription>
-              Create a brand linked to the selected category.
+              Create a global brand available across all product categories.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
+            {brandDialogError ? (
+              <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {brandDialogError}
+              </p>
+            ) : null}
             <div className="space-y-2">
               <Label htmlFor="newBrandName">Brand name *</Label>
               <Input
@@ -312,7 +363,7 @@ export function ProductCategoryBrandFields({
               </Button>
               <Button
                 type="button"
-                disabled={creatingBrand || !newBrandName.trim() || !categoryId}
+                disabled={creatingBrand || !newBrandName.trim()}
                 onClick={() => void handleCreateBrand()}
               >
                 {creatingBrand ? (

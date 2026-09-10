@@ -38,6 +38,9 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
+import { useConfirm } from "@/components/confirm/ConfirmProvider";
+import { toast } from "sonner";
+import { readApiError } from "@/lib/api-errors";
 
 const SEARCH_DEBOUNCE_MS = 400;
 
@@ -64,6 +67,7 @@ export function CategoriesTable({
   canDelete = false,
 }: CategoriesTableProps) {
   const { data: session } = useSession();
+  const confirm = useConfirm();
   const showCategoryActions = canEdit || canDelete;
   const categoryColumnCount = showCategoryActions ? 5 : 4;
   const categoryColumnLabels = [
@@ -135,7 +139,7 @@ export function CategoriesTable({
 
   const handleImport = async () => {
     if (!importFile) {
-      alert("Please select a file");
+      toast.error("Please select a file to import");
       return;
     }
 
@@ -161,18 +165,25 @@ export function CategoriesTable({
           setImportFile(null);
         }
       } else {
-        alert(data.error || "Failed to import categories");
+        toast.error(data.error || "Failed to import categories");
       }
-    } catch (error) {
-      console.error("Error importing categories:", error);
-      alert("Failed to import categories");
+    } catch {
+      toast.error("Failed to import categories. Check your connection and try again.");
     } finally {
       setImporting(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this category?")) return;
+  const handleDelete = async (id: string, name?: string) => {
+    const ok = await confirm({
+      title: "Delete category?",
+      description: name
+        ? `"${name}" will be permanently removed. Products using this category name are not deleted automatically.`
+        : "This category will be permanently removed.",
+      confirmLabel: "Delete",
+      variant: "destructive",
+    });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/categories/${id}`, {
@@ -180,14 +191,13 @@ export function CategoriesTable({
       });
 
       if (response.ok) {
+        toast.success("Category deleted");
         fetchCategories();
       } else {
-        const error = await response.json();
-        alert(error.error || "Failed to delete category");
+        toast.error(await readApiError(response, "Failed to delete category"));
       }
-    } catch (error) {
-      console.error("Error deleting category:", error);
-      alert("Failed to delete category");
+    } catch {
+      toast.error("Failed to delete category. Check your connection and try again.");
     }
   };
 
@@ -385,7 +395,7 @@ export function CategoriesTable({
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => handleDelete(category.id)}
+                              onClick={() => handleDelete(category.id, category.name)}
                             >
                               <Trash2 className="h-4 w-4 text-destructive" />
                             </Button>

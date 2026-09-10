@@ -4,6 +4,7 @@ import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission, Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { toUserFacingError } from "@/lib/api-errors";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -137,7 +138,7 @@ export async function POST(request: NextRequest) {
         {
           error: parsedCategoryId
             ? "A brand with this name already exists for that category"
-            : "A standalone brand with this name already exists",
+            : "A global brand with this name already exists",
         },
         { status: 400 }
       );
@@ -180,8 +181,8 @@ export async function POST(request: NextRequest) {
     }
     console.error("Error creating brand:", error);
     return NextResponse.json(
-      { error: "Failed to create brand" },
-      { status: 500 }
+      { error: toUserFacingError(error, "Failed to create brand") },
+      { status: 400 }
     );
   }
 }

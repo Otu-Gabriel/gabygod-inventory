@@ -394,9 +394,9 @@ export async function POST(request: NextRequest) {
           if (!brand) {
             const newBrand = await prisma.brand.create({
               data: {
-        organizationId: orgId,
+                organizationId: orgId,
                 name: brandName,
-                categoryId: category.id,
+                categoryId: null,
               },
             });
             brandId = newBrand.id;

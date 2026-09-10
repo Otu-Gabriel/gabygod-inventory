@@ -51,6 +51,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { useConfirm } from "@/components/confirm/ConfirmProvider";
+import { toast } from "sonner";
+import { readApiError } from "@/lib/api-errors";
 
 const SEARCH_DEBOUNCE_MS = 400;
 
@@ -90,6 +93,7 @@ interface Customer {
 export function CustomersTable() {
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
+  const confirm = useConfirm();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const isFirstFetch = useRef(true);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -195,8 +199,16 @@ export function CustomersTable() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this customer?")) return;
+  const handleDelete = async (id: string, name?: string) => {
+    const ok = await confirm({
+      title: "Delete customer?",
+      description: name
+        ? `"${name}" will be permanently removed. This action cannot be undone.`
+        : "This customer will be permanently removed. This action cannot be undone.",
+      confirmLabel: "Delete",
+      variant: "destructive",
+    });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/customers/${id}`, {
@@ -204,14 +216,13 @@ export function CustomersTable() {
       });
 
       if (response.ok) {
+        toast.success("Customer deleted");
         fetchCustomers();
       } else {
-        const error = await response.json();
-        alert(error.error || "Failed to delete customer");
+        toast.error(await readApiError(response, "Failed to delete customer"));
       }
-    } catch (error) {
-      console.error("Error deleting customer:", error);
-      alert("Failed to delete customer");
+    } catch {
+      toast.error("Failed to delete customer. Check your connection and try again.");
     }
   };
 
@@ -234,20 +245,23 @@ export function CustomersTable() {
         window.URL.revokeObjectURL(url);
         document.body.removeChild(a);
       } else {
-        alert("Failed to export customers");
+        toast.error("Failed to export customers");
       }
-    } catch (error) {
-      console.error("Error exporting customers:", error);
-      alert("Failed to export customers");
+    } catch {
+      toast.error("Failed to export customers. Check your connection and try again.");
     } finally {
       setExporting(false);
     }
   };
 
   const handleExtract = async () => {
-    if (!confirm("This will extract customers from existing sales. Continue?")) {
-      return;
-    }
+    const ok = await confirm({
+      title: "Extract customers from sales?",
+      description:
+        "This scans existing sales and creates customer records where possible. Existing customers are not duplicated.",
+      confirmLabel: "Extract",
+    });
+    if (!ok) return;
 
     setExtracting(true);
     try {
@@ -257,17 +271,15 @@ export function CustomersTable() {
 
       if (response.ok) {
         const data = await response.json();
-        alert(
-          `Extraction complete!\nCreated: ${data.summary.customersCreated}\nLinked: ${data.summary.salesLinked} sales`
+        toast.success(
+          `Extraction complete: ${data.summary.customersCreated} created, ${data.summary.salesLinked} sales linked`
         );
         fetchCustomers();
       } else {
-        const error = await response.json();
-        alert(error.error || "Failed to extract customers");
+        toast.error(await readApiError(response, "Failed to extract customers"));
       }
-    } catch (error) {
-      console.error("Error extracting customers:", error);
-      alert("Failed to extract customers");
+    } catch {
+      toast.error("Failed to extract customers. Check your connection and try again.");
     } finally {
       setExtracting(false);
     }
@@ -275,7 +287,7 @@ export function CustomersTable() {
 
   const handleImport = async () => {
     if (!importFile) {
-      alert("Please select a file");
+      toast.error("Please select a file to import");
       return;
     }
 
@@ -301,11 +313,10 @@ export function CustomersTable() {
           setImportFile(null);
         }
       } else {
-        alert(data.error || "Failed to import customers");
+        toast.error(data.error || "Failed to import customers");
       }
-    } catch (error) {
-      console.error("Error importing customers:", error);
-      alert("Failed to import customers");
+    } catch {
+      toast.error("Failed to import customers. Check your connection and try again.");
     } finally {
       setImporting(false);
     }
@@ -634,7 +645,7 @@ export function CustomersTable() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => handleDelete(customer.id)}
+                              onClick={() => handleDelete(customer.id, customer.name)}
                               title="Delete Customer"
                             >
                               <Trash2 className="h-4 w-4 text-destructive" />

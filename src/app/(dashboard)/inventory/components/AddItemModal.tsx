@@ -18,6 +18,9 @@ import {
   derivePrimaryPriceFromVariations,
 } from "@/lib/product-variations";
 import { ProductCategoryBrandFields } from "./ProductCategoryBrandFields";
+import { ProductImagePicker } from "./ProductImagePicker";
+import { readApiError } from "@/lib/api-errors";
+import { toast } from "sonner";
 
 interface Category {
   id: string;
@@ -63,6 +66,7 @@ export function AddItemModal({
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [skuManuallyEdited, setSkuManuallyEdited] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Auto-generate SKU from product name
   const generateSKU = (name: string) => {
@@ -88,52 +92,74 @@ export function AddItemModal({
   // Fetch categories when modal opens
   useEffect(() => {
     if (open) {
+      setFormError(null);
       fetchCategories();
+      fetchBrands();
     }
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
-    if (!formData.categoryId) {
-      setBrands([]);
-      return;
-    }
-    fetchBrandsForCategory(formData.categoryId);
+    if (!open || !formData.categoryId) return;
+    fetchBrands(formData.categoryId);
   }, [open, formData.categoryId]);
 
   const fetchCategories = async () => {
     try {
       const response = await fetch("/api/categories?limit=1000");
+      if (!response.ok) {
+        toast.error(await readApiError(response, "Failed to load categories"));
+        return;
+      }
       const data = await response.json();
       setCategories(data.categories || []);
-    } catch (error) {
-      console.error("Error fetching categories:", error);
+    } catch {
+      toast.error("Could not load categories. Check your connection.");
     }
   };
 
-  const fetchBrandsForCategory = async (categoryId: string) => {
+  const fetchBrands = async (categoryId?: string) => {
     try {
-      const response = await fetch(
-        `/api/brands?limit=5000&forCategoryId=${encodeURIComponent(categoryId)}`
-      );
+      const params = new URLSearchParams({ limit: "5000" });
+      if (categoryId) {
+        params.set("forCategoryId", categoryId);
+      } else {
+        params.set("categoryId", "standalone");
+      }
+      const response = await fetch(`/api/brands?${params.toString()}`);
+      if (!response.ok) {
+        toast.error(await readApiError(response, "Failed to load brands"));
+        setBrands([]);
+        return;
+      }
       const data = await response.json();
-      setBrands(data.brands || []);
-    } catch (error) {
-      console.error("Error fetching brands:", error);
+      const fromApi: Brand[] = data.brands || [];
+      setBrands((prev) => {
+        const merged = new Map<string, Brand>();
+        for (const brand of fromApi) merged.set(brand.id, brand);
+        for (const brand of prev) merged.set(brand.id, brand);
+        return Array.from(merged.values()).sort((a, b) =>
+          a.name.localeCompare(b.name)
+        );
+      });
+    } catch {
+      toast.error("Could not load brands. Check your connection.");
       setBrands([]);
     }
   };
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setImageFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    }
+  const handleImageSelect = (file: File) => {
+    setImageFile(file);
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setImagePreview(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleImageRemove = () => {
+    setImageFile(null);
+    setImagePreview(null);
+    setFormData((prev) => ({ ...prev, imageUrl: "" }));
   };
 
   const uploadImage = async (): Promise<string | null> => {
@@ -152,12 +178,18 @@ export function AddItemModal({
       if (response.ok) {
         const data = await response.json();
         return data.url;
-      } else {
-        throw new Error("Failed to upload image");
       }
+
+      throw new Error(
+        await readApiError(response, "Failed to upload product image")
+      );
     } catch (error) {
-      console.error("Error uploading image:", error);
-      alert("Failed to upload image");
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to upload product image";
+      setFormError(message);
+      toast.error(message);
       return null;
     } finally {
       setUploading(false);
@@ -167,10 +199,21 @@ export function AddItemModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setFormError(null);
 
     try {
+      if (!formData.name.trim()) {
+        setFormError("Product name is required.");
+        setLoading(false);
+        return;
+      }
+      if (!formData.sku.trim()) {
+        setFormError("SKU is required.");
+        setLoading(false);
+        return;
+      }
       if (!formData.categoryId) {
-        alert("Please select a category.");
+        setFormError("Please select a category.");
         setLoading(false);
         return;
       }
@@ -213,7 +256,22 @@ export function AddItemModal({
         .filter((variation) => variation.name && variation.quantityInBaseUnit > 0 && variation.price >= 0);
 
       if (!normalizedVariations.length) {
-        alert("Please add at least one valid variation with name, conversion, and price.");
+        setFormError(
+          "Add at least one variation with a name, base units (≥ 1), and price (≥ 0)."
+        );
+        setLoading(false);
+        return;
+      }
+
+      const stock = formData.stock.trim();
+      const minStock = formData.minStock.trim();
+      if (stock && (Number.isNaN(Number(stock)) || Number(stock) < 0)) {
+        setFormError("Stock must be zero or a positive number.");
+        setLoading(false);
+        return;
+      }
+      if (minStock && (Number.isNaN(Number(minStock)) || Number(minStock) < 0)) {
+        setFormError("Minimum stock must be zero or a positive number.");
         setLoading(false);
         return;
       }
@@ -237,6 +295,7 @@ export function AddItemModal({
       });
 
       if (response.ok) {
+        toast.success("Product created successfully");
         setOpen(false);
         setFormData({
           name: "",
@@ -261,12 +320,20 @@ export function AddItemModal({
         }
         router.refresh();
       } else {
-        const error = await response.json();
-        alert(error.error || "Failed to create product");
+        const message = await readApiError(
+          response,
+          "Failed to create product. Please review the form and try again."
+        );
+        setFormError(message);
+        toast.error(message);
       }
     } catch (error) {
-      console.error("Error creating product:", error);
-      alert("Failed to create product");
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to create product. Please try again.";
+      setFormError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -289,6 +356,7 @@ export function AddItemModal({
       setBrands([]);
       setVariations([{ name: "item", quantityInBaseUnit: "1", price: "", cost: "" }]);
       setSkuManuallyEdited(false);
+      setFormError(null);
     }
   };
 
@@ -303,6 +371,14 @@ export function AddItemModal({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
+          {formError ? (
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            >
+              {formError}
+            </div>
+          ) : null}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="name">Product Name *</Label>
@@ -346,18 +422,30 @@ export function AddItemModal({
             brandId={formData.brandId}
             categories={categories}
             brands={brands}
-            onCategoryChange={(value) => {
-              setFormData({
-                ...formData,
+            onCategoryChange={(value, options) => {
+              setFormData((prev) => ({
+                ...prev,
                 categoryId: value,
-                brandId: "",
-              });
+                brandId: options?.created ? prev.brandId : "",
+              }));
             }}
             onBrandChange={(value) =>
-              setFormData({ ...formData, brandId: value })
+              setFormData((prev) => ({ ...prev, brandId: value }))
             }
             onCategoriesUpdate={setCategories}
             onBrandsUpdate={setBrands}
+            onCategoryCreated={(category) => {
+              setCategories((prev) =>
+                [...prev, category].sort((a, b) => a.name.localeCompare(b.name))
+              );
+              setFormData((prev) => ({ ...prev, categoryId: category.id }));
+            }}
+            onBrandCreated={(brand) => {
+              setBrands((prev) =>
+                [...prev, brand].sort((a, b) => a.name.localeCompare(b.name))
+              );
+              setFormData((prev) => ({ ...prev, brandId: brand.id }));
+            }}
           />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
@@ -475,27 +563,12 @@ export function AddItemModal({
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="image">Product Image</Label>
-              <Input
-                id="image"
-                type="file"
-                accept="image/*"
-                onChange={handleImageChange}
-                className="cursor-pointer"
-              />
-              {imagePreview && (
-                <div className="relative w-32 h-32 rounded-md overflow-hidden bg-muted mt-2">
-                  <img
-                    src={imagePreview}
-                    alt="Preview"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              )}
-            </div>
-          </div>
+          <ProductImagePicker
+            id="add-product-image"
+            preview={imagePreview}
+            onFileSelect={handleImageSelect}
+            onRemove={handleImageRemove}
+          />
           <DialogFooter>
             <Button
               type="button"

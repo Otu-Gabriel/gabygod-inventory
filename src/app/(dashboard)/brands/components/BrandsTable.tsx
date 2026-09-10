@@ -45,6 +45,9 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
+import { useConfirm } from "@/components/confirm/ConfirmProvider";
+import { toast } from "sonner";
+import { readApiError } from "@/lib/api-errors";
 
 const SEARCH_DEBOUNCE_MS = 400;
 
@@ -75,6 +78,7 @@ export function BrandsTable({
   canDelete = false,
 }: BrandsTableProps) {
   const { data: session } = useSession();
+  const confirm = useConfirm();
   const showBrandActions = canEdit || canDelete;
   const brandColumnCount = showBrandActions ? 5 : 4;
   const brandColumnLabels = [
@@ -165,7 +169,7 @@ export function BrandsTable({
 
   const handleImport = async () => {
     if (!importFile) {
-      alert("Please select a file");
+      toast.error("Please select a file to import");
       return;
     }
 
@@ -191,18 +195,25 @@ export function BrandsTable({
           setImportFile(null);
         }
       } else {
-        alert(data.error || "Failed to import brands");
+        toast.error(data.error || "Failed to import brands");
       }
-    } catch (error) {
-      console.error("Error importing brands:", error);
-      alert("Failed to import brands");
+    } catch {
+      toast.error("Failed to import brands. Check your connection and try again.");
     } finally {
       setImporting(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this brand?")) return;
+  const handleDelete = async (id: string, name?: string) => {
+    const ok = await confirm({
+      title: "Delete brand?",
+      description: name
+        ? `"${name}" will be permanently removed. Products linked to this brand will keep their records but lose the brand association.`
+        : "This brand will be permanently removed.",
+      confirmLabel: "Delete",
+      variant: "destructive",
+    });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/brands/${id}`, {
@@ -210,14 +221,13 @@ export function BrandsTable({
       });
 
       if (response.ok) {
+        toast.success("Brand deleted");
         fetchBrands();
       } else {
-        const error = await response.json();
-        alert(error.error || "Failed to delete brand");
+        toast.error(await readApiError(response, "Failed to delete brand"));
       }
-    } catch (error) {
-      console.error("Error deleting brand:", error);
-      alert("Failed to delete brand");
+    } catch {
+      toast.error("Failed to delete brand. Check your connection and try again.");
     }
   };
 
@@ -444,7 +454,7 @@ export function BrandsTable({
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => handleDelete(brand.id)}
+                              onClick={() => handleDelete(brand.id, brand.name)}
                             >
                               <Trash2 className="h-4 w-4 text-destructive" />
                             </Button>

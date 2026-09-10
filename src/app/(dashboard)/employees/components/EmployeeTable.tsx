@@ -29,6 +29,9 @@ import {
 } from "@/lib/dashboard-card";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 import { EditEmployeeModal } from "./EditEmployeeModal";
+import { useConfirm } from "@/components/confirm/ConfirmProvider";
+import { toast } from "sonner";
+import { readApiError } from "@/lib/api-errors";
 
 const SEARCH_DEBOUNCE_MS = 400;
 
@@ -61,6 +64,7 @@ interface EmployeeTableProps {
 export function EmployeeTable({ refreshTrigger }: EmployeeTableProps = {}) {
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
+  const confirmDialog = useConfirm();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const isFirstFetch = useRef(true);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -123,7 +127,7 @@ export function EmployeeTable({ refreshTrigger }: EmployeeTableProps = {}) {
 
   const handleEdit = async (employee: Employee) => {
     if (!canEdit) {
-      alert("You don't have permission to edit employees");
+      toast.error("You don't have permission to edit employees");
       return;
     }
     try {
@@ -147,12 +151,20 @@ export function EmployeeTable({ refreshTrigger }: EmployeeTableProps = {}) {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, name?: string) => {
     if (!canDelete) {
-      alert("You don't have permission to delete employees");
+      toast.error("You don't have permission to delete employees");
       return;
     }
-    if (!confirm("Are you sure you want to delete this employee?")) return;
+    const ok = await confirmDialog({
+      title: "Delete employee?",
+      description: name
+        ? `"${name}" will be permanently removed from your employee records.`
+        : "This employee will be permanently removed from your records.",
+      confirmLabel: "Delete",
+      variant: "destructive",
+    });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/employees/${id}`, {
@@ -160,14 +172,13 @@ export function EmployeeTable({ refreshTrigger }: EmployeeTableProps = {}) {
       });
 
       if (response.ok) {
+        toast.success("Employee deleted");
         fetchEmployees();
       } else {
-        const error = await response.json();
-        alert(error.error || "Failed to delete employee");
+        toast.error(await readApiError(response, "Failed to delete employee"));
       }
-    } catch (error) {
-      console.error("Error deleting employee:", error);
-      alert("Failed to delete employee");
+    } catch {
+      toast.error("Failed to delete employee. Check your connection and try again.");
     }
   };
 
@@ -289,7 +300,7 @@ export function EmployeeTable({ refreshTrigger }: EmployeeTableProps = {}) {
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => handleDelete(employee.id)}
+                        onClick={() => handleDelete(employee.id, employee.name)}
                         disabled={!canDelete}
                         title={
                           canDelete
