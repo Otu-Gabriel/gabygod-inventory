@@ -33,7 +33,7 @@ export function SettingsPageClient({
   const tabs = [
     { value: "profile", label: "Profile" },
     { value: "appearance", label: "Appearance" },
-    { value: "subscription", label: "Subscription" },
+    ...(canChangePlan ? [{ value: "subscription", label: "Subscription" }] : []),
     ...(canViewAccountInfo ? [{ value: "account", label: "Account" }] : []),
     ...(canManageSystemSettings
       ? [{ value: "preferences", label: "System Preferences" }]
@@ -47,7 +47,9 @@ export function SettingsPageClient({
       <div>
         <h1 className={dashboardPageTitleClass}>Settings</h1>
         <p className={dashboardPageSubtitleClass}>
-          Manage your profile, appearance, subscription, and account settings
+          {canChangePlan
+            ? "Manage your profile, appearance, subscription, and account settings"
+            : "Manage your profile, appearance, and account settings"}
         </p>
       </div>
 
@@ -72,9 +74,14 @@ export function SettingsPageClient({
           <AppearanceSettings />
         </TabsContent>
 
-        <TabsContent value="subscription" className={dashboardSettingsTabContentClass}>
-          <SubscriptionSettings canChangePlan={canChangePlan} />
-        </TabsContent>
+        {canChangePlan && (
+          <TabsContent
+            value="subscription"
+            className={dashboardSettingsTabContentClass}
+          >
+            <SubscriptionSettings canChangePlan={canChangePlan} />
+          </TabsContent>
+        )}
 
         {canViewAccountInfo && (
           <TabsContent value="account" className={dashboardSettingsTabContentClass}>

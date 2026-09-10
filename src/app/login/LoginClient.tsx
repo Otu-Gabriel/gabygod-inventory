@@ -18,6 +18,7 @@ import { Grid3x3 } from "lucide-react";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
 import { SYSTEM_NAME } from "@/lib/branding";
 import { cn } from "@/lib/utils";
+import { getDefaultTenantRoute } from "@/lib/tenant-navigation";
 
 const EMAIL_NOT_VERIFIED_ERROR = "EMAIL_NOT_VERIFIED";
 
@@ -76,8 +77,7 @@ export function LoginClient({
         if (session?.user?.userKind === "PLATFORM_ADMIN") {
           router.push("/platform");
         } else {
-          // Let server layouts read fresh org subscription state (incl. last payment).
-          router.push("/");
+          router.push(getDefaultTenantRoute(session?.user?.permissions));
         }
         router.refresh();
       }

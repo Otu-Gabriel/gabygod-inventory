@@ -255,8 +255,10 @@ export function buildFinancialMonthlyBreakdown(
       cost: includeCost ? data.cost : null,
       profit: includeCost ? data.profit : null,
       margin:
-        includeCost && data.revenue > 0
-          ? Math.round((data.profit / data.revenue) * 10000) / 100
+        includeCost
+          ? data.revenue > 0
+            ? Math.round((data.profit / data.revenue) * 10000) / 100
+            : 0
           : null,
     }))
     .sort((a, b) => a.month.localeCompare(b.month));
@@ -296,8 +298,10 @@ export function buildFinancialSnapshotSummary(
   const grossProfit =
     includeCost && totalCost != null ? totalRevenue - totalCost : null;
   const profitMargin =
-    includeCost && grossProfit != null && totalRevenue > 0
-      ? Math.round((grossProfit / totalRevenue) * 10000) / 100
+    includeCost && grossProfit != null
+      ? totalRevenue > 0
+        ? Math.round((grossProfit / totalRevenue) * 10000) / 100
+        : 0
       : null;
 
   const installmentSales = sales.filter((sale) => sale.installmentPlan);

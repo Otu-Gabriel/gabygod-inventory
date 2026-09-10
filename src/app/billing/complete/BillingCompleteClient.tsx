@@ -5,11 +5,12 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getDefaultTenantRoute } from "@/lib/tenant-navigation";
 
 export function BillingCompleteClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { update } = useSession();
+  const { data: session, update } = useSession();
   const reference = searchParams.get("reference");
   const token = searchParams.get("token");
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
@@ -25,8 +26,13 @@ export function BillingCompleteClient() {
       .then(async (data) => {
         if (data.success) {
           setStatus("success");
-          await update();
-          setTimeout(() => router.push("/"), 2000);
+          const updated = await update();
+          const permissions =
+            updated?.user?.permissions ?? session?.user?.permissions;
+          setTimeout(
+            () => router.push(getDefaultTenantRoute(permissions)),
+            2000
+          );
         } else {
           setStatus("error");
         }
@@ -44,7 +50,7 @@ export function BillingCompleteClient() {
             {status === "error" && "Payment failed"}
           </CardTitle>
           <CardDescription>
-            {status === "success" && "Your subscription has been updated. Redirecting to dashboard..."}
+            {status === "success" && "Your subscription has been updated. Redirecting to your workspace..."}
             {status === "error" && "Please try again from the billing page."}
           </CardDescription>
         </CardHeader>

@@ -44,6 +44,11 @@ interface FinancialReportProps {
   endDate: string;
 }
 
+function formatPercent(value: number | null | undefined): string {
+  if (value == null || Number.isNaN(value)) return "—";
+  return `${value.toFixed(2)}%`;
+}
+
 export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
   const formatCurrency = useCurrency();
   const [data, setData] = useState<any>(null);
@@ -95,7 +100,9 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
   const summary = data.summary;
   const monthlyBreakdown = data.monthlyBreakdown ?? [];
   const showCostMetrics = data.canViewProductCost === true;
-  const isProfit = showCostMetrics && summary.grossProfit >= 0;
+  const grossProfit = summary.grossProfit ?? 0;
+  const profitMargin = summary.profitMargin ?? 0;
+  const isProfit = showCostMetrics && grossProfit >= 0;
 
   return (
     <div className="space-y-4">
@@ -146,7 +153,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                     : "text-red-600 dark:text-red-400",
                 )}
               >
-                {formatCurrency(summary.grossProfit)}
+                {formatCurrency(grossProfit)}
               </div>
               <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                 {isProfit ? (
@@ -180,7 +187,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                     : "text-red-600 dark:text-red-400",
                 )}
               >
-                {summary.profitMargin.toFixed(2)}%
+                {formatPercent(profitMargin)}
               </div>
             </ReportMetricCard>
           </>
@@ -333,7 +340,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                             : "text-red-600 font-medium"
                         }
                       >
-                        {month.margin.toFixed(2)}%
+                        {formatPercent(month.margin)}
                       </TableCell>
                     </>
                   )}

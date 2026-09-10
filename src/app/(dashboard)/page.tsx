@@ -17,6 +17,7 @@ import {
   dashboardPageSubtitleClass,
 } from "@/lib/dashboard-card";
 import { dashboardSaleWhere } from "@/lib/dashboard-sales-filter";
+import { getDefaultTenantRoute } from "@/lib/tenant-navigation";
 
 async function getDayGrossProfit(
   organizationId: string,
@@ -226,12 +227,12 @@ async function getTopProductsSoldToday(organizationId: string) {
 export default async function DashboardPage() {
   const session = await getServerSession(authOptions);
 
-  if (
-    !session ||
-    !hasPermission(session.user.permissions, Permission.VIEW_DASHBOARD) ||
-    !session.user.organizationId
-  ) {
+  if (!session || !session.user.organizationId) {
     redirect("/login");
+  }
+
+  if (!hasPermission(session.user.permissions, Permission.VIEW_DASHBOARD)) {
+    redirect(getDefaultTenantRoute(session.user.permissions));
   }
 
   const organizationId = session.user.organizationId;

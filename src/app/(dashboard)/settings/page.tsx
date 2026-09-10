@@ -9,7 +9,7 @@ export default async function SettingsPage() {
   const session = await getServerSession(authOptions);
 
   if (!session) {
-    redirect("/");
+    redirect("/login");
   }
 
   // Users can always view their own profile, but need permissions for other sections
