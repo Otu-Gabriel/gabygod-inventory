@@ -70,7 +70,7 @@ export function Filters({ onFilterChange }: FiltersProps) {
 
   const fetchProducts = async () => {
     try {
-      const response = await fetch("/api/inventory?limit=1000");
+      const response = await fetch("/api/inventory?limit=1000&fields=lite");
       const data = await response.json();
       setProducts(data.products || []);
     } catch (error) {

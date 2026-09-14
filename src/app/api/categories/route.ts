@@ -12,7 +12,9 @@ export async function GET(request: NextRequest) {
   try {
     const ctx = await requireTenantSession();
     if (
-      !hasPermission(ctx.session.user.permissions, Permission.VIEW_CATEGORIES)
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_CATEGORIES) &&
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_INVENTORY) &&
+      !hasPermission(ctx.session.user.permissions, Permission.VIEW_SALES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

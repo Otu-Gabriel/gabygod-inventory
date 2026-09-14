@@ -153,20 +153,21 @@ export function CustomersTable() {
     fetchCustomers();
   }, [page, pageSize, search, status]);
 
-  // Extract customers from sales on mount if no customers exist
+  // Extract customers from sales once per session if the list is empty
   useEffect(() => {
     const extractCustomers = async () => {
+      const extractFlag = "customers-extract-attempted";
       try {
+        if (sessionStorage.getItem(extractFlag)) return;
+        sessionStorage.setItem(extractFlag, "1");
         const response = await fetch("/api/customers?limit=1");
         const data = await response.json();
         if (data.customers && data.customers.length === 0) {
-          // Try to extract from sales
           const extractResponse = await fetch("/api/customers/extract", {
             method: "POST",
           });
           if (extractResponse.ok) {
             await extractResponse.json();
-            // Refresh customers list
             fetchCustomers();
           }
         }

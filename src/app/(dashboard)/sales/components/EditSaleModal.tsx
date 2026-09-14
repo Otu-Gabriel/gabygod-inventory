@@ -190,12 +190,13 @@ export function EditSaleModal({
 
   const fetchCategories = async () => {
     try {
-      const response = await fetch("/api/inventory?limit=1000");
+      const response = await fetch("/api/categories?limit=500");
+      if (!response.ok) return;
       const data = await response.json();
-      const uniqueCategories = Array.from(
-        new Set(data.products?.map((p: Product) => p.category).filter(Boolean) || [])
-      );
-      setCategories(uniqueCategories as string[]);
+      const names = (data.categories || [])
+        .map((category: { name?: string }) => category.name)
+        .filter(Boolean);
+      setCategories(Array.from(new Set(names)) as string[]);
     } catch (error) {
       console.error("Error fetching categories:", error);
     }

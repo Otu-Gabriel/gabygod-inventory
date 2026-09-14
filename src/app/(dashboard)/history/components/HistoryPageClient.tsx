@@ -122,6 +122,22 @@ export function HistoryPageClient() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
+  useEffect(() => {
+    const loadUsers = async () => {
+      try {
+        const response = await fetch("/api/audit-logs?includeUsers=1&page=1&limit=1");
+        if (!response.ok) return;
+        const data = await response.json();
+        if (Array.isArray(data.users)) {
+          setUsers(data.users);
+        }
+      } catch (error) {
+        console.error("Error fetching history users:", error);
+      }
+    };
+    void loadUsers();
+  }, []);
+
   const fetchAuditLogs = async () => {
     setLoading(true);
     try {
@@ -142,9 +158,6 @@ export function HistoryPageClient() {
         const data = await response.json();
         setAuditLogs(data.auditLogs);
         setPagination(data.pagination);
-        if (Array.isArray(data.users)) {
-          setUsers(data.users);
-        }
       }
     } catch (error) {
       console.error("Error fetching audit logs:", error);

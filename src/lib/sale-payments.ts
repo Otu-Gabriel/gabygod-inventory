@@ -22,7 +22,7 @@ export type SalePaymentRecord = {
   amount: number;
 };
 
-const METHOD_VALUES = new Set(
+const METHOD_VALUES: Set<string> = new Set(
   SALE_PAYMENT_METHODS.map((method) => method.value)
 );
 

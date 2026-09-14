@@ -69,9 +69,11 @@ export async function GET(request: NextRequest) {
       where.stock = { gt: 0 };
     }
 
-    // Fetch products with all matches
+    const fetchCap = Math.min(80, Math.max(40, Number.isFinite(limit) ? limit * 3 : 60));
     const allProducts = await prisma.product.findMany({
       where,
+      take: fetchCap,
+      orderBy: [{ stock: "desc" }, { name: "asc" }],
       select: {
         id: true,
         name: true,
@@ -79,7 +81,7 @@ export async function GET(request: NextRequest) {
         description: true,
         category: true,
         categoryId: true,
-        categoryRecord: { select: { name: true } },
+        categoryRecord: { select: { id: true, name: true } },
         price: true,
         stock: true,
         unit: true,

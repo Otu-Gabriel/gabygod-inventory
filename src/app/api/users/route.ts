@@ -25,6 +25,42 @@ export async function GET(request: NextRequest) {
     const orgId = ctx.organizationId;
 
     const searchParams = request.nextUrl.searchParams;
+    if (searchParams.get("summary") === "true") {
+      const tenantWhere = {
+        organizationId: ctx.organizationId,
+        userKind: UserKind.TENANT_USER,
+      };
+      const [total, byRole, withFullAccess] = await Promise.all([
+        prisma.user.count({ where: tenantWhere }),
+        prisma.user.groupBy({
+          by: ["role"],
+          where: tenantWhere,
+          _count: { _all: true },
+        }),
+        prisma.user.count({
+          where: {
+            ...tenantWhere,
+            permissions: { has: Permission.FULL_ACCESS },
+          },
+        }),
+      ]);
+      const roleCounts = Object.fromEntries(
+        byRole.map((row) => [row.role, row._count._all])
+      );
+      return NextResponse.json({
+        statistics: {
+          total,
+          byRole: {
+            admin: roleCounts.ADMIN ?? 0,
+            manager: roleCounts.MANAGER ?? 0,
+            employee: roleCounts.EMPLOYEE ?? 0,
+          },
+          withFullAccess,
+          activeUsers: total,
+        },
+      });
+    }
+
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "10");
     const skip = (page - 1) * limit;
