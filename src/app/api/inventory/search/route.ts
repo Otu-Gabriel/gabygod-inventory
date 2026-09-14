@@ -79,7 +79,7 @@ export async function GET(request: NextRequest) {
         description: true,
         category: true,
         categoryId: true,
-        categoryRecord: { select: { name: true } },
+        categoryRecord: { select: { id: true, name: true } },
         price: true,
         stock: true,
         unit: true,

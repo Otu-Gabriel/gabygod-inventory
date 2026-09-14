@@ -1,7 +1,7 @@
 type CategoryNameSource = {
   category: string;
   categoryId?: string | null;
-  categoryRecord?: { id: string; name: string } | null;
+  categoryRecord?: { id?: string; name: string } | null;
 };
 
 export const productCategoryInclude = {
