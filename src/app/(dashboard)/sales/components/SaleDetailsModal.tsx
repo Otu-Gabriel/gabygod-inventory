@@ -15,6 +15,10 @@ import { SYSTEM_NAME } from "@/lib/branding";
 import { Printer, X } from "lucide-react";
 import { InstallmentPricingBreakdown } from "./InstallmentPricingBreakdown";
 import type { InstallmentPricingAdjustment } from "@prisma/client";
+import {
+  formatPaymentMethodLabel,
+  getVisibleSalePayments,
+} from "@/lib/sale-payments";
 
 interface Sale {
   id: string;
@@ -27,6 +31,7 @@ interface Sale {
   status: string;
   paymentMethod?: string;
   notes?: string;
+  payments?: Array<{ method: string; amount: number }>;
   items: Array<{
     product: {
       name: string;
@@ -72,6 +77,7 @@ export function SaleDetailsModal({
   const businessAddress = settings?.businessAddress || "Suhum, Eastern Region";
   const businessPhone = settings?.businessPhone || "0546880541 / 0550127317";
   const itemsSubtotal = sale.items.reduce((sum, item) => sum + item.subtotal, 0);
+  const visiblePayments = getVisibleSalePayments(sale);
 
   const handlePrint = () => {
     const printWindow = window.open("", "_blank");
@@ -161,7 +167,15 @@ export function SaleDetailsModal({
             <div class="info-row">
               <strong>Status:</strong> ${sale.status}
             </div>
-            ${sale.paymentMethod ? `<div class="info-row"><strong>Payment Method:</strong> ${sale.paymentMethod.replace("_", " ").replace(/\b\w/g, l => l.toUpperCase())}</div>` : ""}
+            ${visiblePayments.length
+              ? `<div class="info-row"><strong>Payment:</strong></div>
+                ${visiblePayments
+                  .map(
+                    (payment) =>
+                      `<div class="info-row"><span>${formatPaymentMethodLabel(payment.method)}</span><span>${formatCurrency(payment.amount)}</span></div>`
+                  )
+                  .join("")}`
+              : ""}
             ${sale.notes ? `<div class="info-row"><strong>Notes:</strong> ${sale.notes}</div>` : ""}
           </div>
           <table>
@@ -169,7 +183,7 @@ export function SaleDetailsModal({
               <tr>
                 <th>Product</th>
                 <th>Qty</th>
-                <th>Base Qty</th>
+                <th>Per</th>
                 <th>Price</th>
                 <th>Discount</th>
                 <th>Subtotal</th>
@@ -259,8 +273,16 @@ export function SaleDetailsModal({
                     {sale.status}
                   </span>
                 </p>
-                {sale.paymentMethod && (
-                  <p><strong>Payment Method:</strong> {sale.paymentMethod.replace("_", " ").replace(/\b\w/g, l => l.toUpperCase())}</p>
+                {visiblePayments.length > 0 && (
+                  <div className="space-y-1">
+                    <p><strong>Payment:</strong></p>
+                    {visiblePayments.map((payment) => (
+                      <p key={`${payment.method}-${payment.amount}`} className="flex justify-between gap-4 pl-0">
+                        <span>{formatPaymentMethodLabel(payment.method)}</span>
+                        <span>{formatCurrency(payment.amount)}</span>
+                      </p>
+                    ))}
+                  </div>
                 )}
                 {sale.user && (
                   <p><strong>Processed by:</strong> {sale.user.name}</p>
@@ -283,7 +305,7 @@ export function SaleDetailsModal({
                     <th className="text-left p-3">Product</th>
                     <th className="text-left p-3">SKU</th>
                     <th className="text-right p-3">Quantity</th>
-                    <th className="text-right p-3">Base Qty</th>
+                    <th className="text-right p-3">Per</th>
                     <th className="text-right p-3">Price</th>
                     <th className="text-right p-3">Discount</th>
                     <th className="text-right p-3">Subtotal</th>

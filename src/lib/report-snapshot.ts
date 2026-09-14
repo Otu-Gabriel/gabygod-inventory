@@ -117,7 +117,11 @@ async function fetchSalesForPeriod(
     include: {
       items: {
         include: {
-          product: true,
+          product: {
+            include: {
+              categoryRecord: { select: { name: true } },
+            },
+          },
         },
       },
       installmentPlan: {
@@ -140,7 +144,11 @@ export async function fetchSalesForReport(
     include: {
       items: {
         include: {
-          product: true,
+          product: {
+            include: {
+              categoryRecord: { select: { name: true } },
+            },
+          },
         },
       },
       installmentPlan: {
@@ -184,7 +192,8 @@ export function buildSalesReportBreakdown(sales: ReportSale[]) {
     );
 
     sale.items.forEach((item) => {
-      const category = item.product.category;
+      const category =
+        item.product.categoryRecord?.name || item.product.category;
       categoryMap.set(
         category,
         (categoryMap.get(category) || 0) + item.subtotal

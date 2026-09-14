@@ -72,6 +72,8 @@ interface Product {
 
   category: string;
 
+  categoryId?: string | null;
+
   price: number;
 
   cost: number | null;
@@ -351,7 +353,7 @@ export function EditItemModal({
 
         );
 
-        const categoryId = category?.id || "";
+        const categoryId = fullProduct.categoryId || category?.id || "";
 
         const brandId = fullProduct.brand?.id || "";
 

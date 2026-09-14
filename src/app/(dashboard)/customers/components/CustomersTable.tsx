@@ -32,6 +32,10 @@ import {
   dashboardTableFilterSelectsClass,
 } from "@/lib/dashboard-card";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
+import {
+  TablePaginationBar,
+  DEFAULT_TABLE_PAGE_SIZE,
+} from "@/components/dashboard/TablePaginationBar";
 import { useCurrency } from "@/hooks/useCurrency";
 import { formatDate } from "@/lib/utils";
 import { Edit, Trash2, Search, Plus, Eye, Download, Upload, Loader2 } from "lucide-react";
@@ -99,7 +103,9 @@ export function CustomersTable() {
   const [initialLoading, setInitialLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -145,7 +151,7 @@ export function CustomersTable() {
 
   useEffect(() => {
     fetchCustomers();
-  }, [page, search, status]);
+  }, [page, pageSize, search, status]);
 
   // Extract customers from sales on mount if no customers exist
   useEffect(() => {
@@ -181,7 +187,7 @@ export function CustomersTable() {
       }
       const params = new URLSearchParams({
         page: page.toString(),
-        limit: "10",
+        limit: String(pageSize),
       });
       if (search) params.append("search", search);
       if (status && status !== "all") params.append("status", status);
@@ -190,6 +196,7 @@ export function CustomersTable() {
       const data = await response.json();
       setCustomers(data.customers || []);
       setTotalPages(data.pagination?.totalPages || 1);
+      setTotalCount(data.pagination?.total || 0);
     } catch (error) {
       console.error("Error fetching customers:", error);
     } finally {
@@ -659,29 +666,17 @@ export function CustomersTable() {
               </TableBody>
             </Table>
           </div>
-          {totalPages > 1 && (
-            <div className="flex items-center justify-end gap-2 mt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Page {page} of {totalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          <TablePaginationBar
+            page={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            totalCount={totalCount}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </CardContent>
       </Card>
       <CustomerDetailsModal

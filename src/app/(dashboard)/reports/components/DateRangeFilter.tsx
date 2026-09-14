@@ -3,8 +3,7 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Calendar, X } from "lucide-react";
+import { X } from "lucide-react";
 
 interface DateRangeFilterProps {
   startDate: string;
@@ -14,6 +13,20 @@ interface DateRangeFilterProps {
   onClear: () => void;
 }
 
+function localYmd(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function shiftLocalDate(days: number) {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() + days);
+  return localYmd(date);
+}
+
 export function DateRangeFilter({
   startDate,
   endDate,
@@ -21,101 +34,100 @@ export function DateRangeFilter({
   onEndDateChange,
   onClear,
 }: DateRangeFilterProps) {
-  const hasDates = startDate || endDate;
+  const hasDates = Boolean(startDate || endDate);
+  const today = shiftLocalDate(0);
 
-  const setQuickRange = (days: number) => {
-    const end = new Date();
-    const start = new Date();
-    start.setDate(start.getDate() - days);
-    
-    onStartDateChange(start.toISOString().split("T")[0]);
-    onEndDateChange(end.toISOString().split("T")[0]);
+  const setRange = (start: string, end: string) => {
+    onStartDateChange(start);
+    onEndDateChange(end);
   };
 
-  return (
-    <Card className="bg-card">
-      <CardContent className="pt-6">
-        <div className="flex flex-col md:flex-row items-start md:items-center gap-4">
-          <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-muted-foreground" />
-            <Label className="text-sm font-medium">Date Range</Label>
-          </div>
-          
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setQuickRange(7)}
-              className="text-xs"
-            >
-              Last 7 Days
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setQuickRange(30)}
-              className="text-xs"
-            >
-              Last 30 Days
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setQuickRange(90)}
-              className="text-xs"
-            >
-              Last 90 Days
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setQuickRange(365)}
-              className="text-xs"
-            >
-              Last Year
-            </Button>
-          </div>
+  const presets = [
+    { id: "today", label: "Today", start: today, end: today },
+    {
+      id: "7",
+      label: "Last 7 days",
+      start: shiftLocalDate(-7),
+      end: today,
+    },
+    {
+      id: "30",
+      label: "Last 30 days",
+      start: shiftLocalDate(-30),
+      end: today,
+    },
+    {
+      id: "year",
+      label: "Last year",
+      start: shiftLocalDate(-365),
+      end: today,
+    },
+  ] as const;
 
-          <div className="flex items-center gap-2">
-            <div className="space-y-1">
-              <Label htmlFor="startDate" className="text-xs text-muted-foreground">
-                From
-              </Label>
-              <Input
-                id="startDate"
-                type="date"
-                value={startDate}
-                onChange={(e) => onStartDateChange(e.target.value)}
-                className="w-[150px]"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="endDate" className="text-xs text-muted-foreground">
-                To
-              </Label>
-              <Input
-                id="endDate"
-                type="date"
-                value={endDate}
-                onChange={(e) => onEndDateChange(e.target.value)}
-                className="w-[150px]"
-              />
-            </div>
-            {hasDates && (
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={onClear}
-                className="mt-6"
-                title="Clear dates"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
+  return (
+    <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center">
+      <div className="flex flex-wrap items-center gap-2">
+        {presets.map((preset) => {
+          const active = startDate === preset.start && endDate === preset.end;
+          return (
+            <Button
+              key={preset.id}
+              type="button"
+              variant={active ? "default" : "outline"}
+              size="sm"
+              className="h-9 text-xs"
+              onClick={() => setRange(preset.start, preset.end)}
+            >
+              {preset.label}
+            </Button>
+          );
+        })}
+      </div>
+
+      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Label
+            htmlFor="startDate"
+            className="shrink-0 text-xs text-muted-foreground"
+          >
+            From
+          </Label>
+          <Input
+            id="startDate"
+            type="date"
+            value={startDate}
+            onChange={(e) => onStartDateChange(e.target.value)}
+            className="h-9 w-[10.75rem]"
+          />
         </div>
-      </CardContent>
-    </Card>
+        <div className="flex min-w-0 items-center gap-2">
+          <Label
+            htmlFor="endDate"
+            className="shrink-0 text-xs text-muted-foreground"
+          >
+            To
+          </Label>
+          <Input
+            id="endDate"
+            type="date"
+            value={endDate}
+            onChange={(e) => onEndDateChange(e.target.value)}
+            className="h-9 w-[10.75rem]"
+          />
+        </div>
+        {hasDates ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="h-9 w-9 shrink-0"
+            onClick={onClear}
+            title="Clear dates"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        ) : null}
+      </div>
+    </div>
   );
 }
-

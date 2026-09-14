@@ -45,6 +45,10 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
+import {
+  TablePaginationBar,
+  DEFAULT_TABLE_PAGE_SIZE,
+} from "@/components/dashboard/TablePaginationBar";
 import { useConfirm } from "@/components/confirm/ConfirmProvider";
 import { toast } from "sonner";
 import { readApiError } from "@/lib/api-errors";
@@ -94,7 +98,9 @@ export function BrandsTable({
   const [initialLoading, setInitialLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -122,7 +128,7 @@ export function BrandsTable({
 
   useEffect(() => {
     fetchBrands();
-  }, [page, search, categoryFilter]);
+  }, [page, pageSize, search, categoryFilter]);
 
   useEffect(() => {
     fetchCategories();
@@ -137,7 +143,7 @@ export function BrandsTable({
       }
       const params = new URLSearchParams({
         page: page.toString(),
-        limit: "10",
+        limit: String(pageSize),
       });
       if (search) params.append("search", search);
       if (categoryFilter && categoryFilter !== "all") {
@@ -148,6 +154,7 @@ export function BrandsTable({
       const data = await response.json();
       setBrands(data.brands || []);
       setTotalPages(data.pagination?.totalPages || 1);
+      setTotalCount(data.pagination?.total || 0);
     } catch (error) {
       console.error("Error fetching brands:", error);
     } finally {
@@ -468,29 +475,17 @@ export function BrandsTable({
             </TableBody>
           </Table>
           </div>
-          {totalPages > 1 && (
-            <div className="flex items-center justify-end gap-2 mt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Page {page} of {totalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          <TablePaginationBar
+            page={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            totalCount={totalCount}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </CardContent>
       </Card>
       {editingBrand && (

@@ -26,6 +26,10 @@ import {
   dashboardSectionCardClass,
   dashboardFilteredTableContentClass,
 } from "@/lib/dashboard-card";
+import {
+  TablePaginationBar,
+  DEFAULT_TABLE_PAGE_SIZE,
+} from "@/components/dashboard/TablePaginationBar";
 
 const INSTALLMENT_COLUMN_LABELS = [
   "Sale Number",
@@ -80,7 +84,9 @@ export function InstallmentsTable({ filters, onDataChanged }: InstallmentsTableP
   const [plans, setPlans] = useState<InstallmentPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   const [selectedPlan, setSelectedPlan] = useState<InstallmentPlan | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
@@ -91,14 +97,14 @@ export function InstallmentsTable({ filters, onDataChanged }: InstallmentsTableP
 
   useEffect(() => {
     fetchPlans();
-  }, [page, filters]);
+  }, [page, pageSize, filters]);
 
   const fetchPlans = async () => {
     try {
       setLoading(true);
       const params = new URLSearchParams({
         page: page.toString(),
-        limit: "10",
+        limit: String(pageSize),
       });
       if (filters.search) params.append("search", filters.search);
       if (filters.status) params.append("status", filters.status);
@@ -107,6 +113,7 @@ export function InstallmentsTable({ filters, onDataChanged }: InstallmentsTableP
       const data = await response.json();
       setPlans(data.plans || []);
       setTotalPages(data.pagination?.totalPages || 1);
+      setTotalCount(data.pagination?.total || 0);
     } catch (error) {
       console.error("Error fetching installments:", error);
     } finally {
@@ -236,29 +243,17 @@ export function InstallmentsTable({ filters, onDataChanged }: InstallmentsTableP
               )}
             </TableBody>
           </Table>
-          {totalPages > 1 && (
-            <div className="flex items-center justify-end gap-2 mt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Page {page} of {totalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          <TablePaginationBar
+            page={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            totalCount={totalCount}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </CardContent>
       </Card>
 

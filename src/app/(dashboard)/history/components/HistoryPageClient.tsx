@@ -21,8 +21,12 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { DataTableSkeleton } from "@/components/ui/table-skeletons";
-import { Search, X, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
+import {
+  TablePaginationBar,
+  DEFAULT_TABLE_PAGE_SIZE,
+} from "@/components/dashboard/TablePaginationBar";
 import {
   dashboardSectionCardClass,
   dashboardSectionCardHeaderClass,
@@ -111,6 +115,10 @@ export function HistoryPageClient() {
   const [search, setSearch] = useState("");
   const [actionFilter, setActionFilter] = useState<string>("all");
   const [entityFilter, setEntityFilter] = useState<string>("all");
+  const [userFilter, setUserFilter] = useState<string>("all");
+  const [users, setUsers] = useState<Array<{ id: string; name: string; email: string }>>(
+    []
+  );
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
@@ -125,6 +133,7 @@ export function HistoryPageClient() {
       if (search) params.append("search", search);
       if (actionFilter !== "all") params.append("action", actionFilter);
       if (entityFilter !== "all") params.append("entity", entityFilter);
+      if (userFilter !== "all") params.append("userId", userFilter);
       if (startDate) params.append("startDate", startDate);
       if (endDate) params.append("endDate", endDate);
 
@@ -133,6 +142,9 @@ export function HistoryPageClient() {
         const data = await response.json();
         setAuditLogs(data.auditLogs);
         setPagination(data.pagination);
+        if (Array.isArray(data.users)) {
+          setUsers(data.users);
+        }
       }
     } catch (error) {
       console.error("Error fetching audit logs:", error);
@@ -143,7 +155,7 @@ export function HistoryPageClient() {
 
   useEffect(() => {
     fetchAuditLogs();
-  }, [pagination.page, actionFilter, entityFilter, startDate, endDate]);
+  }, [pagination.page, pagination.limit, actionFilter, entityFilter, userFilter, startDate, endDate]);
 
   const handleSearch = () => {
     setPagination((prev) => ({ ...prev, page: 1 }));
@@ -154,6 +166,7 @@ export function HistoryPageClient() {
     setSearch("");
     setActionFilter("all");
     setEntityFilter("all");
+    setUserFilter("all");
     setStartDate("");
     setEndDate("");
     setPagination((prev) => ({ ...prev, page: 1 }));
@@ -222,12 +235,13 @@ export function HistoryPageClient() {
               (search ? 1 : 0) +
               (actionFilter !== "all" ? 1 : 0) +
               (entityFilter !== "all" ? 1 : 0) +
+              (userFilter !== "all" ? 1 : 0) +
               (startDate ? 1 : 0) +
               (endDate ? 1 : 0)
             }
           >
           <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-6">
             <div className="lg:col-span-2">
               <div className="flex gap-2">
                 <Input
@@ -241,6 +255,26 @@ export function HistoryPageClient() {
                 </Button>
               </div>
             </div>
+
+            <Select
+              value={userFilter}
+              onValueChange={(value) => {
+                setUserFilter(value);
+                setPagination((prev) => ({ ...prev, page: 1 }));
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="User" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All users</SelectItem>
+                {users.map((user) => (
+                  <SelectItem key={user.id} value={user.id}>
+                    {user.name} ({user.email})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
             <Select value={actionFilter} onValueChange={setActionFilter}>
               <SelectTrigger>
@@ -284,20 +318,21 @@ export function HistoryPageClient() {
             </Button>
           </div>
 
-          {/* Date Range */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="text-sm font-medium mb-2 block">Start Date</label>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <label className="shrink-0 text-sm font-medium">From</label>
               <Input
                 type="date"
+                className="h-9 w-[10.75rem]"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
               />
             </div>
-            <div>
-              <label className="text-sm font-medium mb-2 block">End Date</label>
+            <div className="flex min-w-0 items-center gap-2">
+              <label className="shrink-0 text-sm font-medium">To</label>
               <Input
                 type="date"
+                className="h-9 w-[10.75rem]"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
               />
@@ -384,43 +419,19 @@ export function HistoryPageClient() {
             </div>
 
               {/* Pagination */}
-              <div className="flex flex-col gap-3 border-t px-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <div className="text-sm text-muted-foreground">
-                Showing {((pagination.page - 1) * pagination.limit) + 1} to{" "}
-                {Math.min(pagination.page * pagination.limit, pagination.total)} of{" "}
-                {pagination.total} entries
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setPagination((prev) => ({
-                      ...prev,
-                      page: Math.max(1, prev.page - 1),
-                    }))
-                  }
-                  disabled={pagination.page === 1}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setPagination((prev) => ({
-                      ...prev,
-                      page: Math.min(prev.totalPages, prev.page + 1),
-                    }))
-                  }
-                  disabled={pagination.page >= pagination.totalPages}
-                >
-                  Next
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
+              <TablePaginationBar
+                page={pagination.page}
+                totalPages={Math.max(1, pagination.totalPages)}
+                pageSize={pagination.limit}
+                totalCount={pagination.total}
+                disabled={loading}
+                onPageChange={(nextPage) =>
+                  setPagination((prev) => ({ ...prev, page: nextPage }))
+                }
+                onPageSizeChange={(size) =>
+                  setPagination((prev) => ({ ...prev, page: 1, limit: size }))
+                }
+              />
             </>
           )}
         </CardContent>

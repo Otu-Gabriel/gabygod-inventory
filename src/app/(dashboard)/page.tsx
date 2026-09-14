@@ -155,7 +155,11 @@ async function getCategorySales(organizationId: string) {
     include: {
       items: {
         include: {
-          product: true,
+          product: {
+            include: {
+              categoryRecord: { select: { name: true } },
+            },
+          },
         },
       },
     },
@@ -165,7 +169,8 @@ async function getCategorySales(organizationId: string) {
 
   sales.forEach((sale) => {
     sale.items.forEach((item) => {
-      const category = item.product.category;
+      const category =
+        item.product.categoryRecord?.name || item.product.category;
       const current = categoryMap.get(category) || 0;
       categoryMap.set(category, current + item.subtotal);
     });

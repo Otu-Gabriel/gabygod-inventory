@@ -4,6 +4,7 @@ import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { redactProductsCosts } from "@/lib/product-cost-access";
+import { withLiveProductCategory } from "@/lib/product-category";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -77,6 +78,8 @@ export async function GET(request: NextRequest) {
         sku: true,
         description: true,
         category: true,
+        categoryId: true,
+        categoryRecord: { select: { name: true } },
         price: true,
         stock: true,
         unit: true,
@@ -96,7 +99,9 @@ export async function GET(request: NextRequest) {
       .map((product) => {
         const nameLower = product.name.toLowerCase();
         const skuLower = product.sku.toLowerCase();
-        const categoryLower = product.category.toLowerCase();
+        const categoryLower = (
+          product.categoryRecord?.name || product.category
+        ).toLowerCase();
         const brandNameLower = product.brand?.name.toLowerCase() || "";
         const descriptionLower = (product.description || "").toLowerCase();
 
@@ -153,7 +158,7 @@ export async function GET(request: NextRequest) {
         // Finally by name alphabetically
         return a.product.name.localeCompare(b.product.name);
       })
-      .map((item) => item.product)
+      .map((item) => withLiveProductCategory(item.product))
       .slice(0, limit); // Apply limit after ranking
 
     return NextResponse.json({

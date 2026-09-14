@@ -10,12 +10,19 @@ import {
   getProductUnitPrice,
   normalizeSaleUnit,
 } from "@/lib/product-variations";
+import { resolveSaleLinePricing } from "@/lib/sale-form-calculations";
+import {
+  parseSalePaymentsInput,
+  salePaymentsMatchDue,
+  summarizeSalePaymentMethod,
+} from "@/lib/sale-payments";
 import { redactSaleForClient } from "@/lib/product-cost-access";
 import {
   syncInstallmentPlanWithCatalogTotal,
   InstallmentPlanSyncError,
   saleStatusDeductsStock,
 } from "@/lib/installment-plan-sync";
+import { roundMoney } from "@/lib/utils";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -69,6 +76,9 @@ export async function GET(
             startDate: true,
             status: true,
           },
+        },
+        payments: {
+          orderBy: { sortOrder: "asc" },
         },
       },
     });
@@ -139,12 +149,48 @@ export async function PUT(
       customerPhone,
       status,
       paymentMethod,
+      payments: paymentsInput,
       notes,
       items,
     } = body;
 
     const oldStatus = existingSale.status;
     const newStatus = status || oldStatus;
+
+    const persistPayments = async (saleTotal: number) => {
+      const parsedPayments = parseSalePaymentsInput(paymentsInput);
+      const rows =
+        parsedPayments && parsedPayments.length > 0
+          ? parsedPayments
+          : [
+              {
+                method:
+                  typeof paymentMethod === "string" && paymentMethod !== "split"
+                    ? paymentMethod
+                    : existingSale.paymentMethod || "cash",
+                amount: saleTotal,
+              },
+            ].filter((row) => row.amount > 0);
+      if (
+        (newStatus === "completed" || newStatus === "installment") &&
+        saleTotal > 0 &&
+        !salePaymentsMatchDue(rows, saleTotal)
+      ) {
+        return { error: "Payment amounts must add up to the sale total" };
+      }
+      await prisma.salePayment.deleteMany({ where: { saleId: id } });
+      if (rows.length > 0) {
+        await prisma.salePayment.createMany({
+          data: rows.map((payment, index) => ({
+            saleId: id,
+            method: payment.method,
+            amount: payment.amount,
+            sortOrder: index,
+          })),
+        });
+      }
+      return { paymentMethod: summarizeSalePaymentMethod(rows) };
+    };
 
     // If items are provided, update them
     if (items && Array.isArray(items)) {
@@ -165,9 +211,16 @@ export async function PUT(
 
         const saleUnit = normalizeSaleUnit(item.saleUnit);
         const baseQuantity = getBaseQuantity(product, item.quantity, saleUnit);
-        const itemDiscount = item.discount || 0;
-        const unitPrice = getProductUnitPrice(product, saleUnit);
-        const subtotal = unitPrice * item.quantity - itemDiscount;
+        const catalogUnitPrice = getProductUnitPrice(product, saleUnit);
+        const pricing = resolveSaleLinePricing(
+          catalogUnitPrice,
+          item.quantity,
+          item.unitPrice,
+          item.discount
+        );
+        const itemDiscount = pricing.discount;
+        const unitPrice = pricing.unitPrice;
+        const subtotal = pricing.subtotal;
         catalogTotal += subtotal;
 
         const { unitCost, lineCOGS } = computeLineCOGS(product, item.quantity, saleUnit);
@@ -212,6 +265,14 @@ export async function PUT(
         saleTotalAmount = synced.finalTotal;
       }
 
+      const paymentResult = await persistPayments(saleTotalAmount);
+      if ("error" in paymentResult && paymentResult.error) {
+        return NextResponse.json(
+          { error: paymentResult.error },
+          { status: 400 }
+        );
+      }
+
       if (oldDeductsStock) {
         for (const oldItem of existingSale.items) {
           await prisma.product.update({
@@ -249,7 +310,8 @@ export async function PUT(
           customerEmail: customerEmail ?? existingSale.customerEmail,
           customerPhone: customerPhone ?? existingSale.customerPhone,
           status: newStatus,
-          paymentMethod: paymentMethod ?? existingSale.paymentMethod,
+          paymentMethod:
+            paymentResult.paymentMethod ?? existingSale.paymentMethod,
           notes: notes ?? existingSale.notes,
           totalAmount: saleTotalAmount,
           items: {
@@ -261,6 +323,9 @@ export async function PUT(
             include: {
               product: true,
             },
+          },
+          payments: {
+            orderBy: { sortOrder: "asc" },
           },
           user: {
             select: {
@@ -339,13 +404,22 @@ export async function PUT(
       }
 
       // Update sale without changing items
+      const paymentResult = await persistPayments(existingSale.totalAmount);
+      if ("error" in paymentResult && paymentResult.error) {
+        return NextResponse.json(
+          { error: paymentResult.error },
+          { status: 400 }
+        );
+      }
+
       const sale = await prisma.sale.update({ where: { id: id },
         data: {
           customerName: customerName || existingSale.customerName,
           customerEmail: customerEmail ?? existingSale.customerEmail,
           customerPhone: customerPhone ?? existingSale.customerPhone,
           status: newStatus,
-          paymentMethod: paymentMethod ?? existingSale.paymentMethod,
+          paymentMethod:
+            paymentResult.paymentMethod ?? existingSale.paymentMethod,
           notes: notes ?? existingSale.notes,
         },
         include: {
@@ -359,6 +433,9 @@ export async function PUT(
               name: true,
               email: true,
             },
+          },
+          payments: {
+            orderBy: { sortOrder: "asc" },
           },
           installmentPlan: {
             include: {

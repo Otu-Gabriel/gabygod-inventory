@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { InventoryTable } from "./InventoryTable";
 import { AddItemModal } from "./AddItemModal";
 import { Button } from "@/components/ui/button";
@@ -21,16 +20,10 @@ export function InventoryTableWithAddButton({
   canViewProductCost,
   canEditProductCost,
 }: InventoryTableWithAddButtonProps) {
-  const [refreshKey, setRefreshKey] = useState(0);
-
-  const handleRefresh = () => {
-    setRefreshKey((prev) => prev + 1);
-    // Trigger table refresh
-    if ((window as any).refreshInventoryTable) {
-      setTimeout(() => {
-        (window as any).refreshInventoryTable();
-      }, 100);
-    }
+  const refreshTable = () => {
+    (
+      window as unknown as { refreshInventoryTable?: () => void }
+    ).refreshInventoryTable?.();
   };
 
   return (
@@ -45,7 +38,7 @@ export function InventoryTableWithAddButton({
         {canCreate && (
           <div className={dashboardPageHeaderActionsClass}>
           <AddItemModal
-            onSuccess={handleRefresh}
+            onSuccess={refreshTable}
             canEditProductCost={canEditProductCost}
           >
             <Button className="w-full sm:w-auto">
@@ -57,11 +50,9 @@ export function InventoryTableWithAddButton({
         )}
       </div>
       <InventoryTable
-        key={refreshKey}
         canViewProductCost={canViewProductCost}
         canEditProductCost={canEditProductCost}
       />
     </>
   );
 }
-

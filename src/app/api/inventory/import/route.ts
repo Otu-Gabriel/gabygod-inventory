@@ -411,6 +411,7 @@ export async function POST(request: NextRequest) {
             name: productName,
             sku,
             category: category.name,
+            categoryId: category.id,
             brandId,
             price: primaryPrice,
             cost: canEditProductCost ? fallbackCost : null,

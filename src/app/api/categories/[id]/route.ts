@@ -26,7 +26,7 @@ export async function GET(
     const category = await prisma.category.findFirst({ where: { id: id, organizationId: orgId },
       include: {
         _count: {
-          select: { brands: true },
+          select: { brands: true, products: true },
         },
       },
     });
@@ -96,6 +96,13 @@ export async function PUT(
       },
     });
 
+    if (name && name !== oldCategory.name) {
+      await prisma.product.updateMany({
+        where: { organizationId: orgId, categoryId: id },
+        data: { category: category.name },
+      });
+    }
+
     // Log audit
     const rawMetadata = getRequestMetadata(request);
     const metadata = {
@@ -152,7 +159,7 @@ export async function DELETE(
     const category = await prisma.category.findFirst({ where: { id: id, organizationId: orgId },
       include: {
         _count: {
-          select: { brands: true },
+          select: { brands: true, products: true },
         },
       },
     });
@@ -169,6 +176,16 @@ export async function DELETE(
         {
           error:
             "Cannot delete category with associated brands. Please delete brands first.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (category._count.products > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Cannot delete category with associated products. Reassign those products first.",
         },
         { status: 400 }
       );

@@ -15,6 +15,10 @@ import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/utils";
 import { Edit, Trash2, Search, Shield, User, Plus, Eye } from "lucide-react";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
+import {
+  TablePaginationBar,
+  DEFAULT_TABLE_PAGE_SIZE,
+} from "@/components/dashboard/TablePaginationBar";
 import { useSession } from "next-auth/react";
 import { Permission, Role } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
@@ -61,7 +65,9 @@ export function UsersTable() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
@@ -78,14 +84,14 @@ export function UsersTable() {
 
   useEffect(() => {
     fetchUsers();
-  }, [page, search, roleFilter]);
+  }, [page, pageSize, search, roleFilter]);
 
   const fetchUsers = async () => {
     try {
       setLoading(true);
       const params = new URLSearchParams({
         page: page.toString(),
-        limit: "10",
+        limit: String(pageSize),
       });
       if (search) params.append("search", search);
       if (roleFilter && roleFilter !== "all") params.append("role", roleFilter);
@@ -94,6 +100,7 @@ export function UsersTable() {
       const data = await response.json();
       setUsers(data.users || []);
       setTotalPages(data.pagination?.totalPages || 1);
+      setTotalCount(data.pagination?.total || 0);
     } catch (error) {
       console.error("Error fetching users:", error);
     } finally {
@@ -355,29 +362,17 @@ export function UsersTable() {
               )}
             </TableBody>
           </Table>
-          {totalPages > 1 && (
-            <div className="flex items-center justify-end gap-2 mt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Page {page} of {totalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          <TablePaginationBar
+            page={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            totalCount={totalCount}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
             </>
           )}
         </CardContent>

@@ -20,29 +20,39 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useCurrency } from "@/hooks/useCurrency";
-import { ProductSearchInput } from "@/components/ProductSearchInput";
-import { ChevronDown } from "lucide-react";
-import { cn, numericInputValue, parseIntInput } from "@/lib/utils";
 import {
-  calculateLineGrossSubtotal,
+  ProductSearchInput,
+} from "@/components/ProductSearchInput";
+import { ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useSession } from "next-auth/react";
+import { Permission } from "@prisma/client";
+import { hasAnyPermission } from "@/lib/permissions";
+import { AddStockModal } from "@/app/(dashboard)/inventory/components/AddStockModal";
+import {
+  applySaleItemPatch,
   calculateSaleCatalogTotals,
-  formatProductStockDisplay,
   getItemBaseQuantity,
-  getProductUnitPrice,
   getProductVariations,
+  type SaleFormItem,
   type SaleFormProduct,
 } from "@/lib/sale-form-calculations";
+import { SaleItemPriceRow } from "./SaleItemPriceRow";
+import { SalePaymentsEditor } from "./SalePaymentsEditor";
+import { toast } from "sonner";
+import {
+  createSalePaymentDraft,
+  getVisibleSalePayments,
+  salePaymentsForSave,
+  salePaymentsMatchDue,
+  type SalePaymentDraft,
+} from "@/lib/sale-payments";
 
 const DEFAULT_CUSTOMER_DISPLAY_NAME = ".............";
 
 interface Product extends SaleFormProduct {}
 
-interface SaleItem {
-  productId: string;
-  quantity: number;
-  discount: number;
-  saleUnit: string;
-}
+type SaleItem = SaleFormItem;
 
 interface Sale {
   id: string;
@@ -52,7 +62,9 @@ interface Sale {
   customerPhone?: string;
   status: string;
   paymentMethod?: string;
+  totalAmount?: number;
   notes?: string;
+  payments?: Array<{ method: string; amount: number }>;
   items: Array<{
     productId?: string;
     product: {
@@ -85,7 +97,16 @@ export function EditSaleModal({
   onOpenChange,
   onSaleUpdated,
 }: EditSaleModalProps) {
+  const { data: session } = useSession();
   const formatCurrency = useCurrency();
+  const [restockProduct, setRestockProduct] = useState<{
+    id: string;
+    name: string;
+    sku: string;
+    stock: number;
+    unit: string;
+  } | null>(null);
+  const [restockOpen, setRestockOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
@@ -94,7 +115,9 @@ export function EditSaleModal({
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [status, setStatus] = useState("completed");
-  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [payments, setPayments] = useState<SalePaymentDraft[]>(() => [
+    createSalePaymentDraft("cash", 0),
+  ]);
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState<SaleItem[]>([]);
   const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
@@ -115,14 +138,37 @@ export function EditSaleModal({
       setCustomerEmail(sale.customerEmail || "");
       setCustomerPhone(sale.customerPhone || "");
       setStatus(sale.status);
-      setPaymentMethod(sale.paymentMethod || "cash");
+      const visiblePayments = getVisibleSalePayments({
+        totalAmount: sale.totalAmount,
+        paymentMethod: sale.paymentMethod,
+        payments: sale.payments,
+      });
+      setPayments(
+        visiblePayments.length
+          ? visiblePayments.map((payment) =>
+              createSalePaymentDraft(payment.method, payment.amount)
+            )
+          : [createSalePaymentDraft("cash", sale.totalAmount || 0)]
+      );
       setNotes(sale.notes || "");
-      const saleItems = sale.items.map((item) => ({
-        productId: item.productId || item.product?.id || "",
-        quantity: item.quantity,
-        discount: item.discount || 0,
-        saleUnit: (item as any).saleUnit || "item",
-      }));
+      const saleItems = sale.items.map((item) => {
+        const quantity = item.quantity || 1;
+        const lineDiscount = item.discount || 0;
+        const catalogUnit = item.price || 0;
+        const unitPrice =
+          quantity > 0
+            ? Math.max(0, catalogUnit - lineDiscount / quantity)
+            : catalogUnit;
+        const discount =
+          quantity > 0 ? Math.max(0, lineDiscount / quantity) : 0;
+        return {
+          productId: item.productId || item.product?.id || "",
+          quantity,
+          discount,
+          saleUnit: item.saleUnit || "item",
+          unitPrice,
+        };
+      });
       setItems(saleItems);
       
       // Cache products from sale items
@@ -158,7 +204,7 @@ export function EditSaleModal({
   const addItem = () => {
     setItems((prev) => [
       ...prev,
-      { productId: "", quantity: 1, discount: 0, saleUnit: "item" },
+      { productId: "", quantity: 1, discount: 0, saleUnit: "item", unitPrice: 0 },
     ]);
   };
 
@@ -199,13 +245,19 @@ export function EditSaleModal({
     setItems((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const updateItem = (
+  const patchItem = (
     index: number,
-    field: keyof SaleItem,
-    value: string | number
+    patch: Partial<SaleItem>,
+    productOverride?: Product
   ) => {
     setItems((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+      prev.map((item, i) => {
+        if (i !== index) return item;
+        const productId = patch.productId || item.productId;
+        const product =
+          productOverride || products.find((p) => p.id === productId);
+        return applySaleItemPatch(product, item, patch);
+      })
     );
   };
 
@@ -224,6 +276,20 @@ export function EditSaleModal({
     items,
     products
   );
+  const canRestock = hasAnyPermission(session?.user?.permissions || [], [
+    Permission.EDIT_INVENTORY,
+    Permission.CREATE_INVENTORY,
+  ]);
+
+  const applyRestockedProduct = (updated: { id: string; stock: number }) => {
+    setProducts((prev) =>
+      prev.map((product) =>
+        product.id === updated.id
+          ? { ...product, stock: updated.stock }
+          : product
+      )
+    );
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -232,6 +298,29 @@ export function EditSaleModal({
     const validItems = items.filter((item) => item.productId && item.quantity > 0);
     if (validItems.length === 0) {
       alert("Please add at least one product with a quantity greater than 0");
+      return;
+    }
+
+    const unsellable = validItems.some((item) => {
+      const product = products.find((p) => p.id === item.productId);
+      if (!product) return false;
+      return getItemBaseQuantity(product, item) > product.stock;
+    });
+    if (unsellable && (status === "completed" || status === "installment")) {
+      toast.error(
+        "One or more products are out of stock or have insufficient quantity. This sale cannot be completed until stock is available."
+      );
+      return;
+    }
+
+    if (
+      (status === "completed" || status === "installment") &&
+      total > 0 &&
+      !salePaymentsMatchDue(payments, total)
+    ) {
+      toast.error(
+        "Payment amounts must add up to the sale total before you can save."
+      );
       return;
     }
 
@@ -247,7 +336,7 @@ export function EditSaleModal({
           customerEmail,
           customerPhone,
           status,
-          paymentMethod,
+          payments: salePaymentsForSave(payments),
           notes,
           items: validItems,
           
@@ -272,6 +361,7 @@ export function EditSaleModal({
   if (!sale) return null;
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
@@ -335,30 +425,7 @@ export function EditSaleModal({
                     placeholder="Additional notes about this sale..."
                   />
                 </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="paymentMethod">Payment Method *</Label>
-                    <Select
-                      value={paymentMethod}
-                      onValueChange={setPaymentMethod}
-                    >
-                      <SelectTrigger id="paymentMethod">
-                        <SelectValue placeholder="Select payment method" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="cash">Cash</SelectItem>
-                        <SelectItem value="card">Card</SelectItem>
-                        <SelectItem value="bank_transfer">
-                          Bank Transfer
-                        </SelectItem>
-                        <SelectItem value="mobile_money">
-                          Mobile Money
-                        </SelectItem>
-                        <SelectItem value="other">Other</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
+                <div className="space-y-2">
                     <Label htmlFor="status">Status *</Label>
                     <Select value={status} onValueChange={setStatus}>
                       <SelectTrigger id="status">
@@ -372,7 +439,6 @@ export function EditSaleModal({
                       </SelectContent>
                     </Select>
                   </div>
-                </div>
               </div>
           </details>
 
@@ -412,19 +478,15 @@ export function EditSaleModal({
               const selectedProduct = products.find(
                 (p) => p.id === item.productId
               );
-              const stockWarning =
-                selectedProduct &&
-                getItemBaseQuantity(selectedProduct, item) > selectedProduct.stock &&
-                status === "completed";
 
               return (
                 <div key={index} className="space-y-2 border rounded-lg p-4">
                   <div className="grid grid-cols-1 gap-4">
-                    {/* Product Search */}
                     <ProductSearchInput
                       value={item.productId}
+                      stock={selectedProduct?.stock}
                       onChange={(productId) => {
-                        updateItem(index, "productId", productId);
+                        patchItem(index, { productId });
                         cacheProductIfNeeded(productId);
                       }}
                       onProductSelect={async (product) => {
@@ -439,117 +501,44 @@ export function EditSaleModal({
                         const firstVariation =
                           getProductVariations(product).find((v) => v.quantityInBaseUnit === 1) ||
                           getProductVariations(product)[0];
-                        if (firstVariation?.name) {
-                          updateItem(index, "saleUnit", firstVariation.name);
-                        }
+                        patchItem(
+                          index,
+                          {
+                            productId: product.id,
+                            saleUnit: firstVariation?.name || "item",
+                          },
+                          product
+                        );
                       }}
                       category={selectedCategory && selectedCategory !== "all" ? selectedCategory : undefined}
-                      inStockOnly={status === "completed"}
                       label="Product (scan barcode or search)"
                       placeholder="Scan barcode or type product name / SKU..."
                     />
                   </div>
 
-                  {/* Quantity and Discount */}
-                  <div className="flex gap-2 items-end">
-                    {selectedProduct && getProductVariations(selectedProduct).length > 0 && (
-                      <div className="w-40 space-y-2">
-                        <Label>Sell As</Label>
-                        <Select
-                          value={item.saleUnit}
-                          onValueChange={(value) =>
-                            updateItem(index, "saleUnit", value)
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {getProductVariations(selectedProduct).map((variation) => (
-                              <SelectItem key={variation.name} value={variation.name}>
-                                {variation.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    )}
-                    <div className="w-32 space-y-2">
-                      <Label>Quantity</Label>
-                      <Input
-                        type="number"
-                        min="1"
-                        data-item-index={index}
-                        value={numericInputValue(item.quantity)}
-                        onChange={(e) =>
-                          updateItem(
-                            index,
-                            "quantity",
-                            parseIntInput(e.target.value, 0)
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="w-32 space-y-2">
-                      <Label>Discount ($)</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={item.discount === 0 ? "" : item.discount}
-                        placeholder="0"
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          updateItem(
-                            index,
-                            "discount",
-                            raw === "" ? 0 : parseFloat(raw) || 0,
-                          );
-                        }}
-                      />
-                    </div>
-                    {selectedProduct && (
-                      <div className="flex-1 text-sm text-muted-foreground pt-2">
-                        <div>
-                          Price: {formatCurrency(getProductUnitPrice(selectedProduct, item.saleUnit))} ×{" "}
-                          {item.quantity} ={" "}
-                          {formatCurrency(
-                            calculateLineGrossSubtotal(selectedProduct, item) -
-                              (item.discount || 0)
-                          )}
-                        </div>
-                        <div>Stock: {formatProductStockDisplay(selectedProduct)}</div>
-                      </div>
-                    )}
-                    {items.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => removeItem(index)}
-                        className="mb-2"
-                      >
-                        ×
-                      </Button>
-                    )}
-                  </div>
-
-                  {/* Stock Warnings */}
-                  {stockWarning && (
-                    <div className="text-sm text-red-600 bg-red-50 p-2 rounded">
-                      ⚠️ Insufficient stock! Available: {formatProductStockDisplay(selectedProduct!)}
-                      , Requested: {getItemBaseQuantity(selectedProduct!, item)} item(s)
-                    </div>
-                  )}
-                  {selectedProduct &&
-                    !stockWarning &&
-                    selectedProduct.stock < 10 &&
-                    status === "completed" && (
-                      <div className="text-sm text-yellow-600 bg-yellow-50 p-2 rounded">
-                        ⚠️ Low stock warning: Only {selectedProduct.stock} units
-                        available
-                      </div>
-                    )}
+                  <SaleItemPriceRow
+                    item={item}
+                    product={selectedProduct}
+                    formatCurrency={formatCurrency}
+                    canRemove={items.length > 1}
+                    canRestock={canRestock}
+                    onChange={(patch) => patchItem(index, patch, selectedProduct)}
+                    onRemove={() => removeItem(index)}
+                    onRestock={() => {
+                      if (!selectedProduct) return;
+                      setRestockProduct({
+                        id: selectedProduct.id,
+                        name: selectedProduct.name,
+                        sku: selectedProduct.sku || "",
+                        stock: selectedProduct.stock,
+                        unit:
+                          selectedProduct.baseUnit ||
+                          selectedProduct.unit ||
+                          "items",
+                      });
+                      setRestockOpen(true);
+                    }}
+                  />
                 </div>
               );
             })}
@@ -570,6 +559,12 @@ export function EditSaleModal({
               <span>{formatCurrency(total)}</span>
             </div>
           </div>
+          <SalePaymentsEditor
+            amountDue={total}
+            payments={payments}
+            onChange={setPayments}
+            formatCurrency={formatCurrency}
+          />
           <DialogFooter>
             <Button
               type="button"
@@ -578,12 +573,38 @@ export function EditSaleModal({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={loading}>
+            <Button
+              type="submit"
+              disabled={
+                loading ||
+                ((status === "completed" || status === "installment") &&
+                  items.some((item) => {
+                    if (!item.productId) return false;
+                    const product = products.find((p) => p.id === item.productId);
+                    if (!product) return false;
+                    return getItemBaseQuantity(product, item) > product.stock;
+                  })) ||
+                ((status === "completed" || status === "installment") &&
+                  total > 0 &&
+                  !salePaymentsMatchDue(payments, total))
+              }
+            >
               {loading ? "Updating..." : "Update Sale"}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+    <AddStockModal
+      nested
+      product={restockProduct}
+      open={restockOpen}
+      onOpenChange={(nextOpen) => {
+        setRestockOpen(nextOpen);
+        if (!nextOpen) setRestockProduct(null);
+      }}
+      onSuccess={applyRestockedProduct}
+    />
+    </>
   );
 }

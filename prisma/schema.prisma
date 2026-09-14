@@ -279,6 +279,8 @@ model Product {
   description    String?
   sku            String
   category       String
+  categoryId     String?
+  categoryRecord Category?    @relation("ProductCategory", fields: [categoryId], references: [id], onDelete: SetNull)
   brandId        String?
   brand          Brand?       @relation(fields: [brandId], references: [id], onDelete: SetNull)
   price          Float
@@ -296,6 +298,7 @@ model Product {
   @@unique([organizationId, sku])
   @@index([organizationId])
   @@index([category])
+  @@index([categoryId])
   @@index([brandId])
   @@index([stock])
   @@index([name])
@@ -347,6 +350,7 @@ model Sale {
   userId          String
   user            User             @relation(fields: [userId], references: [id])
   items           SaleItem[]
+  payments        SalePayment[]
   installmentPlan InstallmentPlan?
 
   @@unique([organizationId, saleNumber])
@@ -376,6 +380,18 @@ model SaleItem {
 
   @@index([saleId])
   @@index([productId])
+}
+
+model SalePayment {
+  id        String   @id @default(cuid())
+  saleId    String
+  sale      Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  method    String
+  amount    Float
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([saleId])
 }
 
 model Employee {
@@ -415,6 +431,7 @@ model Category {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   brands         Brand[]
+  products       Product[]    @relation("ProductCategory")
 
   @@unique([organizationId, name])
   @@index([organizationId])

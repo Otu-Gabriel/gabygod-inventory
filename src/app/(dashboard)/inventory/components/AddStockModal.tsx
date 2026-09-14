@@ -12,7 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-// Textarea component - using Input as fallback if Textarea doesn't exist
+import { toast } from "sonner";
 
 interface Product {
   id: string;
@@ -26,7 +26,8 @@ interface AddStockModalProps {
   product: Product | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSuccess?: () => void;
+  onSuccess?: (product: Product) => void;
+  nested?: boolean;
 }
 
 export function AddStockModal({
@@ -34,6 +35,7 @@ export function AddStockModal({
   open,
   onOpenChange,
   onSuccess,
+  nested = false,
 }: AddStockModalProps) {
   const [loading, setLoading] = useState(false);
   const [quantity, setQuantity] = useState("");
@@ -53,7 +55,7 @@ export function AddStockModal({
 
     const quantityNum = parseInt(quantity);
     if (isNaN(quantityNum) || quantityNum <= 0) {
-      alert("Please enter a valid quantity greater than 0");
+      toast.error("Please enter a valid quantity greater than 0");
       return;
     }
 
@@ -72,21 +74,25 @@ export function AddStockModal({
       });
 
       if (response.ok) {
+        const updated = await response.json();
+        toast.success(`Added ${quantityNum} to ${product.name}`);
         onOpenChange(false);
-        if (onSuccess) {
-          onSuccess();
-        }
-        // Also trigger table refresh if available
+        onSuccess?.({
+          id: updated.id,
+          name: updated.name,
+          sku: updated.sku,
+          stock: updated.stock,
+          unit: updated.unit || product.unit,
+        });
         if ((window as any).refreshInventoryTable) {
           (window as any).refreshInventoryTable();
         }
       } else {
         const error = await response.json();
-        alert(error.error || "Failed to add stock");
+        toast.error(error.error || "Failed to add stock");
       }
-    } catch (error) {
-      console.error("Error adding stock:", error);
-      alert("Failed to add stock");
+    } catch {
+      toast.error("Failed to add stock. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -96,7 +102,13 @@ export function AddStockModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent
+        className={nested ? "z-[80] max-w-md" : "max-w-md"}
+        overlayClassName={nested ? "z-[70]" : undefined}
+        onCloseAutoFocus={(event) => {
+          if (nested) event.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Add Stock</DialogTitle>
           <DialogDescription>

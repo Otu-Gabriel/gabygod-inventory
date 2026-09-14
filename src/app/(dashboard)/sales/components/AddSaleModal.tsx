@@ -25,34 +25,44 @@ import { formatDate, cn, numericInputValue, parseIntInput } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChevronDown, Search, X } from "lucide-react";
-import { ProductSearchInput } from "@/components/ProductSearchInput";
+import {
+  ProductSearchInput,
+  type ProductSearchInputHandle,
+} from "@/components/ProductSearchInput";
+import { useSession } from "next-auth/react";
+import { Permission } from "@prisma/client";
+import { hasAnyPermission } from "@/lib/permissions";
+import { AddStockModal } from "@/app/(dashboard)/inventory/components/AddStockModal";
 import {
   INSTALLMENT_PRICING_OPTIONS,
   type InstallmentPricingAdjustmentType,
 } from "@/lib/installment-pricing";
 import {
-  calculateLineGrossSubtotal,
+  applySaleItemPatch,
   calculateSaleCatalogTotals,
-  formatProductStockDisplay,
   getItemBaseQuantity,
-  getProductUnitPrice,
   getProductVariations,
   previewAverageInstallmentAmount,
   previewInstallmentPricing,
   previewInstallmentSchedule,
+  type SaleFormItem,
   type SaleFormProduct,
 } from "@/lib/sale-form-calculations";
+import { SaleItemPriceRow } from "./SaleItemPriceRow";
+import { SalePaymentsEditor } from "./SalePaymentsEditor";
+import { toast } from "sonner";
+import {
+  createSalePaymentDraft,
+  salePaymentsForSave,
+  salePaymentsMatchDue,
+  type SalePaymentDraft,
+} from "@/lib/sale-payments";
 
 const DEFAULT_CUSTOMER_DISPLAY_NAME = ".............";
 
 interface Product extends SaleFormProduct {}
 
-interface SaleItem {
-  productId: string;
-  quantity: number;
-  discount: number;
-  saleUnit: string;
-}
+type SaleItem = SaleFormItem;
 
 interface Customer {
   id: string;
@@ -71,8 +81,18 @@ interface AddSaleModalProps {
 }
 
 export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
+  const { data: session } = useSession();
   const formatCurrency = useCurrency();
   const router = useRouter();
+  const productSearchRef = useRef<ProductSearchInputHandle>(null);
+  const [restockProduct, setRestockProduct] = useState<{
+    id: string;
+    name: string;
+    sku: string;
+    stock: number;
+    unit: string;
+  } | null>(null);
+  const [restockOpen, setRestockOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
@@ -93,7 +113,9 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
   const customerInputRef = useRef<HTMLInputElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [payments, setPayments] = useState<SalePaymentDraft[]>(() => [
+    createSalePaymentDraft("cash", 0),
+  ]);
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState("completed");
   const [isInstallment, setIsInstallment] = useState(false);
@@ -107,7 +129,7 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
     useState<InstallmentPricingAdjustmentType>("NONE");
   const [adjustmentInput, setAdjustmentInput] = useState("");
   const [items, setItems] = useState<SaleItem[]>([
-    { productId: "", quantity: 1, discount: 0, saleUnit: "item" },
+    { productId: "", quantity: 1, discount: 0, saleUnit: "item", unitPrice: 0 },
   ]);
 
   useEffect(() => {
@@ -117,7 +139,7 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
   // Reset form when modal closes
   useEffect(() => {
     if (!open) {
-      setItems([{ productId: "", quantity: 1, discount: 0, saleUnit: "item" }]);
+      setItems([{ productId: "", quantity: 1, discount: 0, saleUnit: "item", unitPrice: 0 }]);
       setSelectedCategory("all");
       setCustomerName("");
       setCustomerEmail("");
@@ -126,7 +148,7 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
       setCustomerSearchQuery("");
       setCustomerSuggestions([]);
       setIsNewCustomer(true);
-      setPaymentMethod("cash");
+      setPayments([createSalePaymentDraft("cash", 0)]);
       setNotes("");
       setStatus("completed");
       setIsInstallment(false);
@@ -237,7 +259,7 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
   const addItem = () => {
     setItems((prev) => [
       ...prev,
-      { productId: "", quantity: 1, discount: 0, saleUnit: "item" },
+      { productId: "", quantity: 1, discount: 0, saleUnit: "item", unitPrice: 0 },
     ]);
   };
 
@@ -256,13 +278,20 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
     setItems((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const updateItem = (
+  const patchItem = (
     index: number,
-    field: keyof SaleItem,
-    value: string | number,
+    patch: Partial<SaleItem>,
+    productOverride?: Product,
   ) => {
     setItems((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+      prev.map((item, i) => {
+        if (i !== index) return item;
+        const productId = patch.productId || item.productId;
+        const product =
+          productOverride ||
+          products.find((p) => p.id === productId);
+        return applySaleItemPatch(product, item, patch);
+      }),
     );
   };
 
@@ -308,6 +337,28 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
     products
   );
 
+  const hasUnsellableItems = items.some((item) => {
+    if (!item.productId) return false;
+    const product = products.find((p) => p.id === item.productId);
+    if (!product) return false;
+    return getItemBaseQuantity(product, item) > product.stock;
+  });
+  const deductsStock = isInstallment || status === "completed";
+  const canRestock = hasAnyPermission(session?.user?.permissions || [], [
+    Permission.EDIT_INVENTORY,
+    Permission.CREATE_INVENTORY,
+  ]);
+
+  const applyRestockedProduct = (updated: { id: string; stock: number }) => {
+    setProducts((prev) =>
+      prev.map((product) =>
+        product.id === updated.id
+          ? { ...product, stock: updated.stock }
+          : product
+      )
+    );
+  };
+
   const parsedAdjustmentValue = parseFloat(adjustmentInput) || 0;
   const installmentPricing = previewInstallmentPricing(
     total,
@@ -350,6 +401,19 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
       return;
     }
 
+    const unsellable = validItems.some((item) => {
+      const product = products.find((p) => p.id === item.productId);
+      if (!product) return false;
+      return getItemBaseQuantity(product, item) > product.stock;
+    });
+    const deductsStock = isInstallment || status === "completed";
+    if (unsellable && deductsStock) {
+      toast.error(
+        "One or more products are out of stock or have insufficient quantity. This sale cannot be completed until stock is available."
+      );
+      return;
+    }
+
     if (isInstallment && numberOfInstallments < 1) {
       alert("Please enter a valid number of installments");
       return;
@@ -366,6 +430,17 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
       parsedAdjustmentValue <= 0
     ) {
       alert("Please enter a valid custom total for this installment sale");
+      return;
+    }
+
+    const amountDueNow = isInstallment ? downPayment : finalTotal;
+    const requiresPayment = !isInstallment
+      ? status === "completed"
+      : downPayment > 0;
+    if (requiresPayment && amountDueNow > 0 && !salePaymentsMatchDue(payments, amountDueNow)) {
+      toast.error(
+        "Payment amounts must add up to the amount due before you can complete this sale."
+      );
       return;
     }
 
@@ -388,14 +463,13 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
           customerName: customerNameToSave,
           customerEmail: customerEmail || undefined,
           customerPhone: customerPhone || undefined,
-          paymentMethod,
           notes,
           status: isInstallment ? "installment" : status,
-          items: validItems
-            .map((item) => ({
-              ...item,
-              saleUnit: item.saleUnit,
-            })),
+          payments: salePaymentsForSave(payments),
+          items: validItems.map((item) => ({
+            ...item,
+            saleUnit: item.saleUnit,
+          })),
           ...(isInstallment && {
             installmentPlan: {
               downPayment,
@@ -427,9 +501,16 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        className="max-w-3xl max-h-[90vh] overflow-y-auto"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          window.setTimeout(() => productSearchRef.current?.focus(), 50);
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Add New Sale</DialogTitle>
           <DialogDescription>Create a new sales transaction</DialogDescription>
@@ -555,30 +636,7 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                     placeholder="Additional notes about this sale..."
                   />
                 </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="paymentMethod">Payment Method *</Label>
-                    <Select
-                      value={paymentMethod}
-                      onValueChange={setPaymentMethod}
-                    >
-                      <SelectTrigger id="paymentMethod">
-                        <SelectValue placeholder="Select payment method" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="cash">Cash</SelectItem>
-                        <SelectItem value="card">Card</SelectItem>
-                        <SelectItem value="bank_transfer">
-                          Bank Transfer
-                        </SelectItem>
-                        <SelectItem value="mobile_money">
-                          Mobile Money
-                        </SelectItem>
-                        <SelectItem value="other">Other</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
+                <div className="space-y-2">
                     <Label htmlFor="status">Status *</Label>
                     <Select
                       value={status}
@@ -594,7 +652,6 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                       </SelectContent>
                     </Select>
                   </div>
-                </div>
                 <div className="flex items-center space-x-2 pt-1">
                   <Checkbox
                     id="installment"
@@ -829,19 +886,16 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
               const selectedProduct = products.find(
                 (p) => p.id === item.productId,
               );
-              const stockWarning =
-                selectedProduct &&
-                getItemBaseQuantity(selectedProduct, item) > selectedProduct.stock &&
-                status === "completed";
 
               return (
                 <div key={index} className="space-y-2 border rounded-lg p-4 bg-accent ">
                   <div className="grid grid-cols-1 gap-4">
-                    {/* Product Search */}
                     <ProductSearchInput
+                      ref={index === 0 ? productSearchRef : undefined}
                       value={item.productId}
+                      stock={selectedProduct?.stock}
                       onChange={(productId) => {
-                        updateItem(index, "productId", productId);
+                        patchItem(index, { productId });
                         cacheProductIfNeeded(productId);
                       }}
                       onProductSelect={async (product) => {
@@ -856,123 +910,48 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                         const firstVariation =
                           getProductVariations(product).find((v) => v.quantityInBaseUnit === 1) ||
                           getProductVariations(product)[0];
-                        if (firstVariation?.name) {
-                          updateItem(index, "saleUnit", firstVariation.name);
-                        }
+                        patchItem(
+                          index,
+                          {
+                            productId: product.id,
+                            saleUnit: firstVariation?.name || "item",
+                          },
+                          product,
+                        );
                       }}
                       category={
                         selectedCategory && selectedCategory !== "all"
                           ? selectedCategory
                           : undefined
                       }
-                      inStockOnly={status === "completed"}
                       label="Product (scan barcode or search)"
                       placeholder="Scan barcode or type product name / SKU..."
                     />
                   </div>
 
-                  {/* Quantity and Discount */}
-                  <div className="flex gap-2 items-end">
-                    {selectedProduct && getProductVariations(selectedProduct).length > 0 && (
-                      <div className="w-40 space-y-2">
-                        <Label>Sell As</Label>
-                        <Select
-                          value={item.saleUnit}
-                          onValueChange={(value) =>
-                            updateItem(index, "saleUnit", value)
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {getProductVariations(selectedProduct).map((variation) => (
-                              <SelectItem key={variation.name} value={variation.name}>
-                                {variation.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    )}
-                    <div className="w-32 space-y-2">
-                      <Label>Quantity</Label>
-                      <Input
-                        type="number"
-                        min="1"
-                        data-item-index={index}
-                        value={numericInputValue(item.quantity)}
-                        onChange={(e) =>
-                          updateItem(
-                            index,
-                            "quantity",
-                            parseIntInput(e.target.value, 0),
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="w-32 space-y-2">
-                      <Label>Discount ($)</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={item.discount === 0 ? "" : item.discount}
-                        placeholder="0"
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          updateItem(
-                            index,
-                            "discount",
-                            raw === "" ? 0 : parseFloat(raw) || 0,
-                          );
-                        }}
-                      />
-                    </div>
-                    {selectedProduct && (
-                      <div className="flex-1 text-sm text-muted-foreground pt-2">
-                        <div>
-                          Price: {formatCurrency(getProductUnitPrice(selectedProduct, item.saleUnit))} ×{" "}
-                          {item.quantity} ={" "}
-                          {formatCurrency(
-                            calculateLineGrossSubtotal(selectedProduct, item) -
-                              (item.discount || 0),
-                          )}
-                        </div>
-                        <div>
-                          Stock: {formatProductStockDisplay(selectedProduct)}
-                        </div>
-                      </div>
-                    )}
-                    {items.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => removeItem(index)}
-                        className="mb-2"
-                      >
-                        ×
-                      </Button>
-                    )}
-                  </div>
-
-                  {/* Stock Warnings */}
-                  {stockWarning && (
-                    <div className="text-sm text-red-600 bg-red-50 p-2 rounded">
-                      ⚠️ Insufficient stock! Available: {formatProductStockDisplay(selectedProduct!)}
-                      , Requested: {getItemBaseQuantity(selectedProduct!, item)} item(s)
-                    </div>
-                  )}
-                  {selectedProduct &&
-                    !stockWarning &&
-                    selectedProduct.stock < 10 &&
-                    status === "completed" && (
-                      <div className="text-sm text-yellow-600 bg-yellow-50 p-2 rounded">
-                        ⚠️ Low stock warning: Only {selectedProduct.stock} units
-                        available
-                      </div>
-                    )}
+                  <SaleItemPriceRow
+                    item={item}
+                    product={selectedProduct}
+                    formatCurrency={formatCurrency}
+                    canRemove={items.length > 1}
+                    canRestock={canRestock}
+                    onChange={(patch) => patchItem(index, patch, selectedProduct)}
+                    onRemove={() => removeItem(index)}
+                    onRestock={() => {
+                      if (!selectedProduct) return;
+                      setRestockProduct({
+                        id: selectedProduct.id,
+                        name: selectedProduct.name,
+                        sku: selectedProduct.sku || "",
+                        stock: selectedProduct.stock,
+                        unit:
+                          selectedProduct.baseUnit ||
+                          selectedProduct.unit ||
+                          "items",
+                      });
+                      setRestockOpen(true);
+                    }}
+                  />
                 </div>
               );
             })}
@@ -1040,6 +1019,12 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
               </div>
             )}
           </div>
+          <SalePaymentsEditor
+            amountDue={isInstallment ? downPayment : finalTotal}
+            payments={payments}
+            onChange={setPayments}
+            formatCurrency={formatCurrency}
+          />
           <DialogFooter>
             <Button
               type="button"
@@ -1048,12 +1033,23 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={loading}>
+            <Button type="submit" disabled={loading || (hasUnsellableItems && deductsStock) || ((isInstallment ? downPayment : finalTotal) > 0 && (isInstallment || status === "completed") && !salePaymentsMatchDue(payments, isInstallment ? downPayment : finalTotal))}>
               {loading ? "Creating..." : "Create Sale"}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+    <AddStockModal
+      nested
+      product={restockProduct}
+      open={restockOpen}
+      onOpenChange={(nextOpen) => {
+        setRestockOpen(nextOpen);
+        if (!nextOpen) setRestockProduct(null);
+      }}
+      onSuccess={applyRestockedProduct}
+    />
+    </>
   );
 }

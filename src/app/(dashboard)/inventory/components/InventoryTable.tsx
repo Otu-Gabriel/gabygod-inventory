@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Table,
   TableBody,
@@ -42,6 +42,10 @@ import {
   dashboardImportExportRowClass,
 } from "@/lib/dashboard-card";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
+import {
+  TablePaginationBar,
+  DEFAULT_TABLE_PAGE_SIZE,
+} from "@/components/dashboard/TablePaginationBar";
 import { useConfirm } from "@/components/confirm/ConfirmProvider";
 import { toast } from "sonner";
 import { readApiError } from "@/lib/api-errors";
@@ -78,6 +82,7 @@ interface Product {
   description: string | null;
   sku: string;
   category: string;
+  categoryId?: string | null;
   price: number;
   cost: number | null;
   stock: number;
@@ -211,7 +216,9 @@ export function InventoryTable({
   const [initialLoading, setInitialLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   /** What the user types (instant). */
   const [searchInput, setSearchInput] = useState("");
   /** Debounced value used for API & export. */
@@ -262,20 +269,7 @@ export function InventoryTable({
     return () => clearTimeout(id);
   }, [searchInput]);
 
-  useEffect(() => {
-    fetchProducts();
-    fetchCategories();
-  }, [page, search, category, stockStatus]);
-
-  // Expose refresh function for external use
-  useEffect(() => {
-    (window as any).refreshInventoryTable = fetchProducts;
-    return () => {
-      delete (window as any).refreshInventoryTable;
-    };
-  }, []);
-
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     try {
       if (isFirstFetch.current) {
         setInitialLoading(true);
@@ -284,7 +278,7 @@ export function InventoryTable({
       }
       const params = new URLSearchParams({
         page: page.toString(),
-        limit: "10",
+        limit: String(pageSize),
       });
       if (search) params.append("search", search);
       if (category && category !== "all") params.append("category", category);
@@ -293,8 +287,13 @@ export function InventoryTable({
 
       const response = await fetch(`/api/inventory?${params}`);
       const data = await response.json();
+      const nextTotalPages = data.pagination?.totalPages || 1;
       setProducts(data.products || []);
-      setTotalPages(data.pagination?.totalPages || 1);
+      setTotalPages(nextTotalPages);
+      setTotalCount(data.pagination?.total || 0);
+      if (page > nextTotalPages && nextTotalPages >= 1) {
+        setPage(nextTotalPages);
+      }
     } catch (error) {
       console.error("Error fetching products:", error);
     } finally {
@@ -302,20 +301,42 @@ export function InventoryTable({
       setIsRefreshing(false);
       isFirstFetch.current = false;
     }
-  };
+  }, [page, pageSize, search, category, stockStatus]);
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
-      const response = await fetch("/api/inventory?limit=1000");
+      const response = await fetch("/api/categories?limit=1000");
       const data = await response.json();
-      const uniqueCategories = Array.from(
-        new Set(data.products?.map((p: Product) => p.category) || [])
+      setCategories(
+        (data.categories || []).map((item: { name: string }) => item.name)
       );
-      setCategories(uniqueCategories as string[]);
     } catch (error) {
       console.error("Error fetching categories:", error);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchProducts();
+  }, [fetchProducts]);
+
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
+
+  useEffect(() => {
+    const refresh = () => {
+      void fetchProducts();
+      void fetchCategories();
+    };
+    (window as unknown as { refreshInventoryTable?: () => void }).refreshInventoryTable =
+      refresh;
+    return () => {
+      const store = window as unknown as { refreshInventoryTable?: () => void };
+      if (store.refreshInventoryTable === refresh) {
+        delete store.refreshInventoryTable;
+      }
+    };
+  }, [fetchProducts, fetchCategories]);
 
   const handleDelete = async (id: string, name?: string) => {
     const ok = await confirm({
@@ -835,29 +856,18 @@ export function InventoryTable({
               </TableBody>
             </Table>
           </div>
-          {totalPages > 1 && (
-            <div className="flex items-center justify-end gap-2 mt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Page {page} of {totalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          <TablePaginationBar
+            page={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            totalCount={totalCount}
+            disabled={isRefreshing}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </CardContent>
       </Card>
       <ProductDetailsModal

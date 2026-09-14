@@ -10,6 +10,13 @@ import {
   getProductUnitPrice,
   normalizeSaleUnit,
 } from "@/lib/product-variations";
+import { resolveSaleLinePricing } from "@/lib/sale-form-calculations";
+import {
+  parseSalePaymentsInput,
+  salePaymentsMatchDue,
+  summarizeSalePaymentMethod,
+} from "@/lib/sale-payments";
+import { saleStatusDeductsStock } from "@/lib/installment-plan-sync";
 import { redactSaleForClient } from "@/lib/product-cost-access";
 import { allocateNextSaleNumber } from "@/lib/sale-number";
 import { roundMoney } from "@/lib/utils";
@@ -40,13 +47,13 @@ export async function GET(request: NextRequest) {
 
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "10");
+    const limit = Math.max(1, parseInt(searchParams.get("limit") || "10"));
     const skip = (page - 1) * limit;
     const search = searchParams.get("search") || "";
     const status = searchParams.get("status") || "";
     const productId = searchParams.get("productId") || "";
+    const locateId = searchParams.get("locateId") || "";
 
-    // Build where clause
     const where: any = { organizationId: orgId };
 
     if (search) {
@@ -70,17 +77,58 @@ export async function GET(request: NextRequest) {
       };
     }
 
+    const salesListOrderBy = [
+      { saleDate: "desc" as const },
+      { id: "desc" as const },
+    ];
+
+    if (locateId) {
+      const target = await prisma.sale.findFirst({
+        where: { ...where, id: locateId },
+        select: { id: true, saleDate: true },
+      });
+
+      if (!target) {
+        return NextResponse.json({ found: false, page: 1 });
+      }
+
+      const preceding = await prisma.sale.count({
+        where: {
+          AND: [
+            where,
+            {
+              OR: [
+                { saleDate: { gt: target.saleDate } },
+                {
+                  saleDate: target.saleDate,
+                  id: { gt: target.id },
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+      return NextResponse.json({
+        found: true,
+        page: Math.floor(preceding / limit) + 1,
+      });
+    }
+
     const [sales, total] = await Promise.all([
       prisma.sale.findMany({
         where,
         skip,
         take: limit,
-        orderBy: { saleDate: "desc" },
+        orderBy: salesListOrderBy,
         include: {
           items: {
             include: {
               product: true,
             },
+          },
+          payments: {
+            orderBy: { sortOrder: "asc" },
           },
           user: {
             select: {
@@ -180,6 +228,7 @@ export async function POST(request: NextRequest) {
       items,
       status = "completed",
       paymentMethod = "cash",
+      payments: paymentsInput,
       notes,
       installmentPlan, // { downPayment, numberOfInstallments, frequency, startDate }
     } = body;
@@ -322,16 +371,26 @@ export async function POST(request: NextRequest) {
 
       const saleUnit = normalizeSaleUnit(item.saleUnit);
       const baseQuantity = getBaseQuantity(product, item.quantity, saleUnit);
-      if (product.stock < baseQuantity) {
+      const willDeductStock =
+        saleStatusDeductsStock(status) ||
+        Boolean(installmentPlan?.numberOfInstallments > 0);
+      if (willDeductStock && product.stock < baseQuantity) {
         return NextResponse.json(
           { error: `Insufficient stock for ${product.name}` },
           { status: 400 }
         );
       }
 
-      const itemDiscount = item.discount || 0;
-      const unitPrice = getProductUnitPrice(product, saleUnit);
-      const subtotal = unitPrice * item.quantity - itemDiscount;
+      const catalogUnitPrice = getProductUnitPrice(product, saleUnit);
+      const pricing = resolveSaleLinePricing(
+        catalogUnitPrice,
+        item.quantity,
+        item.unitPrice,
+        item.discount
+      );
+      const itemDiscount = pricing.discount;
+      const unitPrice = pricing.unitPrice;
+      const subtotal = pricing.subtotal;
       catalogTotal += subtotal;
 
       const { unitCost, lineCOGS } = computeLineCOGS(product, item.quantity, saleUnit);
@@ -375,6 +434,39 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const amountDueNow = hasInstallmentPlan
+      ? roundMoney(Number(installmentPlan.downPayment ?? 0))
+      : totalAmount;
+    const parsedPayments = parseSalePaymentsInput(paymentsInput);
+    const salePayments =
+      parsedPayments && parsedPayments.length > 0
+        ? parsedPayments
+        : amountDueNow > 0
+          ? [
+              {
+                method:
+                  typeof paymentMethod === "string" && paymentMethod !== "split"
+                    ? paymentMethod
+                    : "cash",
+                amount: amountDueNow,
+              },
+            ]
+          : [];
+    const requiresPaymentBalance =
+      (status === "completed" || hasInstallmentPlan) && amountDueNow > 0;
+    if (
+      requiresPaymentBalance &&
+      !salePaymentsMatchDue(salePayments, amountDueNow)
+    ) {
+      return NextResponse.json(
+        {
+          error: "Payment amounts must add up to the amount due",
+        },
+        { status: 400 }
+      );
+    }
+    const storedPaymentMethod = summarizeSalePaymentMethod(salePayments);
+
     // Human-readable ref: REC-YYYYMMDD-0001 (daily sequence); retry on rare collision
     let saleNumber: string;
     let attempts = 0;
@@ -410,11 +502,18 @@ export async function POST(request: NextRequest) {
             customerPhone: customerPhone?.trim() || null,
             totalAmount,
             status,
-            paymentMethod,
+            paymentMethod: storedPaymentMethod,
             notes,
             userId: ctx.userId,
             items: {
               create: saleItems,
+            },
+            payments: {
+              create: salePayments.map((payment, index) => ({
+                method: payment.method,
+                amount: payment.amount,
+                sortOrder: index,
+              })),
             },
           },
           include: {
@@ -422,6 +521,9 @@ export async function POST(request: NextRequest) {
               include: {
                 product: true,
               },
+            },
+            payments: {
+              orderBy: { sortOrder: "asc" },
             },
           },
         });

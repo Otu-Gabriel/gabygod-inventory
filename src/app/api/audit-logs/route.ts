@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Permission, AuditAction, AuditEntity } from "@prisma/client";
+import { Permission, AuditAction, AuditEntity, UserKind } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { requireLimit } from "@/lib/entitlements";
@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const [auditLogs, total] = await Promise.all([
+    const [auditLogs, total, users] = await Promise.all([
       prisma.auditLog.findMany({
         where,
         skip,
@@ -84,10 +84,23 @@ export async function GET(request: NextRequest) {
         },
       }),
       prisma.auditLog.count({ where }),
+      prisma.user.findMany({
+        where: {
+          organizationId: orgId,
+          userKind: UserKind.TENANT_USER,
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+        },
+        orderBy: { name: "asc" },
+      }),
     ]);
 
     return NextResponse.json({
       auditLogs,
+      users,
       pagination: {
         page,
         limit,

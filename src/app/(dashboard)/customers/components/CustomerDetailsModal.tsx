@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { useCurrency } from "@/hooks/useCurrency";
 import { formatDate } from "@/lib/utils";
+import { formatPaymentMethodLabel } from "@/lib/sale-payments";
 import {
   Loader2,
   Mail,
@@ -447,9 +448,7 @@ export function CustomerDetailsModal({
                               </TableCell>
                               <TableCell>
                                 {sale.paymentMethod
-                                  ? sale.paymentMethod
-                                      .replace("_", " ")
-                                      .replace(/\b\w/g, (l) => l.toUpperCase())
+                                  ? formatPaymentMethodLabel(sale.paymentMethod)
                                   : "-"}
                               </TableCell>
                               <TableCell>{sale.user?.name || "-"}</TableCell>

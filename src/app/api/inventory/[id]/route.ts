@@ -13,6 +13,7 @@ import {
   derivePrimaryPriceFromVariations,
 } from "@/lib/product-variations";
 import { Prisma } from "@prisma/client";
+import { withLiveProductCategory } from "@/lib/product-category";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -40,6 +41,12 @@ export async function GET(
             name: true,
           },
         },
+        categoryRecord: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
       },
     });
 
@@ -54,9 +61,12 @@ export async function GET(
 
     return NextResponse.json(
       canViewCost
-        ? product
+        ? withLiveProductCategory(product)
         : redactProductCostFields({
-            ...(product as unknown as Record<string, unknown>),
+            ...(withLiveProductCategory(product) as unknown as Record<
+              string,
+              unknown
+            >),
           })
     );
   } catch (error) {
@@ -157,11 +167,14 @@ export async function PUT(
         const currentProduct = await prisma.product.findFirst({ where: { id: id, organizationId: orgId },
         });
         if (currentProduct) {
-          // Find category by name
-          const currentCategory = await prisma.category.findFirst({
-            where: { name: currentProduct.category, organizationId: orgId },
-          });
-          targetCategoryId = currentCategory?.id;
+          targetCategoryId =
+            currentProduct.categoryId ||
+            (
+              await prisma.category.findFirst({
+                where: { name: currentProduct.category, organizationId: orgId },
+                select: { id: true },
+              })
+            )?.id;
         }
       }
 
@@ -210,7 +223,10 @@ export async function PUT(
         ...(name && { name }),
         ...(description !== undefined && { description }),
         ...(sku && { sku }),
-        ...(categoryName && { category: categoryName }),
+        ...(categoryName && {
+          category: categoryName,
+          categoryId: categoryId || null,
+        }),
         ...(brandId !== undefined && { brandId: brandId || null }),
         ...(price !== undefined && { price: parseFloat(price) }),
         ...(derivedPrice !== undefined && price === undefined && { price: derivedPrice }),
@@ -233,6 +249,12 @@ export async function PUT(
       },
       include: {
         brand: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        categoryRecord: {
           select: {
             id: true,
             name: true,
@@ -263,9 +285,12 @@ export async function PUT(
 
     return NextResponse.json(
       canViewCost
-        ? product
+        ? withLiveProductCategory(product)
         : redactProductCostFields({
-            ...(product as unknown as Record<string, unknown>),
+            ...(withLiveProductCategory(product) as unknown as Record<
+              string,
+              unknown
+            >),
           })
     );
   } catch (error) {

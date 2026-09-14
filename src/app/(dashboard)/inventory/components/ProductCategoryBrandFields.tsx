@@ -260,9 +260,7 @@ export function ProductCategoryBrandFields({
               </Button>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Brands are global and can be used with any category.
-          </p>
+          
         </div>
       </div>
 

@@ -9,7 +9,13 @@ import {
 } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCurrency } from "@/hooks/useCurrency";
-import { DollarSign, Calendar, TrendingUp, Package } from "lucide-react";
+import {
+  Calendar,
+  ShoppingBag,
+  Wallet,
+  ArrowLeftRight,
+  TrendingUp,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   dashboardKpiCardClass,
@@ -22,19 +28,43 @@ import {
   dashboardKpiGridClass,
 } from "@/lib/dashboard-card";
 import { StatCardsSkeleton } from "@/components/ui/table-skeletons";
+import { formatSaleNumberShort } from "@/lib/sale-number";
+
+interface SaleSummary {
+  id: string;
+  saleNumber: string;
+  customerName: string;
+  totalAmount: number;
+  saleDate: string;
+}
 
 interface Statistics {
   today: { total: number; count: number };
-  week: { total: number; count: number };
-  month: { total: number; count: number };
-  bestSellingProduct: { name: string; quantity: number; revenue: number };
+  paymentMethods: Array<{ method: string; label: string; amount: number }>;
+  firstSale: SaleSummary | null;
+  lastSale: SaleSummary | null;
+  canSeeProfit: boolean;
+  todayProfit?: number;
 }
 
 export interface SalesStatisticsCardsRef {
   refresh: () => void;
 }
 
-export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, ref) => {
+interface SalesStatisticsCardsProps {
+  onFocusSale?: (saleId: string) => void;
+}
+
+function formatSaleTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+export const SalesStatisticsCards = forwardRef<
+  SalesStatisticsCardsRef,
+  SalesStatisticsCardsProps
+>(function SalesStatisticsCards({ onFocusSale }, ref) {
   const formatCurrency = useCurrency();
   const [stats, setStats] = useState<Statistics | null>(null);
   const [loading, setLoading] = useState(true);
@@ -61,12 +91,6 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
     refresh: fetchStatistics,
   }));
 
-  if (loading) {
-    return <StatCardsSkeleton count={4} />;
-  }
-
-  if (!stats) return null;
-
   const iconTile = (icon: ReactNode, className: string) => (
     <div
       className={cn(
@@ -79,12 +103,30 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
     </div>
   );
 
+  if (loading) {
+    return <StatCardsSkeleton count={stats?.canSeeProfit ? 5 : 4} />;
+  }
+
+  if (!stats) return null;
+
+  const cardCount = 4 + (stats.canSeeProfit ? 1 : 0);
+
   return (
-    <div className={dashboardKpiGridClass}>
+    <div
+      className={cn(
+        dashboardKpiGridClass,
+        cardCount >= 5 && "xl:grid-cols-5"
+      )}
+    >
       <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>
-            Today&apos;s Sales
+          <CardTitle
+            className={cn(
+              dashboardKpiCardTitleClass,
+              "min-w-0 flex-1 line-clamp-2 leading-tight"
+            )}
+          >
+            Today&apos;s sales
           </CardTitle>
           {iconTile(
             <Calendar className="h-4 w-4" />,
@@ -95,72 +137,183 @@ export const SalesStatisticsCards = forwardRef<SalesStatisticsCardsRef>((props, 
           <div className={dashboardKpiValueClass}>
             {formatCurrency(stats.today.total)}
           </div>
-          <p className={cn(dashboardKpiSubtextClass, "text-primary")}>
-            {stats.today.count} {stats.today.count === 1 ? "sale" : "sales"}
+          <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
+            Revenue for today
           </p>
         </CardContent>
       </Card>
 
       <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>This Week</CardTitle>
+          <CardTitle
+            className={cn(
+              dashboardKpiCardTitleClass,
+              "min-w-0 flex-1 line-clamp-2 leading-tight"
+            )}
+          >
+            Orders today
+          </CardTitle>
           {iconTile(
-            <TrendingUp className="h-4 w-4" />,
+            <ShoppingBag className="h-4 w-4" />,
             "bg-sky-500/15 text-sky-600 dark:bg-sky-500/25 dark:text-sky-300"
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className={dashboardKpiValueClass}>
-            {formatCurrency(stats.week.total)}
-          </div>
-          <p className={cn(dashboardKpiSubtextClass, "text-primary")}>
-            {stats.week.count} {stats.week.count === 1 ? "sale" : "sales"}
+          <div className={dashboardKpiValueClass}>{stats.today.count}</div>
+          <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
+            {stats.today.count === 1 ? "sale recorded" : "sales recorded"}
           </p>
         </CardContent>
       </Card>
 
       <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>This Month</CardTitle>
+          <CardTitle
+            className={cn(
+              dashboardKpiCardTitleClass,
+              "min-w-0 flex-1 line-clamp-2 leading-tight"
+            )}
+          >
+            Payments today
+          </CardTitle>
           {iconTile(
-            <DollarSign className="h-4 w-4" />,
-            "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+            <Wallet className="h-4 w-4" />,
+            "bg-violet-500/15 text-violet-600 dark:bg-violet-500/25 dark:text-violet-300"
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className={dashboardKpiValueClass}>
-            {formatCurrency(stats.month.total)}
-          </div>
-          <p className={cn(dashboardKpiSubtextClass, "text-primary")}>
-            {stats.month.count} {stats.month.count === 1 ? "sale" : "sales"}
-          </p>
+          {stats.paymentMethods.length === 0 ? (
+            <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
+              No payments recorded today
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {stats.paymentMethods.map((method) => (
+                <li
+                  key={method.method}
+                  className="flex items-baseline justify-between gap-2 text-[0.65rem] sm:text-xs"
+                >
+                  <span className="truncate text-muted-foreground">
+                    {method.label}
+                  </span>
+                  <span className="shrink-0 font-semibold tabular-nums">
+                    {formatCurrency(method.amount)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
 
       <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>
-            Best Selling Product
+          <CardTitle
+            className={cn(
+              dashboardKpiCardTitleClass,
+              "min-w-0 flex-1 line-clamp-2 leading-tight"
+            )}
+          >
+            First & last sale
           </CardTitle>
           {iconTile(
-            <Package className="h-4 w-4" />,
+            <ArrowLeftRight className="h-4 w-4" />,
             "bg-amber-500/15 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300"
           )}
         </CardHeader>
         <CardContent className={dashboardKpiCardContentClass}>
-          <div className="text-base font-bold leading-snug text-foreground sm:text-lg">
-            {stats.bestSellingProduct.name}
-          </div>
-          <p className={cn(dashboardKpiSubtextClass, "text-primary")}>
-            {stats.bestSellingProduct.quantity} units sold
-          </p>
-          <p className="text-xs font-medium text-primary">
-            {formatCurrency(stats.bestSellingProduct.revenue)} revenue
-          </p>
+          {!stats.firstSale ? (
+            <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
+              No sales yet today
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              <SaleJumpRow
+                label="First"
+                sale={stats.firstSale}
+                formatCurrency={formatCurrency}
+                onClick={() => onFocusSale?.(stats.firstSale!.id)}
+              />
+              {stats.lastSale && stats.lastSale.id !== stats.firstSale.id ? (
+                <SaleJumpRow
+                  label="Last"
+                  sale={stats.lastSale}
+                  formatCurrency={formatCurrency}
+                  onClick={() => onFocusSale?.(stats.lastSale!.id)}
+                />
+              ) : stats.lastSale ? (
+                <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
+                  Only one sale so far
+                </p>
+              ) : null}
+            </div>
+          )}
         </CardContent>
       </Card>
+
+      {stats.canSeeProfit ? (
+        <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <CardTitle
+              className={cn(
+                dashboardKpiCardTitleClass,
+                "min-w-0 flex-1 line-clamp-2 leading-tight"
+              )}
+            >
+              Today&apos;s profit
+            </CardTitle>
+            {iconTile(
+              <TrendingUp className="h-4 w-4" />,
+              "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+            )}
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <div className={dashboardKpiValueClass}>
+              {formatCurrency(stats.todayProfit ?? 0)}
+            </div>
+            <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
+              Gross profit for today
+            </p>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 });
 
-SalesStatisticsCards.displayName = "SalesStatisticsCards";
+function SaleJumpRow({
+  label,
+  sale,
+  formatCurrency,
+  onClick,
+}: {
+  label: string;
+  sale: SaleSummary;
+  formatCurrency: (value: number) => string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full rounded-md px-1 py-0.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[0.6rem] font-medium uppercase tracking-wide text-muted-foreground">
+          {label}
+        </span>
+        <span className="text-[0.6rem] tabular-nums text-muted-foreground">
+          {formatSaleTime(sale.saleDate)}
+        </span>
+      </div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="truncate text-[0.7rem] font-semibold text-foreground">
+          {formatSaleNumberShort(sale.saleNumber)}
+        </span>
+        <span className="shrink-0 text-[0.7rem] font-semibold tabular-nums">
+          {formatCurrency(sale.totalAmount)}
+        </span>
+      </div>
+    </button>
+  );
+}

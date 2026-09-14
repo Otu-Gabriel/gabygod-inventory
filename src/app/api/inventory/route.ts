@@ -16,6 +16,53 @@ import {
   redactProductCostFields,
 } from "@/lib/product-cost-access";
 import { inventoryCreateErrorMessage } from "@/lib/inventory-product-errors";
+import {
+  productCategoryInclude,
+  withLiveProductCategory,
+} from "@/lib/product-category";
+
+function mapRawInventoryRow(p: {
+  id: string;
+  name: string;
+  description: string | null;
+  sku: string;
+  category: string;
+  categoryId?: string | null;
+  categoryRelName?: string | null;
+  brandId: string | null;
+  brandName?: string | null;
+  price: number;
+  cost: number | null;
+  baseUnit?: string | null;
+  variations?: unknown;
+  stock: number;
+  minStock: number;
+  unit: string;
+  imageUrl: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    sku: p.sku,
+    category: p.categoryRelName || p.category,
+    categoryId: p.categoryId || null,
+    brandId: p.brandId,
+    price: Number(p.price),
+    cost: p.cost ? Number(p.cost) : null,
+    baseUnit: p.baseUnit || "item",
+    variations: p.variations || [],
+    stock: Number(p.stock),
+    minStock: Number(p.minStock),
+    unit: p.unit,
+    imageUrl: p.imageUrl,
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+    brand: p.brandId ? { id: p.brandId, name: p.brandName } : null,
+  };
+}
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -45,15 +92,23 @@ export async function GET(request: NextRequest) {
     const stockStatus = searchParams.get("stockStatus") || "";
 
     const where: any = { organizationId: orgId };
+    const andFilters: object[] = [];
     if (search) {
-      where.OR = [
-        { name: { contains: search, mode: "insensitive" } },
-        { sku: { contains: search, mode: "insensitive" } },
-        { description: { contains: search, mode: "insensitive" } },
-      ];
+      andFilters.push({
+        OR: [
+          { name: { contains: search, mode: "insensitive" } },
+          { sku: { contains: search, mode: "insensitive" } },
+          { description: { contains: search, mode: "insensitive" } },
+        ],
+      });
     }
     if (category) {
-      where.category = category;
+      andFilters.push({
+        OR: [{ category }, { categoryRecord: { name: category } }],
+      });
+    }
+    if (andFilters.length) {
+      where.AND = andFilters;
     }
     
     // Filter by stock status
@@ -76,7 +131,9 @@ export async function GET(request: NextRequest) {
       }
       
       if (category) {
-        conditions.push(Prisma.sql`p.category = ${category}`);
+        conditions.push(
+          Prisma.sql`(p.category = ${category} OR cat.name = ${category})`
+        );
       }
       
       const whereClause = Prisma.join(conditions, " AND ");
@@ -85,41 +142,23 @@ export async function GET(request: NextRequest) {
       const countResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
         SELECT COUNT(*)::int as count
         FROM "Product" p
-        WHERE p."organizationId" = ${orgId} AND ${whereClause}
+        LEFT JOIN "Category" cat ON p."categoryId" = cat.id
+        WHERE ${whereClause}
       `;
       total = Number(countResult[0]?.count || 0);
 
       // Fetch query with pagination
       const rawProducts = await prisma.$queryRaw<Array<any>>`
-        SELECT p.*, b.id as "brandId", b.name as "brandName"
+        SELECT p.*, b.id as "brandId", b.name as "brandName", cat.name as "categoryRelName"
         FROM "Product" p
         LEFT JOIN "Brand" b ON p."brandId" = b.id
+        LEFT JOIN "Category" cat ON p."categoryId" = cat.id
         WHERE ${whereClause}
         ORDER BY p."createdAt" DESC
         LIMIT ${limit} OFFSET ${skip}
       `;
       
-      // Transform raw results to match Prisma format
-      products = rawProducts.map((p: any) => ({
-        id: p.id,
-        name: p.name,
-        description: p.description,
-        sku: p.sku,
-        category: p.category,
-        categoryId: p.category,
-        brandId: p.brandId,
-        price: Number(p.price),
-        cost: p.cost ? Number(p.cost) : null,
-        baseUnit: p.baseUnit || "item",
-        variations: p.variations || [],
-        stock: Number(p.stock),
-        minStock: Number(p.minStock),
-        unit: p.unit,
-        imageUrl: p.imageUrl,
-        createdAt: p.createdAt,
-        updatedAt: p.updatedAt,
-        brand: p.brandId ? { id: p.brandId, name: p.brandName } : null,
-      }));
+      products = rawProducts.map(mapRawInventoryRow);
     } else if (stockStatus === "in_stock") {
       // In stock: stock > minStock
       const conditions: Prisma.Sql[] = [Prisma.sql`p."organizationId" = ${orgId}`, Prisma.sql`p.stock > p."minStock"`];
@@ -130,7 +169,9 @@ export async function GET(request: NextRequest) {
       }
       
       if (category) {
-        conditions.push(Prisma.sql`p.category = ${category}`);
+        conditions.push(
+          Prisma.sql`(p.category = ${category} OR cat.name = ${category})`
+        );
       }
       
       const whereClause = Prisma.join(conditions, " AND ");
@@ -139,44 +180,25 @@ export async function GET(request: NextRequest) {
       const countResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
         SELECT COUNT(*)::int as count
         FROM "Product" p
-        WHERE p."organizationId" = ${orgId} AND ${whereClause}
+        LEFT JOIN "Category" cat ON p."categoryId" = cat.id
+        WHERE ${whereClause}
       `;
       total = Number(countResult[0]?.count || 0);
 
       // Fetch query with pagination
       const rawProducts = await prisma.$queryRaw<Array<any>>`
-        SELECT p.*, b.id as "brandId", b.name as "brandName"
+        SELECT p.*, b.id as "brandId", b.name as "brandName", cat.name as "categoryRelName"
         FROM "Product" p
         LEFT JOIN "Brand" b ON p."brandId" = b.id
+        LEFT JOIN "Category" cat ON p."categoryId" = cat.id
         WHERE ${whereClause}
         ORDER BY p."createdAt" DESC
         LIMIT ${limit} OFFSET ${skip}
       `;
       
-      // Transform raw results to match Prisma format
-      products = rawProducts.map((p: any) => ({
-        id: p.id,
-        name: p.name,
-        description: p.description,
-        sku: p.sku,
-        category: p.category,
-        categoryId: p.category,
-        brandId: p.brandId,
-        price: Number(p.price),
-        cost: p.cost ? Number(p.cost) : null,
-        baseUnit: p.baseUnit || "item",
-        variations: p.variations || [],
-        stock: Number(p.stock),
-        minStock: Number(p.minStock),
-        unit: p.unit,
-        imageUrl: p.imageUrl,
-        createdAt: p.createdAt,
-        updatedAt: p.updatedAt,
-        brand: p.brandId ? { id: p.brandId, name: p.brandName } : null,
-      }));
+      products = rawProducts.map(mapRawInventoryRow);
     } else {
-      // Standard Prisma query for other cases
-      products = await prisma.product.findMany({
+      const rows = await prisma.product.findMany({
         where,
         skip,
         take: limit,
@@ -188,8 +210,10 @@ export async function GET(request: NextRequest) {
               name: true,
             },
           },
+          ...productCategoryInclude,
         },
       });
+      products = rows.map((product) => withLiveProductCategory(product));
       total = await prisma.product.count({ where });
     }
 
@@ -336,6 +360,7 @@ export async function POST(request: NextRequest) {
         description: description || null,
         sku,
         category: category.name,
+        categoryId: category.id,
         brandId: brandId || null,
         price: parseFloat(String(price ?? primaryPrice)),
         cost: canEditCost && cost ? parseFloat(String(cost)) : null,

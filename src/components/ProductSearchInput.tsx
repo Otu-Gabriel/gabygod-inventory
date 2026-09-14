@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, forwardRef, useImperativeHandle } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Search, X, Package, DollarSign, AlertCircle } from "lucide-react";
@@ -35,18 +35,31 @@ interface ProductSearchInputProps {
   placeholder?: string;
   label?: string;
   disabled?: boolean;
+  /** Keep the selected-line stock in sync after an in-place restock. */
+  stock?: number;
 }
 
-export function ProductSearchInput({
-  value,
-  onChange,
-  onProductSelect,
-  category,
-  inStockOnly = false,
-  placeholder = "Search by name, SKU, category, brand, or scan barcode...",
-  label = "Product",
-  disabled = false,
-}: ProductSearchInputProps) {
+export type ProductSearchInputHandle = {
+  focus: () => void;
+};
+
+export const ProductSearchInput = forwardRef<
+  ProductSearchInputHandle,
+  ProductSearchInputProps
+>(function ProductSearchInput(
+  {
+    value,
+    onChange,
+    onProductSelect,
+    category,
+    inStockOnly = false,
+    placeholder = "Search by name, SKU, category, brand, or scan barcode...",
+    label = "Product",
+    disabled = false,
+    stock,
+  },
+  ref
+) {
   const formatCurrency = useCurrency();
   const getDisplayPrice = (product: Product) => {
     if (Array.isArray(product.variations) && product.variations.length > 0) {
@@ -61,6 +74,19 @@ export function ProductSearchInput({
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    focus: () => {
+      inputRef.current?.focus();
+    },
+  }));
+
+  useEffect(() => {
+    setSelectedProduct((prev) => {
+      if (!prev || stock == null || prev.stock === stock) return prev;
+      return { ...prev, stock };
+    });
+  }, [stock]);
 
   // Fetch selected product details when value changes
   useEffect(() => {
@@ -337,12 +363,14 @@ export function ProductSearchInput({
                       {product.stock === 0 ? (
                         <>
                           <AlertCircle className="h-3 w-3" />
-                          Out of stock
+                          Out of stock · not sellable
                         </>
                       ) : (
                         <>
                           <Package className="h-3 w-3" />
-                          {product.stock} in stock
+                          {product.stock < 10
+                            ? `${product.stock} in stock · low`
+                            : `${product.stock} in stock`}
                         </>
                       )}
                     </div>
@@ -354,11 +382,22 @@ export function ProductSearchInput({
         )}
       </div>
       {selectedProduct && (
-        <p className="text-xs text-muted-foreground">
-          ✓ Selected: {selectedProduct.name} ({selectedProduct.sku}) - Stock:{" "}
-          {selectedProduct.stock} - {formatCurrency(getDisplayPrice(selectedProduct))}
+        <p
+          className={`text-xs ${
+            selectedProduct.stock <= 0
+              ? "text-red-600"
+              : selectedProduct.stock < 10
+                ? "text-yellow-600"
+                : "text-muted-foreground"
+          }`}
+        >
+          {selectedProduct.stock <= 0
+            ? `Out of stock — ${selectedProduct.name} cannot be sold until it is restocked.`
+            : selectedProduct.stock < 10
+              ? `Selected: ${selectedProduct.name} (${selectedProduct.sku}) · Low stock: ${selectedProduct.stock} · ${formatCurrency(getDisplayPrice(selectedProduct))}`
+              : `Selected: ${selectedProduct.name} (${selectedProduct.sku}) · Stock: ${selectedProduct.stock} · ${formatCurrency(getDisplayPrice(selectedProduct))}`}
         </p>
       )}
     </div>
   );
-}
+});

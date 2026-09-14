@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, useEffect, useImperativeHandle, forwardRef } from "react";
+import {
+  useState,
+  useEffect,
+  useImperativeHandle,
+  forwardRef,
+  useRef,
+} from "react";
 import {
   Table,
   TableBody,
@@ -11,7 +17,7 @@ import {
 } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { formatDate } from "@/lib/utils";
+import { formatDate, cn } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
 import { Edit, Trash2, Eye, Plus } from "lucide-react";
 import { AddSaleModal } from "./AddSaleModal";
@@ -33,6 +39,10 @@ import {
   dashboardSectionTableContentClass,
   dashboardFilteredTableContentClass,
 } from "@/lib/dashboard-card";
+import {
+  TablePaginationBar,
+  DEFAULT_TABLE_PAGE_SIZE,
+} from "@/components/dashboard/TablePaginationBar";
 
 const SALES_TABLE_COLUMN_LABELS = [
   "Sale",
@@ -55,6 +65,7 @@ interface Sale {
   status: string;
   paymentMethod?: string;
   notes?: string;
+  payments?: Array<{ method: string; amount: number }>;
   items: Array<{
     productId?: string;
     product: {
@@ -77,6 +88,7 @@ interface Sale {
 
 export interface SalesTableRef {
   refresh: () => void;
+  focusSale: (saleId: string) => void;
 }
 
 interface SalesTableProps {
@@ -107,10 +119,15 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
     const [sales, setSales] = useState<Sale[]>([]);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
     const [totalPages, setTotalPages] = useState(1);
+    const [totalCount, setTotalCount] = useState(0);
     const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [editOpen, setEditOpen] = useState(false);
+    const [highlightedSaleId, setHighlightedSaleId] = useState<string | null>(
+      null
+    );
 
     const canEdit =
       session?.user?.permissions &&
@@ -123,20 +140,18 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
       (session?.user?.permissions &&
         hasPermission(session.user.permissions, Permission.FULL_ACCESS));
 
-    useImperativeHandle(ref, () => ({
-      refresh: fetchSales,
-    }));
+    const highlightClearTimer = useRef<number | null>(null);
 
     useEffect(() => {
       fetchSales();
-    }, [page, filters]);
+    }, [page, pageSize, filters]);
 
     const fetchSales = async () => {
       try {
         setLoading(true);
         const params = new URLSearchParams();
         params.append("page", page.toString());
-        params.append("limit", "10");
+        params.append("limit", String(pageSize));
         if (filters.search) params.append("search", filters.search);
         if (filters.status) params.append("status", filters.status);
         if (filters.productId) params.append("productId", filters.productId);
@@ -145,6 +160,7 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
         const data = await response.json();
         setSales(data.sales || []);
         setTotalPages(data.pagination?.totalPages || 1);
+        setTotalCount(data.pagination?.total || 0);
       } catch (error) {
         console.error("Error fetching sales:", error);
       } finally {
@@ -193,6 +209,57 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
       }
     };
 
+    const focusSale = async (saleId: string) => {
+      if (highlightClearTimer.current) {
+        window.clearTimeout(highlightClearTimer.current);
+      }
+
+      setHighlightedSaleId(saleId);
+
+      try {
+        const params = new URLSearchParams();
+        params.append("locateId", saleId);
+        params.append("limit", String(pageSize));
+        if (filters.search) params.append("search", filters.search);
+        if (filters.status) params.append("status", filters.status);
+        if (filters.productId) params.append("productId", filters.productId);
+
+        const response = await fetch(`/api/sales?${params.toString()}`);
+        const data = await response.json();
+
+        if (!response.ok || !data.found) {
+          toast.error(
+            "That sale isn’t on the current list. Clear filters to find it."
+          );
+          return;
+        }
+
+        setPage(data.page);
+      } catch (error) {
+        console.error("Error focusing sale:", error);
+      }
+
+      highlightClearTimer.current = window.setTimeout(() => {
+        setHighlightedSaleId((current) =>
+          current === saleId ? null : current
+        );
+      }, 8000);
+    };
+
+    useImperativeHandle(ref, () => ({
+      refresh: fetchSales,
+      focusSale: (saleId: string) => {
+        void focusSale(saleId);
+      },
+    }));
+
+    useEffect(() => {
+      if (!highlightedSaleId || loading) return;
+      document
+        .querySelector(`[data-sale-id="${highlightedSaleId}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, [highlightedSaleId, sales, loading]);
+
     const handleEdit = async (saleId: string) => {
       try {
         const response = await fetch(`/api/sales/${saleId}`);
@@ -231,7 +298,7 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
             >
               <Button size="sm" className="shrink-0">
                 <Plus className="mr-2 h-4 w-4" />
-                Add Sale
+                Record Sale
               </Button>
             </AddSaleModal>
           )}
@@ -268,7 +335,12 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
                 sales.map((sale) => (
                   <TableRow
                     key={sale.id}
-                    className="cursor-pointer hover:bg-muted/50"
+                    data-sale-id={sale.id}
+                    className={cn(
+                      "cursor-pointer hover:bg-muted/50",
+                      highlightedSaleId === sale.id &&
+                        "bg-primary/10 ring-2 ring-inset ring-primary"
+                    )}
                     onClick={() => handleViewDetails(sale.id)}
                   >
                     <TableCell
@@ -340,29 +412,17 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
               )}
             </TableBody>
           </Table>
-          {totalPages > 1 && (
-            <div className="flex items-center justify-end gap-2 mt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Page {page} of {totalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          <TablePaginationBar
+            page={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            totalCount={totalCount}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
             </>
           )}
         </CardContent>

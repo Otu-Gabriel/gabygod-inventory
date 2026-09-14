@@ -83,6 +83,7 @@ export async function buildLiveInventorySnapshot(
       where: { organizationId },
       include: {
         brand: { select: { name: true } },
+        categoryRecord: { select: { name: true } },
       },
       orderBy: [{ category: "asc" }, { name: "asc" }],
     }),
@@ -101,7 +102,7 @@ export async function buildLiveInventorySnapshot(
       productId: product.id,
       sku: product.sku,
       name: product.name,
-      category: product.category,
+      category: product.categoryRecord?.name || product.category,
       brandName: product.brand?.name ?? null,
       stock,
       minStock: product.minStock,

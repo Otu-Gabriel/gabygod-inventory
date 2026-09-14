@@ -28,6 +28,10 @@ import {
   dashboardTableFilterSearchClass,
 } from "@/lib/dashboard-card";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
+import {
+  TablePaginationBar,
+  DEFAULT_TABLE_PAGE_SIZE,
+} from "@/components/dashboard/TablePaginationBar";
 import { EditEmployeeModal } from "./EditEmployeeModal";
 import { useConfirm } from "@/components/confirm/ConfirmProvider";
 import { toast } from "sonner";
@@ -70,7 +74,9 @@ export function EmployeeTable({ refreshTrigger }: EmployeeTableProps = {}) {
   const [initialLoading, setInitialLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
@@ -97,7 +103,7 @@ export function EmployeeTable({ refreshTrigger }: EmployeeTableProps = {}) {
 
   useEffect(() => {
     fetchEmployees();
-  }, [page, search, refreshTrigger]);
+  }, [page, pageSize, search, refreshTrigger]);
 
   const fetchEmployees = async () => {
     try {
@@ -108,7 +114,7 @@ export function EmployeeTable({ refreshTrigger }: EmployeeTableProps = {}) {
       }
       const params = new URLSearchParams({
         page: page.toString(),
-        limit: "10",
+        limit: String(pageSize),
       });
       if (search) params.append("search", search);
 
@@ -116,6 +122,7 @@ export function EmployeeTable({ refreshTrigger }: EmployeeTableProps = {}) {
       const data = await response.json();
       setEmployees(data.employees || []);
       setTotalPages(data.pagination?.totalPages || 1);
+      setTotalCount(data.pagination?.total || 0);
     } catch (error) {
       console.error("Error fetching employees:", error);
     } finally {
@@ -321,29 +328,17 @@ export function EmployeeTable({ refreshTrigger }: EmployeeTableProps = {}) {
           </TableBody>
         </Table>
         </div>
-        {totalPages > 1 && (
-          <div className="flex items-center justify-end gap-2 mt-4">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page === 1}
-            >
-              Previous
-            </Button>
-            <span className="text-sm text-muted-foreground">
-              Page {page} of {totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page === totalPages}
-            >
-              Next
-            </Button>
-          </div>
-        )}
+        <TablePaginationBar
+          page={page}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          totalCount={totalCount}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
       </CardContent>
     </Card>
     <EditEmployeeModal

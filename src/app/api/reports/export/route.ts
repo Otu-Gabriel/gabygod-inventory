@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
             "Customer Phone": sale.customerPhone || "",
             "Product Name": item.product.name,
             "Product SKU": item.product.sku,
-            "Category": item.product.category,
+            "Category": item.product.categoryRecord?.name || item.product.category,
             "Quantity": item.quantity,
             "Unit Price": item.price,
             "Discount": item.discount,
@@ -114,12 +114,10 @@ export async function GET(request: NextRequest) {
             brand: {
               select: {
                 name: true,
-                category: {
-                  select: {
-                    name: true,
-                  },
-                },
               },
+            },
+            categoryRecord: {
+              select: { name: true },
             },
           },
         });
@@ -127,7 +125,7 @@ export async function GET(request: NextRequest) {
         const exportData = products.map((product) => ({
           "Product Name": product.name,
           "SKU": product.sku,
-          "Category": product.category,
+          "Category": product.categoryRecord?.name || product.category,
           "Brand": product.brand?.name || "",
           "Price": product.price,
           ...(canViewProductCost ? { Cost: product.cost ?? 0 } : {}),

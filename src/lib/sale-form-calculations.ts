@@ -14,8 +14,11 @@ import { roundMoney } from "@/lib/utils";
 export type SaleFormItem = {
   productId: string;
   quantity: number;
+  /** Per-unit discount (list price minus this sale's selling price). */
   discount: number;
   saleUnit: string;
+  /** Per-unit price charged on this sale only. Never above catalog (no markup). */
+  unitPrice: number;
 };
 
 export type SaleFormProduct = ProductLike & {
@@ -47,11 +50,136 @@ export function calculateLineGrossSubtotal(
   return getProductUnitPrice(product, item.saleUnit) * item.quantity;
 }
 
+export function getCatalogUnitPrice(
+  product: SaleFormProduct,
+  saleUnit: string
+): number {
+  return roundMoney(getProductUnitPrice(product, saleUnit));
+}
+
+function clampGivenUnitPrice(catalogUnitPrice: number, givenUnitPrice: number) {
+  return roundMoney(
+    Math.min(catalogUnitPrice, Math.max(0, givenUnitPrice || 0))
+  );
+}
+
+export function perUnitDiscountFromPrice(
+  catalogUnitPrice: number,
+  givenUnitPrice: number
+): number {
+  const given = clampGivenUnitPrice(catalogUnitPrice, givenUnitPrice);
+  return roundMoney(Math.max(0, catalogUnitPrice - given));
+}
+
+export function givenUnitPriceFromPerUnitDiscount(
+  catalogUnitPrice: number,
+  perUnitDiscount: number
+): number {
+  const discount = roundMoney(
+    Math.min(Math.max(0, perUnitDiscount || 0), catalogUnitPrice)
+  );
+  return roundMoney(catalogUnitPrice - discount);
+}
+
+export function lineDiscountAmount(
+  perUnitDiscount: number,
+  quantity: number
+): number {
+  return roundMoney((perUnitDiscount || 0) * Math.max(0, quantity || 0));
+}
+
+export function applySaleItemPatch(
+  product: SaleFormProduct | undefined,
+  item: SaleFormItem,
+  patch: Partial<SaleFormItem>
+): SaleFormItem {
+  const next: SaleFormItem = { ...item, ...patch };
+  if (!product || !next.productId) {
+    return next;
+  }
+
+  const catalog = getCatalogUnitPrice(product, next.saleUnit);
+  const productPatched = patch.productId !== undefined;
+  const saleUnitChanged =
+    patch.saleUnit !== undefined && patch.saleUnit !== item.saleUnit;
+
+  if (productPatched || saleUnitChanged) {
+    return {
+      ...next,
+      unitPrice: catalog,
+      discount: 0,
+    };
+  }
+
+  if (patch.unitPrice !== undefined) {
+    const unitPrice = clampGivenUnitPrice(catalog, Number(patch.unitPrice) || 0);
+    return {
+      ...next,
+      unitPrice,
+      discount: perUnitDiscountFromPrice(catalog, unitPrice),
+    };
+  }
+
+  if (patch.discount !== undefined) {
+    const discount = roundMoney(
+      Math.min(Math.max(0, Number(patch.discount) || 0), catalog)
+    );
+    return {
+      ...next,
+      discount,
+      unitPrice: givenUnitPriceFromPerUnitDiscount(catalog, discount),
+    };
+  }
+
+  if (patch.quantity !== undefined) {
+    const unitPrice = clampGivenUnitPrice(
+      catalog,
+      Number(next.unitPrice ?? catalog)
+    );
+    const discount = perUnitDiscountFromPrice(catalog, unitPrice);
+    return {
+      ...next,
+      unitPrice,
+      discount,
+    };
+  }
+
+  return {
+    ...next,
+    unitPrice: clampGivenUnitPrice(catalog, Number(next.unitPrice ?? catalog)),
+    discount: Math.max(0, next.discount || 0),
+  };
+}
+
+export function resolveSaleLinePricing(
+  catalogUnitPrice: number,
+  quantity: number,
+  unitPrice: number | undefined,
+  discount: number | undefined
+): { unitPrice: number; discount: number; subtotal: number } {
+  const catalog = roundMoney(Math.max(0, catalogUnitPrice));
+  const qty = Math.max(0, quantity || 0);
+  const given =
+    unitPrice != null
+      ? clampGivenUnitPrice(catalog, unitPrice)
+      : givenUnitPriceFromPerUnitDiscount(catalog, discount || 0);
+  const perUnitDiscount = perUnitDiscountFromPrice(catalog, given);
+  const lineDiscount = lineDiscountAmount(perUnitDiscount, qty);
+  return {
+    unitPrice: catalog,
+    discount: lineDiscount,
+    subtotal: roundMoney(given * qty),
+  };
+}
+
 export function calculateLineNetSubtotal(
   product: SaleFormProduct,
   item: SaleFormItem
 ): number {
-  return calculateLineGrossSubtotal(product, item) - (item.discount || 0);
+  return roundMoney(
+    calculateLineGrossSubtotal(product, item) -
+      lineDiscountAmount(item.discount || 0, item.quantity)
+  );
 }
 
 export function calculateSaleCatalogTotals(
@@ -67,7 +195,7 @@ export function calculateSaleCatalogTotals(
     if (!product) continue;
 
     subtotal += calculateLineGrossSubtotal(product, item);
-    totalDiscount += item.discount || 0;
+    totalDiscount += lineDiscountAmount(item.discount || 0, item.quantity);
   }
 
   return {

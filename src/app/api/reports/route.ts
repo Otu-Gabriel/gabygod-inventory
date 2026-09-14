@@ -85,6 +85,9 @@ export async function GET(request: NextRequest) {
                   },
                 },
               },
+              categoryRecord: {
+                select: { name: true },
+              },
               saleItems: {
                 where: dateFilter
                   ? {
@@ -127,7 +130,7 @@ export async function GET(request: NextRequest) {
         // Inventory by category
         const categoryMap = new Map<string, { count: number; value: number }>();
         products.forEach((product) => {
-          const category = product.category;
+          const category = product.categoryRecord?.name || product.category;
           const existing = categoryMap.get(category) || { count: 0, value: 0 };
           categoryMap.set(category, {
             count: existing.count + 1,
@@ -177,7 +180,7 @@ export async function GET(request: NextRequest) {
             name: p.name,
             stock: p.stock,
             minStock: p.minStock,
-            category: p.category,
+            category: p.categoryRecord?.name || p.category,
           })),
           mostSoldProducts,
         });

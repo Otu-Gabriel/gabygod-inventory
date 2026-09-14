@@ -1,13 +1,16 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
+import { dashboardSaleWhere } from "@/lib/dashboard-sales-filter";
+import { formatPaymentMethodLabel } from "@/lib/sale-payments";
+import { roundMoney } from "@/lib/utils";
 
-export const dynamic = 'force-dynamic';
-export const runtime = 'nodejs';
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     const ctx = await requireTenantSession();
     if (
@@ -17,83 +20,111 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
+    const canSeeProfit = hasPermission(
+      ctx.session.user.permissions,
+      Permission.VIEW_PRODUCT_COST
+    );
 
     const now = new Date();
     const todayStart = new Date(now);
     todayStart.setHours(0, 0, 0, 0);
+    const todayEnd = new Date(now);
+    todayEnd.setHours(23, 59, 59, 999);
 
-    const weekStart = new Date(now);
-    weekStart.setDate(weekStart.getDate() - 7);
-    weekStart.setHours(0, 0, 0, 0);
+    const todayWhere = dashboardSaleWhere(orgId, {
+      gte: todayStart,
+      lte: todayEnd,
+    });
 
-    const monthStart = new Date(now);
-    monthStart.setMonth(monthStart.getMonth() - 1);
-    monthStart.setHours(0, 0, 0, 0);
-
-    const completed = { status: "completed" as const, organizationId: orgId };
-
-    const [todayAgg, weekAgg, monthAgg, itemsByProduct] = await Promise.all([
+    const [todayAgg, todaySales] = await Promise.all([
       prisma.sale.aggregate({
-        where: { ...completed, saleDate: { gte: todayStart } },
+        where: todayWhere,
         _sum: { totalAmount: true },
         _count: { _all: true },
       }),
-      prisma.sale.aggregate({
-        where: { ...completed, saleDate: { gte: weekStart } },
-        _sum: { totalAmount: true },
-        _count: { _all: true },
-      }),
-      prisma.sale.aggregate({
-        where: { ...completed, saleDate: { gte: monthStart } },
-        _sum: { totalAmount: true },
-        _count: { _all: true },
-      }),
-      prisma.saleItem.groupBy({
-        by: ["productId"],
-        where: {
-          sale: { status: "completed", organizationId: orgId },
-        },
-        _sum: {
-          quantity: true,
-          subtotal: true,
+      prisma.sale.findMany({
+        where: todayWhere,
+        orderBy: { saleDate: "asc" },
+        select: {
+          id: true,
+          saleNumber: true,
+          customerName: true,
+          totalAmount: true,
+          saleDate: true,
+          paymentMethod: true,
+          payments: {
+            select: { method: true, amount: true },
+            orderBy: { sortOrder: "asc" },
+          },
+          ...(canSeeProfit
+            ? {
+                items: {
+                  select: { subtotal: true, lineCOGS: true },
+                },
+              }
+            : {}),
         },
       }),
     ]);
 
-    const todayTotal = todayAgg._sum.totalAmount ?? 0;
-    const weekTotal = weekAgg._sum.totalAmount ?? 0;
-    const monthTotal = monthAgg._sum.totalAmount ?? 0;
+    const methodTotals = new Map<string, number>();
+    let todayProfit = 0;
 
-    let bestSellingProduct = { name: "N/A", quantity: 0, revenue: 0 };
-    if (itemsByProduct.length > 0) {
-      const sorted = [...itemsByProduct].sort(
-        (a, b) => (b._sum.quantity ?? 0) - (a._sum.quantity ?? 0)
-      );
-      const top = sorted[0];
-      const product = await prisma.product.findFirst({ where: { id: top.productId, organizationId: orgId },
-        select: { name: true },
-      });
-      bestSellingProduct = {
-        name: product?.name ?? "N/A",
-        quantity: top._sum.quantity ?? 0,
-        revenue: top._sum.subtotal ?? 0,
-      };
+    for (const sale of todaySales) {
+      const lines = sale.payments?.filter((payment) => payment.amount > 0) ?? [];
+      if (lines.length > 0) {
+        for (const payment of lines) {
+          methodTotals.set(
+            payment.method,
+            roundMoney((methodTotals.get(payment.method) || 0) + payment.amount)
+          );
+        }
+      } else if (sale.paymentMethod && sale.paymentMethod !== "split") {
+        methodTotals.set(
+          sale.paymentMethod,
+          roundMoney(
+            (methodTotals.get(sale.paymentMethod) || 0) + sale.totalAmount
+          )
+        );
+      }
+
+      if (canSeeProfit && "items" in sale && Array.isArray(sale.items)) {
+        for (const item of sale.items) {
+          todayProfit += item.subtotal - (item.lineCOGS || 0);
+        }
+      }
     }
+
+    const paymentMethods = Array.from(methodTotals.entries())
+      .map(([method, amount]) => ({
+        method,
+        label: formatPaymentMethodLabel(method),
+        amount,
+      }))
+      .filter((row) => row.amount > 0)
+      .sort((a, b) => b.amount - a.amount);
+
+    const toSaleSummary = (sale: (typeof todaySales)[number] | undefined) =>
+      sale
+        ? {
+            id: sale.id,
+            saleNumber: sale.saleNumber,
+            customerName: sale.customerName,
+            totalAmount: sale.totalAmount,
+            saleDate: sale.saleDate,
+          }
+        : null;
 
     return NextResponse.json({
       today: {
-        total: todayTotal,
+        total: todayAgg._sum.totalAmount ?? 0,
         count: todayAgg._count._all,
       },
-      week: {
-        total: weekTotal,
-        count: weekAgg._count._all,
-      },
-      month: {
-        total: monthTotal,
-        count: monthAgg._count._all,
-      },
-      bestSellingProduct,
+      paymentMethods,
+      firstSale: toSaleSummary(todaySales[0]),
+      lastSale: toSaleSummary(todaySales[todaySales.length - 1]),
+      canSeeProfit,
+      ...(canSeeProfit ? { todayProfit: roundMoney(todayProfit) } : {}),
     });
   } catch (error) {
     if (error instanceof TenantAccessError) {
@@ -106,4 +137,3 @@ export async function GET(request: NextRequest) {
     );
   }
 }
-

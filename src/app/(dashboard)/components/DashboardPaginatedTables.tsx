@@ -10,7 +10,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { ListOrdered, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -22,11 +21,13 @@ import {
   dashboardSectionCardTitleClass,
   dashboardSectionTableContentClass,
 } from "@/lib/dashboard-card";
+import {
+  TablePaginationBar,
+  DEFAULT_TABLE_PAGE_SIZE,
+} from "@/components/dashboard/TablePaginationBar";
 
 const TX_COLUMN_LABELS = ["Sale", "Customer", "Time", "Amount"];
 const STOCK_COLUMN_LABELS = ["Product", "SKU", "Stock", "Min"];
-
-const PAGE_SIZE = 8;
 
 interface TxRow {
   id: string;
@@ -45,95 +46,58 @@ interface StockRow {
   category: string;
 }
 
-function TablePagination({
-  page,
-  totalPages,
-  onPrev,
-  onNext,
-  disabled,
-}: {
-  page: number;
-  totalPages: number;
-  onPrev: () => void;
-  onNext: () => void;
-  disabled: boolean;
-}) {
-  if (totalPages <= 1) return null;
-  return (
-    <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
-      <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8 min-h-[44px] flex-1 px-2 text-xs sm:min-h-0 sm:flex-initial sm:px-2.5"
-          onClick={onPrev}
-          disabled={disabled || page === 1}
-        >
-          Previous
-        </Button>
-        <span className="shrink-0 text-center text-[0.6875rem] text-muted-foreground sm:text-xs">
-          Page {page} of {totalPages}
-        </span>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8 min-h-[44px] flex-1 px-2 text-xs sm:min-h-0 sm:flex-initial sm:px-2.5"
-          onClick={onNext}
-          disabled={disabled || page === totalPages}
-        >
-          Next
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 export function DashboardPaginatedTables() {
   const formatCurrency = useCurrency();
 
   const [txPage, setTxPage] = useState(1);
+  const [txPageSize, setTxPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const [txTotalPages, setTxTotalPages] = useState(1);
   const [txLoading, setTxLoading] = useState(true);
   const [txRows, setTxRows] = useState<TxRow[]>([]);
+  const [txTotal, setTxTotal] = useState(0);
 
   const [stockPage, setStockPage] = useState(1);
+  const [stockPageSize, setStockPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const [stockTotalPages, setStockTotalPages] = useState(1);
   const [stockLoading, setStockLoading] = useState(true);
   const [stockRows, setStockRows] = useState<StockRow[]>([]);
+  const [stockTotal, setStockTotal] = useState(0);
 
   const fetchTransactions = useCallback(async () => {
     setTxLoading(true);
     try {
       const res = await fetch(
-        `/api/dashboard/today-transactions?page=${txPage}&limit=${PAGE_SIZE}`
+        `/api/dashboard/today-transactions?page=${txPage}&limit=${txPageSize}`
       );
       if (!res.ok) return;
       const data = await res.json();
       setTxRows(data.transactions || []);
       setTxTotalPages(data.pagination?.totalPages || 1);
+      setTxTotal(data.pagination?.total || 0);
     } catch (e) {
       console.error(e);
     } finally {
       setTxLoading(false);
     }
-  }, [txPage]);
+  }, [txPage, txPageSize]);
 
   const fetchLowStock = useCallback(async () => {
     setStockLoading(true);
     try {
       const res = await fetch(
-        `/api/dashboard/low-stock?page=${stockPage}&limit=${PAGE_SIZE}`
+        `/api/dashboard/low-stock?page=${stockPage}&limit=${stockPageSize}`
       );
       if (!res.ok) return;
       const data = await res.json();
       setStockRows(data.products || []);
       setStockTotalPages(data.pagination?.totalPages || 1);
+      setStockTotal(data.pagination?.total || 0);
     } catch (e) {
       console.error(e);
     } finally {
       setStockLoading(false);
     }
-  }, [stockPage]);
+  }, [stockPage, stockPageSize]);
 
   useEffect(() => {
     fetchTransactions();
@@ -164,7 +128,7 @@ export function DashboardPaginatedTables() {
             <div className="min-w-0 px-3 sm:px-0">
               <DataTableSkeleton
                 columnCount={4}
-                rowCount={PAGE_SIZE}
+                rowCount={txPageSize}
                 size="compact"
                 columnLabels={TX_COLUMN_LABELS}
               />
@@ -225,12 +189,17 @@ export function DashboardPaginatedTables() {
             </div>
           )}
           <div className="px-3 sm:px-0">
-            <TablePagination
+            <TablePaginationBar
               page={txPage}
               totalPages={txTotalPages}
+              pageSize={txPageSize}
+              totalCount={txTotal}
               disabled={txLoading}
-              onPrev={() => setTxPage((p) => Math.max(1, p - 1))}
-              onNext={() => setTxPage((p) => Math.min(txTotalPages, p + 1))}
+              onPageChange={setTxPage}
+              onPageSizeChange={(size) => {
+                setTxPageSize(size);
+                setTxPage(1);
+              }}
             />
           </div>
         </CardContent>
@@ -255,7 +224,7 @@ export function DashboardPaginatedTables() {
             <div className="min-w-0 px-3 sm:px-0">
               <DataTableSkeleton
                 columnCount={4}
-                rowCount={PAGE_SIZE}
+                rowCount={stockPageSize}
                 size="compact"
                 columnLabels={STOCK_COLUMN_LABELS}
               />
@@ -307,14 +276,17 @@ export function DashboardPaginatedTables() {
             </div>
           )}
           <div className="px-3 sm:px-0">
-            <TablePagination
+            <TablePaginationBar
               page={stockPage}
               totalPages={stockTotalPages}
+              pageSize={stockPageSize}
+              totalCount={stockTotal}
               disabled={stockLoading}
-              onPrev={() => setStockPage((p) => Math.max(1, p - 1))}
-              onNext={() =>
-                setStockPage((p) => Math.min(stockTotalPages, p + 1))
-              }
+              onPageChange={setStockPage}
+              onPageSizeChange={(size) => {
+                setStockPageSize(size);
+                setStockPage(1);
+              }}
             />
           </div>
         </CardContent>

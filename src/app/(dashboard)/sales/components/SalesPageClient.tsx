@@ -58,13 +58,16 @@ export function SalesPageClient({ canCreate }: SalesPageClientProps) {
           <AddSaleModal onSaleCreated={handleSaleCreated}>
             <Button className="w-full sm:w-auto">
               <Plus className="mr-2 h-4 w-4" />
-              Add Sale
+              Record Sale
             </Button>
           </AddSaleModal>
           </div>
         )}
       </div>
-      <SalesStatisticsCards ref={statisticsCardsRef} />
+      <SalesStatisticsCards
+        ref={statisticsCardsRef}
+        onFocusSale={(saleId) => salesTableRef.current?.focusSale(saleId)}
+      />
       <Filters onFilterChange={handleFilterChange} />
       <SalesTable
         ref={salesTableRef}
