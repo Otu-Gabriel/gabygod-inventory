@@ -130,6 +130,7 @@ export function ReportsPageClient() {
       </div>
 
       <CollapsibleFilterPanel
+        defaultOpen
         activeCount={(startDate ? 1 : 0) + (endDate ? 1 : 0)}
       >
         <DateRangeFilter

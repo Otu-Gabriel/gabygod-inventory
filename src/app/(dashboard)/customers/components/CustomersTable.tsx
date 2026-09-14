@@ -153,32 +153,6 @@ export function CustomersTable() {
     fetchCustomers();
   }, [page, pageSize, search, status]);
 
-  // Extract customers from sales once per session if the list is empty
-  useEffect(() => {
-    const extractCustomers = async () => {
-      const extractFlag = "customers-extract-attempted";
-      try {
-        if (sessionStorage.getItem(extractFlag)) return;
-        sessionStorage.setItem(extractFlag, "1");
-        const response = await fetch("/api/customers?limit=1");
-        const data = await response.json();
-        if (data.customers && data.customers.length === 0) {
-          const extractResponse = await fetch("/api/customers/extract", {
-            method: "POST",
-          });
-          if (extractResponse.ok) {
-            await extractResponse.json();
-            fetchCustomers();
-          }
-        }
-      } catch (error) {
-        console.error("Error checking/extracting customers:", error);
-      }
-    };
-    extractCustomers();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const fetchCustomers = async () => {
     try {
       if (isFirstFetch.current) {

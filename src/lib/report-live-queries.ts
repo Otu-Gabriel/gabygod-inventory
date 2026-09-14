@@ -253,99 +253,123 @@ export async function getLiveInventoryReport(
 ) {
   const itemSql = saleItemDateWhereSql(organizationId, range);
 
-  const [products, totalCategories, totalBrands, mostSoldRows] =
-    await Promise.all([
-      prisma.product.findMany({
-        where: { organizationId },
-        select: {
-          id: true,
-          name: true,
-          stock: true,
-          minStock: true,
-          price: true,
-          cost: true,
-          variations: true,
-          category: true,
-          categoryRecord: { select: { name: true } },
-        },
-      }),
-      prisma.category.count({ where: { organizationId } }),
-      prisma.brand.count({ where: { organizationId } }),
-      prisma.$queryRaw<
-        Array<{ name: string; quantity: number; revenue: number }>
-      >`
-        SELECT p.name AS name,
-               COALESCE(SUM(si.quantity), 0)::float AS quantity,
-               COALESCE(SUM(si.subtotal), 0)::float AS revenue
-        FROM "SaleItem" si
-        INNER JOIN "Sale" s ON s.id = si."saleId"
-        INNER JOIN "Product" p ON p.id = si."productId"
-        WHERE ${itemSql}
-        GROUP BY p.id, p.name
-        ORDER BY quantity DESC
-        LIMIT 10
-      `,
-    ]);
+  const [
+    summaryRows,
+    categoryRows,
+    lowStockRows,
+    totalCategories,
+    totalBrands,
+    mostSoldRows,
+    costProducts,
+  ] = await Promise.all([
+    prisma.$queryRaw<
+      Array<{
+        totalProducts: number;
+        totalStockOnHand: number;
+        totalStockValue: number;
+        inStockCount: number;
+        lowStockCount: number;
+        outOfStockCount: number;
+      }>
+    >`
+      SELECT COUNT(*)::int AS "totalProducts",
+             COALESCE(SUM(GREATEST(p.stock, 0)), 0)::float AS "totalStockOnHand",
+             COALESCE(SUM(p.price * p.stock), 0)::float AS "totalStockValue",
+             COUNT(*) FILTER (WHERE p.stock > p."minStock")::int AS "inStockCount",
+             COUNT(*) FILTER (WHERE p.stock > 0 AND p.stock <= p."minStock")::int AS "lowStockCount",
+             COUNT(*) FILTER (WHERE p.stock = 0)::int AS "outOfStockCount"
+      FROM "Product" p
+      WHERE p."organizationId" = ${organizationId}
+    `,
+    prisma.$queryRaw<Array<{ category: string; count: number; value: number }>>`
+      SELECT COALESCE(c.name, p.category) AS category,
+             COUNT(*)::int AS count,
+             COALESCE(SUM(p.price * p.stock), 0)::float AS value
+      FROM "Product" p
+      LEFT JOIN "Category" c ON c.id = p."categoryId"
+      WHERE p."organizationId" = ${organizationId}
+      GROUP BY COALESCE(c.name, p.category)
+    `,
+    prisma.$queryRaw<
+      Array<{
+        id: string;
+        name: string;
+        stock: number;
+        minStock: number;
+        category: string;
+      }>
+    >`
+      SELECT p.id,
+             p.name,
+             p.stock::float AS stock,
+             p."minStock"::float AS "minStock",
+             COALESCE(c.name, p.category) AS category
+      FROM "Product" p
+      LEFT JOIN "Category" c ON c.id = p."categoryId"
+      WHERE p."organizationId" = ${organizationId}
+        AND p.stock > 0
+        AND p.stock <= p."minStock"
+      ORDER BY p.stock ASC, p.name ASC
+    `,
+    prisma.category.count({ where: { organizationId } }),
+    prisma.brand.count({ where: { organizationId } }),
+    prisma.$queryRaw<
+      Array<{ name: string; quantity: number; revenue: number }>
+    >`
+      SELECT p.name AS name,
+             COALESCE(SUM(si.quantity), 0)::float AS quantity,
+             COALESCE(SUM(si.subtotal), 0)::float AS revenue
+      FROM "SaleItem" si
+      INNER JOIN "Sale" s ON s.id = si."saleId"
+      INNER JOIN "Product" p ON p.id = si."productId"
+      WHERE ${itemSql}
+      GROUP BY p.id, p.name
+      ORDER BY quantity DESC
+      LIMIT 10
+    `,
+    canViewProductCost
+      ? prisma.product.findMany({
+          where: { organizationId },
+          select: { stock: true, cost: true, variations: true },
+        })
+      : Promise.resolve([]),
+  ]);
 
-  const totalProducts = products.length;
-  const totalStockOnHand = products.reduce(
-    (sum, p) => sum + Math.max(0, p.stock),
-    0
-  );
-  const totalStockValue = products.reduce(
-    (sum, p) => sum + p.price * p.stock,
-    0
-  );
+  const summaryRow = summaryRows[0];
+  const totalStockValue = Number(summaryRow?.totalStockValue ?? 0);
   const totalStockCost = canViewProductCost
-    ? products.reduce((sum, p) => sum + productStockCostValue(p), 0)
+    ? costProducts.reduce((sum, p) => sum + productStockCostValue(p), 0)
     : null;
   const totalStockProfit =
     canViewProductCost && totalStockCost != null
       ? totalStockValue - totalStockCost
       : null;
 
-  const inStockItems = products.filter((p) => p.stock > p.minStock);
-  const lowStockItems = products.filter(
-    (p) => p.stock > 0 && p.stock <= p.minStock
-  );
-  const outOfStockItems = products.filter((p) => p.stock === 0);
-
-  const categoryMap = new Map<string, { count: number; value: number }>();
-  products.forEach((product) => {
-    const category = product.categoryRecord?.name || product.category;
-    const existing = categoryMap.get(category) || { count: 0, value: 0 };
-    categoryMap.set(category, {
-      count: existing.count + 1,
-      value: existing.value + product.price * product.stock,
-    });
-  });
-
   return {
     canViewProductCost,
     summary: {
-      totalProducts,
-      totalStockOnHand,
+      totalProducts: Number(summaryRow?.totalProducts ?? 0),
+      totalStockOnHand: Number(summaryRow?.totalStockOnHand ?? 0),
       totalStockValue,
       totalStockCost,
       totalStockProfit,
-      inStockCount: inStockItems.length,
-      lowStockCount: lowStockItems.length,
-      outOfStockCount: outOfStockItems.length,
+      inStockCount: Number(summaryRow?.inStockCount ?? 0),
+      lowStockCount: Number(summaryRow?.lowStockCount ?? 0),
+      outOfStockCount: Number(summaryRow?.outOfStockCount ?? 0),
       totalCategories,
       totalBrands,
     },
-    categoryBreakdown: Array.from(categoryMap.entries()).map(
-      ([category, data]) => ({
-        category,
-        ...data,
-      })
-    ),
-    lowStockItems: lowStockItems.map((p) => ({
-      id: p.id,
-      name: p.name,
-      stock: p.stock,
-      minStock: p.minStock,
-      category: p.categoryRecord?.name || p.category,
+    categoryBreakdown: categoryRows.map((row) => ({
+      category: row.category,
+      count: Number(row.count),
+      value: Number(row.value),
+    })),
+    lowStockItems: lowStockRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      stock: Number(row.stock),
+      minStock: Number(row.minStock),
+      category: row.category,
     })),
     mostSoldProducts: mostSoldRows.map((row) => ({
       name: row.name,

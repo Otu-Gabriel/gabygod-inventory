@@ -3,19 +3,29 @@ import { requirePlatformAdmin, TenantAccessError } from "@/lib/tenant";
 import { buildPlatformNotifications } from "@/lib/notifications/platform-notifications";
 import {
   applyDismissals,
+  type AppNotification,
   type NotificationsResponse,
 } from "@/lib/notifications/types";
 import {
   dismissNotifications,
   getDismissedNotificationKeys,
 } from "@/lib/notifications/dismissals";
+import {
+  getCachedNotificationPayload,
+  setCachedNotificationPayload,
+} from "@/lib/notifications/cache";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
     const ctx = await requirePlatformAdmin();
-    const all = await buildPlatformNotifications();
+    const cacheKey = "platform:notifications";
+    let all = getCachedNotificationPayload<AppNotification[]>(cacheKey);
+    if (!all) {
+      all = await buildPlatformNotifications();
+      setCachedNotificationPayload(cacheKey, all);
+    }
     const dismissed = await getDismissedNotificationKeys(ctx.userId);
     const notifications = applyDismissals(all, dismissed);
 
@@ -24,7 +34,9 @@ export async function GET() {
       unreadCount: notifications.length,
     };
 
-    return NextResponse.json(response);
+    return NextResponse.json(response, {
+      headers: { "Cache-Control": "private, max-age=15" },
+    });
   } catch (error) {
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });

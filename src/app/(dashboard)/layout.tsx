@@ -8,6 +8,7 @@ import { UserKind } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   getLastSuccessfulPaymentDate,
+  lastSuccessfulPaymentNeededForAccessCheck,
   subscriptionNeedsBillingRedirect,
 } from "@/lib/subscription-lifecycle";
 
@@ -40,10 +41,11 @@ export default async function DashboardLayout({
     });
 
     if (org) {
-      const lastPaidAt = await getLastSuccessfulPaymentDate(
-        session.user.organizationId
-      );
-      if (subscriptionNeedsBillingRedirect(org, new Date(), lastPaidAt)) {
+      const now = new Date();
+      const lastPaidAt = lastSuccessfulPaymentNeededForAccessCheck(org, now)
+        ? await getLastSuccessfulPaymentDate(session.user.organizationId)
+        : null;
+      if (subscriptionNeedsBillingRedirect(org, now, lastPaidAt)) {
         redirect("/billing");
       }
     }

@@ -2,9 +2,10 @@ import {
   Permission,
   Role,
   SubscriptionStatus,
+  UserKind,
 } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
-import { checkLimit } from "@/lib/entitlements";
+import { getOrganizationLimits } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import type { AppNotification } from "./types";
 
@@ -194,42 +195,69 @@ export async function buildTenantNotifications(input: {
   }
 
   if (isAdmin) {
-    const limitChecks = await Promise.all([
-      checkLimit(organizationId, "users"),
-      checkLimit(organizationId, "products"),
-      checkLimit(organizationId, "employees"),
+    const limits = await getOrganizationLimits(organizationId);
+    const [usersCount, productsCount, employeesCount] = await Promise.all([
+      limits.maxUsers != null
+        ? prisma.user.count({
+            where: { organizationId, userKind: UserKind.TENANT_USER },
+          })
+        : Promise.resolve(null),
+      limits.maxProducts != null
+        ? prisma.product.count({ where: { organizationId } })
+        : Promise.resolve(null),
+      limits.maxEmployees != null
+        ? prisma.employee.count({ where: { organizationId } })
+        : Promise.resolve(null),
     ]);
 
     const limitMeta = [
-      { key: "users", label: "Users", href: "/users" },
-      { key: "products", label: "Products", href: "/inventory" },
-      { key: "employees", label: "Employees", href: "/employees" },
+      {
+        key: "users",
+        label: "Users",
+        href: "/users",
+        current: usersCount,
+        max: limits.maxUsers,
+      },
+      {
+        key: "products",
+        label: "Products",
+        href: "/inventory",
+        current: productsCount,
+        max: limits.maxProducts,
+      },
+      {
+        key: "employees",
+        label: "Employees",
+        href: "/employees",
+        current: employeesCount,
+        max: limits.maxEmployees,
+      },
     ] as const;
 
-    limitChecks.forEach((result, index) => {
-      const meta = limitMeta[index];
-      if (result.max == null || result.current == null) return;
+    for (const meta of limitMeta) {
+      if (meta.max == null || meta.current == null) continue;
+      const allowed = meta.current < meta.max;
 
-      if (!result.allowed) {
+      if (!allowed) {
         notifications.push({
           id: `limits:${meta.key}:reached`,
           title: `${meta.label} limit reached`,
-          message: `You have reached your plan limit of ${result.max} ${meta.label.toLowerCase()}. Upgrade to add more.`,
+          message: `You have reached your plan limit of ${meta.max} ${meta.label.toLowerCase()}. Upgrade to add more.`,
           href: "/settings",
           severity: "warning",
           category: "Plan limits",
           dismissible: true,
           at: isoNow(),
         });
-        return;
+        continue;
       }
 
-      const ratio = result.current / result.max;
+      const ratio = meta.current / meta.max;
       if (ratio >= 0.8) {
         notifications.push({
           id: `limits:${meta.key}:warning`,
           title: `${meta.label} limit approaching`,
-          message: `${result.current} of ${result.max} ${meta.label.toLowerCase()} used (${Math.round(ratio * 100)}%).`,
+          message: `${meta.current} of ${meta.max} ${meta.label.toLowerCase()} used (${Math.round(ratio * 100)}%).`,
           href: meta.href,
           severity: "info",
           category: "Plan limits",
@@ -237,7 +265,7 @@ export async function buildTenantNotifications(input: {
           at: isoNow(),
         });
       }
-    });
+    }
   }
 
   const severityOrder = { critical: 0, warning: 1, info: 2 };

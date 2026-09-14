@@ -223,6 +223,30 @@ const lastSuccessfulPaymentCache = new Map<
   { value: Date | null; expiresAt: number }
 >();
 
+export function lastSuccessfulPaymentNeededForAccessCheck(
+  org: SubscriptionOrgSnapshot,
+  now: Date = new Date()
+): boolean {
+  if (org.subscriptionStatus === SubscriptionStatus.PENDING_PAYMENT) {
+    return false;
+  }
+  if (
+    org.subscriptionStatus === SubscriptionStatus.EXPIRED ||
+    org.subscriptionStatus === SubscriptionStatus.CANCELLED ||
+    org.subscriptionStatus === SubscriptionStatus.PAST_DUE
+  ) {
+    return false;
+  }
+  if (org.subscriptionStatus === SubscriptionStatus.TRIALING) {
+    return false;
+  }
+  if (org.subscriptionStatus === SubscriptionStatus.ACTIVE) {
+    const ends = coerceSubscriptionDate(org.subscriptionEndsAt);
+    return !(ends && ends.getTime() > now.getTime());
+  }
+  return true;
+}
+
 export async function getLastSuccessfulPaymentDate(
   organizationId: string
 ): Promise<Date | null> {
