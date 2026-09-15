@@ -375,7 +375,14 @@ export function EditItemModal({
 
 
 
-        setCategories(categoryList);
+        setCategories(
+          [...categoryList].sort((a, b) =>
+            a.name.localeCompare(b.name, undefined, {
+              sensitivity: "base",
+              numeric: true,
+            })
+          )
+        );
 
         setFormData({
 
@@ -956,13 +963,23 @@ export function EditItemModal({
               onBrandsUpdate={setBrands}
               onCategoryCreated={(category) => {
                 setCategories((prev) =>
-                  [...prev, category].sort((a, b) => a.name.localeCompare(b.name))
+                  [...prev, category].sort((a, b) =>
+                    a.name.localeCompare(b.name, undefined, {
+                      sensitivity: "base",
+                      numeric: true,
+                    })
+                  )
                 );
                 setFormData((prev) => ({ ...prev, categoryId: category.id }));
               }}
               onBrandCreated={(brand) => {
                 setBrands((prev) =>
-                  [...prev, brand].sort((a, b) => a.name.localeCompare(b.name))
+                  [...prev, brand].sort((a, b) =>
+                    a.name.localeCompare(b.name, undefined, {
+                      sensitivity: "base",
+                      numeric: true,
+                    })
+                  )
                 );
                 setFormData((prev) => ({ ...prev, brandId: brand.id }));
               }}

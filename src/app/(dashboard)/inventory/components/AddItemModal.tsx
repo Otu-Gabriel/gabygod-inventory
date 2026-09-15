@@ -111,7 +111,14 @@ export function AddItemModal({
         return;
       }
       const data = await response.json();
-      setCategories(data.categories || []);
+      setCategories(
+        [...(data.categories || [])].sort((a: Category, b: Category) =>
+          a.name.localeCompare(b.name, undefined, {
+            sensitivity: "base",
+            numeric: true,
+          })
+        )
+      );
     } catch {
       toast.error("Could not load categories. Check your connection.");
     }
@@ -436,13 +443,23 @@ export function AddItemModal({
             onBrandsUpdate={setBrands}
             onCategoryCreated={(category) => {
               setCategories((prev) =>
-                [...prev, category].sort((a, b) => a.name.localeCompare(b.name))
+                [...prev, category].sort((a, b) =>
+                  a.name.localeCompare(b.name, undefined, {
+                    sensitivity: "base",
+                    numeric: true,
+                  })
+                )
               );
               setFormData((prev) => ({ ...prev, categoryId: category.id }));
             }}
             onBrandCreated={(brand) => {
               setBrands((prev) =>
-                [...prev, brand].sort((a, b) => a.name.localeCompare(b.name))
+                [...prev, brand].sort((a, b) =>
+                  a.name.localeCompare(b.name, undefined, {
+                    sensitivity: "base",
+                    numeric: true,
+                  })
+                )
               );
               setFormData((prev) => ({ ...prev, brandId: brand.id }));
             }}

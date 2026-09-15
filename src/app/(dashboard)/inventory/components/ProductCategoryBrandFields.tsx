@@ -37,6 +37,13 @@ export interface BrandOption {
   categoryId: string | null;
 }
 
+function byDisplayName(a: { name: string }, b: { name: string }) {
+  return a.name.localeCompare(b.name, undefined, {
+    sensitivity: "base",
+    numeric: true,
+  });
+}
+
 interface ProductCategoryBrandFieldsProps {
   categoryId: string;
   brandId: string;
@@ -85,6 +92,9 @@ export function ProductCategoryBrandFields({
   );
   const [brandDialogError, setBrandDialogError] = useState<string | null>(null);
 
+  const sortedCategories = [...categories].sort(byDisplayName);
+  const sortedBrands = [...brands].sort(byDisplayName);
+
   const handleCreateCategory = async () => {
     const name = newCategoryName.trim();
     if (!name || creatingCategory) return;
@@ -113,7 +123,7 @@ export function ProductCategoryBrandFields({
         onCategoryCreated(category);
       } else {
         onCategoriesUpdate(
-          [...categories, category].sort((a, b) => a.name.localeCompare(b.name))
+          [...categories, category].sort(byDisplayName)
         );
         onCategoryChange(category.id, { created: true });
       }
@@ -154,7 +164,7 @@ export function ProductCategoryBrandFields({
         onBrandCreated(brand);
       } else {
         onBrandsUpdate(
-          [...brands, brand].sort((a, b) => a.name.localeCompare(b.name))
+          [...brands, brand].sort(byDisplayName)
         );
         onBrandChange(brand.id);
       }
@@ -186,7 +196,7 @@ export function ProductCategoryBrandFields({
                   <SelectValue placeholder="Select a category" />
                 </SelectTrigger>
                 <SelectContent>
-                  {categories.map((category) => (
+                  {sortedCategories.map((category) => (
                     <SelectItem key={category.id} value={category.id}>
                       {category.name}
                     </SelectItem>
@@ -229,12 +239,12 @@ export function ProductCategoryBrandFields({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">No brand</SelectItem>
-                  {brands.length === 0 ? (
+                  {sortedBrands.length === 0 ? (
                     <SelectItem value="empty-list" disabled>
                       No brands yet — add one with +
                     </SelectItem>
                   ) : (
-                    brands.map((brand) => (
+                    sortedBrands.map((brand) => (
                       <SelectItem key={brand.id} value={brand.id}>
                         {brand.name}
                       </SelectItem>

@@ -120,7 +120,14 @@ export function EditBrandModal({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">None — global brand</SelectItem>
-                {categories.map((category) => (
+                {[...categories]
+                  .sort((a, b) =>
+                    a.name.localeCompare(b.name, undefined, {
+                      sensitivity: "base",
+                      numeric: true,
+                    })
+                  )
+                  .map((category) => (
                   <SelectItem key={category.id} value={category.id}>
                     {category.name}
                   </SelectItem>

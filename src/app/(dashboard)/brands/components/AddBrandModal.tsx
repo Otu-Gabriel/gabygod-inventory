@@ -52,7 +52,14 @@ export function AddBrandModal({ children, onSuccess }: AddBrandModalProps) {
     try {
       const response = await fetch("/api/categories?limit=1000");
       const data = await response.json();
-      setCategories(data.categories || []);
+      setCategories(
+        [...(data.categories || [])].sort((a: { name: string }, b: { name: string }) =>
+          a.name.localeCompare(b.name, undefined, {
+            sensitivity: "base",
+            numeric: true,
+          })
+        )
+      );
     } catch (error) {
       console.error("Error fetching categories:", error);
     }
