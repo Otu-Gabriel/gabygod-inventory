@@ -6,6 +6,10 @@ import { hasPermission } from "@/lib/auth";
 import { dashboardSaleWhere } from "@/lib/dashboard-sales-filter";
 import { formatPaymentMethodLabel } from "@/lib/sale-payments";
 import { roundMoney } from "@/lib/utils";
+import {
+  getDayGrossProfit,
+  getTodayPaymentMix,
+} from "@/lib/report-live-queries";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,75 +40,44 @@ export async function GET() {
       lte: todayEnd,
     });
 
-    const [todayAgg, todaySales] = await Promise.all([
-      prisma.sale.aggregate({
-        where: todayWhere,
-        _sum: { totalAmount: true },
-        _count: { _all: true },
-      }),
-      prisma.sale.findMany({
-        where: todayWhere,
-        orderBy: { saleDate: "asc" },
-        select: {
-          id: true,
-          saleNumber: true,
-          customerName: true,
-          totalAmount: true,
-          saleDate: true,
-          paymentMethod: true,
-          payments: {
-            select: { method: true, amount: true },
-            orderBy: { sortOrder: "asc" },
-          },
-          ...(canSeeProfit
-            ? {
-                items: {
-                  select: { subtotal: true, lineCOGS: true },
-                },
-              }
-            : {}),
-        },
-      }),
-    ]);
+    const saleSummarySelect = {
+      id: true,
+      saleNumber: true,
+      customerName: true,
+      totalAmount: true,
+      saleDate: true,
+    } as const;
 
-    const methodTotals = new Map<string, number>();
-    let todayProfit = 0;
+    const [todayAgg, firstSale, lastSale, paymentMix, todayProfit] =
+      await Promise.all([
+        prisma.sale.aggregate({
+          where: todayWhere,
+          _sum: { totalAmount: true },
+          _count: { _all: true },
+        }),
+        prisma.sale.findFirst({
+          where: todayWhere,
+          orderBy: [{ saleDate: "asc" }, { id: "asc" }],
+          select: saleSummarySelect,
+        }),
+        prisma.sale.findFirst({
+          where: todayWhere,
+          orderBy: [{ saleDate: "desc" }, { id: "desc" }],
+          select: saleSummarySelect,
+        }),
+        getTodayPaymentMix(orgId, todayStart, todayEnd),
+        canSeeProfit
+          ? getDayGrossProfit(orgId, todayStart, todayEnd)
+          : Promise.resolve(0),
+      ]);
 
-    for (const sale of todaySales) {
-      const lines = sale.payments?.filter((payment) => payment.amount > 0) ?? [];
-      if (lines.length > 0) {
-        for (const payment of lines) {
-          methodTotals.set(
-            payment.method,
-            roundMoney((methodTotals.get(payment.method) || 0) + payment.amount)
-          );
-        }
-      } else if (sale.paymentMethod && sale.paymentMethod !== "split") {
-        methodTotals.set(
-          sale.paymentMethod,
-          roundMoney(
-            (methodTotals.get(sale.paymentMethod) || 0) + sale.totalAmount
-          )
-        );
-      }
+    const paymentMethods = paymentMix.map((row) => ({
+      method: row.method,
+      label: formatPaymentMethodLabel(row.method),
+      amount: row.amount,
+    }));
 
-      if (canSeeProfit && "items" in sale && Array.isArray(sale.items)) {
-        for (const item of sale.items) {
-          todayProfit += item.subtotal - (item.lineCOGS || 0);
-        }
-      }
-    }
-
-    const paymentMethods = Array.from(methodTotals.entries())
-      .map(([method, amount]) => ({
-        method,
-        label: formatPaymentMethodLabel(method),
-        amount,
-      }))
-      .filter((row) => row.amount > 0)
-      .sort((a, b) => b.amount - a.amount);
-
-    const toSaleSummary = (sale: (typeof todaySales)[number] | undefined) =>
+    const toSaleSummary = (sale: typeof firstSale) =>
       sale
         ? {
             id: sale.id,
@@ -121,8 +94,8 @@ export async function GET() {
         count: todayAgg._count._all,
       },
       paymentMethods,
-      firstSale: toSaleSummary(todaySales[0]),
-      lastSale: toSaleSummary(todaySales[todaySales.length - 1]),
+      firstSale: toSaleSummary(firstSale),
+      lastSale: toSaleSummary(lastSale),
       canSeeProfit,
       ...(canSeeProfit ? { todayProfit: roundMoney(todayProfit) } : {}),
     });

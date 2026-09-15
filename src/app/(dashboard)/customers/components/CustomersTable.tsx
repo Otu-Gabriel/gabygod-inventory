@@ -153,31 +153,6 @@ export function CustomersTable() {
     fetchCustomers();
   }, [page, pageSize, search, status]);
 
-  // Extract customers from sales on mount if no customers exist
-  useEffect(() => {
-    const extractCustomers = async () => {
-      try {
-        const response = await fetch("/api/customers?limit=1");
-        const data = await response.json();
-        if (data.customers && data.customers.length === 0) {
-          // Try to extract from sales
-          const extractResponse = await fetch("/api/customers/extract", {
-            method: "POST",
-          });
-          if (extractResponse.ok) {
-            await extractResponse.json();
-            // Refresh customers list
-            fetchCustomers();
-          }
-        }
-      } catch (error) {
-        console.error("Error checking/extracting customers:", error);
-      }
-    };
-    extractCustomers();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const fetchCustomers = async () => {
     try {
       if (isFirstFetch.current) {

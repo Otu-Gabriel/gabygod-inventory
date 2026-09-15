@@ -66,6 +66,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const includeUsers = searchParams.get("includeUsers") === "1";
+
     const [auditLogs, total, users] = await Promise.all([
       prisma.auditLog.findMany({
         where,
@@ -84,23 +86,25 @@ export async function GET(request: NextRequest) {
         },
       }),
       prisma.auditLog.count({ where }),
-      prisma.user.findMany({
-        where: {
-          organizationId: orgId,
-          userKind: UserKind.TENANT_USER,
-        },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-        },
-        orderBy: { name: "asc" },
-      }),
+      includeUsers
+        ? prisma.user.findMany({
+            where: {
+              organizationId: orgId,
+              userKind: UserKind.TENANT_USER,
+            },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
+            orderBy: { name: "asc" },
+          })
+        : Promise.resolve(null),
     ]);
 
     return NextResponse.json({
       auditLogs,
-      users,
+      ...(users ? { users } : {}),
       pagination: {
         page,
         limit,

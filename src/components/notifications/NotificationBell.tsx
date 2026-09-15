@@ -21,7 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { AppNotification, NotificationSeverity } from "@/lib/notifications/types";
 
-const POLL_MS = 60_000;
+const POLL_MS = 120_000;
 
 function severityIcon(severity: NotificationSeverity) {
   switch (severity) {
@@ -86,8 +86,21 @@ export function NotificationBell({ apiPath, className }: NotificationBellProps) 
 
   useEffect(() => {
     load();
-    const interval = setInterval(load, POLL_MS);
-    return () => clearInterval(interval);
+
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      void load();
+    }, POLL_MS);
+
+    const onVisibility = () => {
+      if (!document.hidden) void load();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [load]);
 
   useEffect(() => {

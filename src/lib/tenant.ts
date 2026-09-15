@@ -11,6 +11,7 @@ import { isEmailVerified } from "./email-verification-shared";
 import {
   assertSubscriptionAccess,
   getLastSuccessfulPaymentDate,
+  lastSuccessfulPaymentNeededForAccessCheck,
 } from "./subscription-lifecycle";
 
 export class TenantAccessError extends Error {
@@ -114,8 +115,11 @@ export async function requireTenantSession() {
     throw new TenantAccessError("Your organization has been suspended", 403);
   }
 
-  const lastPaidAt = await getLastSuccessfulPaymentDate(org.id);
-  assertSubscriptionAccess(org, new Date(), lastPaidAt);
+  const now = new Date();
+  const lastPaidAt = lastSuccessfulPaymentNeededForAccessCheck(org, now)
+    ? await getLastSuccessfulPaymentDate(org.id)
+    : null;
+  assertSubscriptionAccess(org, now, lastPaidAt);
 
   return {
     ...ctx,

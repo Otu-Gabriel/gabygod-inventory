@@ -87,6 +87,18 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "10");
     const skip = (page - 1) * limit;
+    const fields = searchParams.get("fields") || "";
+
+    if (fields === "lite") {
+      const liteLimit = Math.min(Math.max(limit || 1000, 1), 2000);
+      const liteProducts = await prisma.product.findMany({
+        where: { organizationId: orgId },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+        take: liteLimit,
+      });
+      return NextResponse.json({ products: liteProducts });
+    }
     const search = searchParams.get("search") || "";
     const category = searchParams.get("category") || "";
     const stockStatus = searchParams.get("stockStatus") || "";

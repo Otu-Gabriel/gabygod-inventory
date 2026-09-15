@@ -217,15 +217,56 @@ export function daysUntilDate(date: Date | null, now: Date = new Date()): number
   return Math.ceil(ms / (24 * 60 * 60 * 1000));
 }
 
+const LAST_PAID_CACHE_MS = 60_000;
+const lastSuccessfulPaymentCache = new Map<
+  string,
+  { value: Date | null; expiresAt: number }
+>();
+
+export function lastSuccessfulPaymentNeededForAccessCheck(
+  org: SubscriptionOrgSnapshot,
+  now: Date = new Date()
+): boolean {
+  if (org.subscriptionStatus === SubscriptionStatus.PENDING_PAYMENT) {
+    return false;
+  }
+  if (
+    org.subscriptionStatus === SubscriptionStatus.EXPIRED ||
+    org.subscriptionStatus === SubscriptionStatus.CANCELLED ||
+    org.subscriptionStatus === SubscriptionStatus.PAST_DUE
+  ) {
+    return false;
+  }
+  if (org.subscriptionStatus === SubscriptionStatus.TRIALING) {
+    return false;
+  }
+  if (org.subscriptionStatus === SubscriptionStatus.ACTIVE) {
+    const ends = coerceSubscriptionDate(org.subscriptionEndsAt);
+    return !(ends && ends.getTime() > now.getTime());
+  }
+  return true;
+}
+
 export async function getLastSuccessfulPaymentDate(
   organizationId: string
 ): Promise<Date | null> {
+  const cached = lastSuccessfulPaymentCache.get(organizationId);
+  const now = Date.now();
+  if (cached && cached.expiresAt > now) {
+    return cached.value;
+  }
+
   const payment = await prisma.subscriptionPayment.findFirst({
     where: { organizationId, status: "success" },
     orderBy: { paidAt: "desc" },
     select: { paidAt: true },
   });
-  return payment?.paidAt ?? null;
+  const value = payment?.paidAt ?? null;
+  lastSuccessfulPaymentCache.set(organizationId, {
+    value,
+    expiresAt: now + LAST_PAID_CACHE_MS,
+  });
+  return value;
 }
 
 export async function backfillSubscriptionEndsAt(

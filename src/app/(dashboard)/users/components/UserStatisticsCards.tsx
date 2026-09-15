@@ -36,25 +36,12 @@ export function UserStatisticsCards() {
 
   const fetchStatistics = async () => {
     try {
-      const response = await fetch("/api/users?limit=1000");
+      const response = await fetch("/api/users?summary=true");
       if (response.ok) {
         const data = await response.json();
-        const users = data.users || [];
-        
-        const statistics: Statistics = {
-          total: users.length,
-          byRole: {
-            admin: users.filter((u: any) => u.role === "ADMIN").length,
-            manager: users.filter((u: any) => u.role === "MANAGER").length,
-            employee: users.filter((u: any) => u.role === "EMPLOYEE").length,
-          },
-          withFullAccess: users.filter((u: any) =>
-            u.permissions.includes("FULL_ACCESS")
-          ).length,
-          activeUsers: users.length, // All users are considered active for now
-        };
-        
-        setStats(statistics);
+        if (data.statistics) {
+          setStats(data.statistics);
+        }
       }
     } catch (error) {
       console.error("Error fetching statistics:", error);

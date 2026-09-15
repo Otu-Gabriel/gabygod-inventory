@@ -53,28 +53,37 @@ export async function GET(request: NextRequest) {
       prisma.customer.count({ where }),
     ]);
 
-    const customersWithStats = await Promise.all(
-      customers.map(async (customer) => {
-        const sales = await prisma.sale.findMany({
-          where: { organizationId: ctx.organizationId, customerId: customer.id },
-          select: { totalAmount: true, saleDate: true },
-        });
-
-        const totalSpent = sales.reduce((sum, sale) => sum + sale.totalAmount, 0);
-        const lastPurchaseDate = sales.length > 0
-          ? sales.sort((a, b) => b.saleDate.getTime() - a.saleDate.getTime())[0].saleDate
-          : null;
-
-        return {
-          ...customer,
-          statistics: {
-            totalSales: sales.length,
-            totalSpent,
-            lastPurchaseDate,
-          },
-        };
-      })
+    const customerIds = customers.map((customer) => customer.id);
+    const saleStats =
+      customerIds.length > 0
+        ? await prisma.sale.groupBy({
+            by: ["customerId"],
+            where: {
+              organizationId: orgId,
+              customerId: { in: customerIds },
+            },
+            _count: { id: true },
+            _sum: { totalAmount: true },
+            _max: { saleDate: true },
+          })
+        : [];
+    const statsByCustomerId = new Map(
+      saleStats
+        .filter((row) => row.customerId)
+        .map((row) => [row.customerId as string, row])
     );
+
+    const customersWithStats = customers.map((customer) => {
+      const stats = statsByCustomerId.get(customer.id);
+      return {
+        ...customer,
+        statistics: {
+          totalSales: stats?._count.id ?? 0,
+          totalSpent: stats?._sum.totalAmount ?? 0,
+          lastPurchaseDate: stats?._max.saleDate ?? null,
+        },
+      };
+    });
 
     return NextResponse.json({
       customers: customersWithStats,

@@ -15,6 +15,8 @@ interface CollapsibleFilterPanelProps {
   className?: string;
   /** Use inside table card headers (no extra card wrapper). */
   embedded?: boolean;
+  /** Start expanded; the user can still collapse it. */
+  defaultOpen?: boolean;
 }
 
 export function CollapsibleFilterPanel({
@@ -23,8 +25,9 @@ export function CollapsibleFilterPanel({
   activeCount = 0,
   className,
   embedded = false,
+  defaultOpen = false,
 }: CollapsibleFilterPanelProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
 
   const toggleButton = (
     <Button
