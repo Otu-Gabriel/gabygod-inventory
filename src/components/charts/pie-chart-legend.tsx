@@ -23,10 +23,12 @@ export function PieChartLegendLayout({
   chart,
   legend,
   className,
+  legendClassName,
 }: {
   chart: ReactNode;
   legend: ReactNode;
   className?: string;
+  legendClassName?: string;
 }) {
   return (
     <div
@@ -35,8 +37,13 @@ export function PieChartLegendLayout({
         className
       )}
     >
-      <div className="w-full min-w-0 lg:flex-1">{chart}</div>
-      <div className="w-full min-w-0 lg:w-[min(100%,17.5rem)] lg:shrink-0">
+      <div className="w-full min-w-0 lg:min-w-0 lg:flex-1">{chart}</div>
+      <div
+        className={cn(
+          "w-full min-w-0 lg:w-[min(100%,17.5rem)] lg:shrink-0",
+          legendClassName
+        )}
+      >
         {legend}
       </div>
     </div>

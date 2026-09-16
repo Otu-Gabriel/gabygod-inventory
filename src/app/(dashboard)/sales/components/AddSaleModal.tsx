@@ -84,7 +84,8 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
   const { data: session } = useSession();
   const formatCurrency = useCurrency();
   const router = useRouter();
-  const productSearchRef = useRef<ProductSearchInputHandle>(null);
+  const productSearchRefs = useRef<(ProductSearchInputHandle | null)[]>([]);
+  const focusNewItemSearch = useRef(false);
   const [restockProduct, setRestockProduct] = useState<{
     id: string;
     name: string;
@@ -256,11 +257,19 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
   };
 
   const addItem = () => {
+    focusNewItemSearch.current = true;
     setItems((prev) => [
       ...prev,
       { productId: "", quantity: 1, discount: 0, saleUnit: "item", unitPrice: 0 },
     ]);
   };
+
+  useEffect(() => {
+    if (!focusNewItemSearch.current) return;
+    focusNewItemSearch.current = false;
+    const index = items.length - 1;
+    window.setTimeout(() => productSearchRefs.current[index]?.focus(), 50);
+  }, [items.length]);
 
   const cacheProductIfNeeded = async (productId: string) => {
     if (!productId) return;
@@ -507,7 +516,7 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
         className="max-w-3xl max-h-[90vh] overflow-y-auto"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          window.setTimeout(() => productSearchRef.current?.focus(), 50);
+          window.setTimeout(() => productSearchRefs.current[0]?.focus(), 50);
         }}
       >
         <DialogHeader>
@@ -890,7 +899,9 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                 <div key={index} className="space-y-2 border rounded-lg p-4 bg-accent ">
                   <div className="grid grid-cols-1 gap-4">
                     <ProductSearchInput
-                      ref={index === 0 ? productSearchRef : undefined}
+                      ref={(handle) => {
+                        productSearchRefs.current[index] = handle;
+                      }}
                       value={item.productId}
                       stock={selectedProduct?.stock}
                       onChange={(productId) => {

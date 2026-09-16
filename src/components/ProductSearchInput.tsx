@@ -78,6 +78,7 @@ export const ProductSearchInput = forwardRef<
   useImperativeHandle(ref, () => ({
     focus: () => {
       inputRef.current?.focus();
+      inputRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     },
   }));
 

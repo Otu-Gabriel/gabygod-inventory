@@ -296,11 +296,12 @@ export function SalesByCategory({ data }: CategorySalesProps) {
       </CardHeader>
       <CardContent className={dashboardSectionChartContentClass}>
         <PieChartLegendLayout
-          className="lg:items-center"
+          className="lg:items-center lg:gap-2"
+          legendClassName="lg:w-[8.75rem] lg:pl-2"
           chart={
-            <div className="h-[152px] w-full sm:h-[168px]">
+            <div className="h-[168px] w-full sm:h-[188px]">
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
+                <PieChart margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
                   <Pie
                     data={data}
                     dataKey="value"
@@ -311,8 +312,8 @@ export function SalesByCategory({ data }: CategorySalesProps) {
                     label={({ percentage }) =>
                       percentage > 10 ? `${percentage}%` : ""
                     }
-                    outerRadius="80%"
-                    innerRadius="52%"
+                    outerRadius="92%"
+                    innerRadius="46%"
                     fill="hsl(25, 95%, 53%)"
                     paddingAngle={2}
                   >

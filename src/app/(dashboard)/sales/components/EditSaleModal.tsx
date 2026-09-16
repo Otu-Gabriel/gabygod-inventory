@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -22,6 +22,7 @@ import {
 import { useCurrency } from "@/hooks/useCurrency";
 import {
   ProductSearchInput,
+  type ProductSearchInputHandle,
 } from "@/components/ProductSearchInput";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -121,6 +122,8 @@ export function EditSaleModal({
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState<SaleItem[]>([]);
   const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
+  const productSearchRefs = useRef<(ProductSearchInputHandle | null)[]>([]);
+  const focusNewItemSearch = useRef(false);
 
   useEffect(() => {
     fetchCategories();
@@ -203,11 +206,19 @@ export function EditSaleModal({
   };
 
   const addItem = () => {
+    focusNewItemSearch.current = true;
     setItems((prev) => [
       ...prev,
       { productId: "", quantity: 1, discount: 0, saleUnit: "item", unitPrice: 0 },
     ]);
   };
+
+  useEffect(() => {
+    if (!focusNewItemSearch.current) return;
+    focusNewItemSearch.current = false;
+    const index = items.length - 1;
+    window.setTimeout(() => productSearchRefs.current[index]?.focus(), 50);
+  }, [items.length]);
 
   const fetchProductDetails = async (productId: string): Promise<Product | null> => {
     try {
@@ -484,6 +495,9 @@ export function EditSaleModal({
                 <div key={index} className="space-y-2 border rounded-lg p-4">
                   <div className="grid grid-cols-1 gap-4">
                     <ProductSearchInput
+                      ref={(handle) => {
+                        productSearchRefs.current[index] = handle;
+                      }}
                       value={item.productId}
                       stock={selectedProduct?.stock}
                       onChange={(productId) => {
