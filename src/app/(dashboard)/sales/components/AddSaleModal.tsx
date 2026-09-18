@@ -23,7 +23,6 @@ import {
 import { useRouter } from "next/navigation";
 import { formatDate, cn, numericInputValue, parseIntInput } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
-import { Checkbox } from "@/components/ui/checkbox";
 import { ChevronDown, Search, X } from "lucide-react";
 import {
   ProductSearchInput,
@@ -644,225 +643,9 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                     placeholder="Additional notes about this sale..."
                   />
                 </div>
-                <div className="space-y-2">
-                    <Label htmlFor="status">Status *</Label>
-                    <Select
-                      value={status}
-                      onValueChange={setStatus}
-                      disabled={isInstallment}
-                    >
-                      <SelectTrigger id="status">
-                        <SelectValue placeholder="Select status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="completed">Completed</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                <div className="flex items-center space-x-2 pt-1">
-                  <Checkbox
-                    id="installment"
-                    checked={isInstallment}
-                    onCheckedChange={(checked) =>
-                      setIsInstallment(checked as boolean)
-                    }
-                  />
-                  <Label htmlFor="installment" className="cursor-pointer">
-                    Create Installment Plan
-                  </Label>
-                </div>
               </div>
           </details>
 
-          {/* Installment Plan Section */}
-          {isInstallment && (
-            <div className="border rounded-lg p-4 space-y-4 bg-muted/50">
-              <div className="font-semibold">Installment Plan Details</div>
-              <div className="space-y-3 rounded-md border bg-background p-3">
-                <div className="font-medium text-sm">Installment pricing</div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="pricingAdjustment">Pricing rule</Label>
-                    <Select
-                      value={pricingAdjustment}
-                      onValueChange={(value) => {
-                        setPricingAdjustment(
-                          value as InstallmentPricingAdjustmentType
-                        );
-                        setAdjustmentInput("");
-                      }}
-                    >
-                      <SelectTrigger id="pricingAdjustment">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {INSTALLMENT_PRICING_OPTIONS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {pricingAdjustment !== "NONE" && (
-                    <div className="space-y-2">
-                      <Label htmlFor="adjustmentInput">
-                        {pricingAdjustment === "MARKUP_PERCENT" ||
-                        pricingAdjustment === "DISCOUNT_PERCENT"
-                          ? "Percentage"
-                          : pricingAdjustment === "CUSTOM"
-                            ? "Custom total"
-                            : "Amount"}
-                      </Label>
-                      <Input
-                        id="adjustmentInput"
-                        type="number"
-                        min="0"
-                        step={
-                          pricingAdjustment === "MARKUP_PERCENT" ||
-                          pricingAdjustment === "DISCOUNT_PERCENT"
-                            ? "0.1"
-                            : "0.01"
-                        }
-                        value={adjustmentInput}
-                        onChange={(e) => setAdjustmentInput(e.target.value)}
-                        placeholder={
-                          pricingAdjustment === "CUSTOM"
-                            ? formatCurrency(catalogTotal)
-                            : pricingAdjustment.includes("PERCENT")
-                              ? "10"
-                              : "100"
-                        }
-                      />
-                    </div>
-                  )}
-                </div>
-                <div className="space-y-1 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Catalog total</span>
-                    <span>{formatCurrency(catalogTotal)}</span>
-                  </div>
-                  {installmentPricing.adjustmentAmount !== 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">
-                        {installmentPricing.adjustmentAmount > 0
-                          ? "Installment markup"
-                          : "Installment discount"}
-                      </span>
-                      <span
-                        className={
-                          installmentPricing.adjustmentAmount > 0
-                            ? "text-orange-600"
-                            : "text-green-600"
-                        }
-                      >
-                        {installmentPricing.adjustmentAmount > 0 ? "+" : "-"}
-                        {formatCurrency(
-                          Math.abs(installmentPricing.adjustmentAmount)
-                        )}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex justify-between border-t pt-1 font-medium">
-                    <span>Final sale total</span>
-                    <span>{formatCurrency(finalTotal)}</span>
-                  </div>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="downPayment">Down Payment</Label>
-                  <Input
-                    id="downPayment"
-                    type="number"
-                    min="0"
-                    max={finalTotal}
-                    step="0.01"
-                    value={downPayment === 0 ? "" : downPayment}
-                    placeholder="0"
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      setDownPayment(
-                        raw === ""
-                          ? 0
-                          : Math.min(finalTotal, parseFloat(raw) || 0),
-                      );
-                    }}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Remaining: {formatCurrency(remainingAmount)}
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="numberOfInstallments">
-                    Number of Installments
-                  </Label>
-                  <Input
-                    id="numberOfInstallments"
-                    type="number"
-                    min="1"
-                    max="60"
-                    value={numericInputValue(numberOfInstallments)}
-                    onChange={(e) =>
-                      setNumberOfInstallments(
-                        parseIntInput(e.target.value, 0),
-                      )
-                    }
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="frequency">Payment Frequency</Label>
-                  <Select value={frequency} onValueChange={setFrequency}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="weekly">Weekly</SelectItem>
-                      <SelectItem value="bi-weekly">Bi-Weekly</SelectItem>
-                      <SelectItem value="monthly">Monthly</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="startDate">Start Date</Label>
-                  <Input
-                    id="startDate"
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label>Payment Schedule Preview</Label>
-                <div className="border rounded-md p-2 max-h-40 overflow-y-auto">
-                  <div className="space-y-1 text-sm">
-                    {paymentSchedule.map((payment) => (
-                      <div
-                        key={payment.installmentNumber}
-                        className="flex justify-between items-center py-1 border-b last:border-0"
-                      >
-                        <span>
-                          Installment {payment.installmentNumber} - Due:{" "}
-                          {formatDate(payment.dueDate)}
-                        </span>
-                        <span className="font-medium">
-                          {formatCurrency(payment.amount)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex justify-between text-sm font-medium pt-2 border-t">
-                  <span>Per Installment:</span>
-                  <span>{formatCurrency(installmentAmount)}</span>
-                </div>
-              </div>
-            </div>
-          )}
           <div className="space-y-2 bg-muted/50 p-4 rounded-lg">
             <div className="flex items-center justify-between">
               <Label>Items</Label>
@@ -969,14 +752,239 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
           <div className="flex justify-end">
             <Button
               type="button"
-              // variant="outline"
               size="sm"
               onClick={addItem}
-              className=""
             >
               Buy More
             </Button>
           </div>
+          <div className="grid gap-4 rounded-lg border bg-muted/50 p-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="saleType">Sale type</Label>
+              <Select
+                value={isInstallment ? "installment" : "full"}
+                onValueChange={(value) => {
+                  const next = value === "installment";
+                  setIsInstallment(next);
+                  if (next) {
+                    setStatus("completed");
+                  }
+                }}
+              >
+                <SelectTrigger id="saleType">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="full">Full payment</SelectItem>
+                  <SelectItem value="installment">Installment</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="status">Status</Label>
+              <Select
+                value={isInstallment ? "installment" : status}
+                onValueChange={setStatus}
+                disabled={isInstallment}
+              >
+                <SelectTrigger id="status">
+                  <SelectValue placeholder="Select status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                  {isInstallment && (
+                    <SelectItem value="installment">Installment</SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          {isInstallment && (
+            <div className="space-y-4 rounded-lg border bg-muted/50 p-4">
+              <div className="text-sm font-semibold">Installment plan</div>
+              <div className="space-y-3 rounded-md border bg-background p-3">
+                <div className="text-sm font-medium">Pricing</div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="pricingAdjustment">Pricing rule</Label>
+                    <Select
+                      value={pricingAdjustment}
+                      onValueChange={(value) => {
+                        setPricingAdjustment(
+                          value as InstallmentPricingAdjustmentType,
+                        );
+                        setAdjustmentInput("");
+                      }}
+                    >
+                      <SelectTrigger id="pricingAdjustment">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {INSTALLMENT_PRICING_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {pricingAdjustment !== "NONE" && (
+                    <div className="space-y-2">
+                      <Label htmlFor="adjustmentInput">
+                        {pricingAdjustment === "MARKUP_PERCENT" ||
+                        pricingAdjustment === "DISCOUNT_PERCENT"
+                          ? "Percentage"
+                          : pricingAdjustment === "CUSTOM"
+                            ? "Custom total"
+                            : "Amount"}
+                      </Label>
+                      <Input
+                        id="adjustmentInput"
+                        type="number"
+                        min="0"
+                        step={
+                          pricingAdjustment === "MARKUP_PERCENT" ||
+                          pricingAdjustment === "DISCOUNT_PERCENT"
+                            ? "0.1"
+                            : "0.01"
+                        }
+                        value={adjustmentInput}
+                        onChange={(e) => setAdjustmentInput(e.target.value)}
+                        placeholder={
+                          pricingAdjustment === "CUSTOM"
+                            ? formatCurrency(catalogTotal)
+                            : pricingAdjustment.includes("PERCENT")
+                              ? "10"
+                              : "100"
+                        }
+                      />
+                    </div>
+                  )}
+                </div>
+                <div className="space-y-1 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Catalog total</span>
+                    <span>{formatCurrency(catalogTotal)}</span>
+                  </div>
+                  {installmentPricing.adjustmentAmount !== 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">
+                        {installmentPricing.adjustmentAmount > 0
+                          ? "Installment markup"
+                          : "Installment discount"}
+                      </span>
+                      <span
+                        className={
+                          installmentPricing.adjustmentAmount > 0
+                            ? "text-orange-600"
+                            : "text-green-600"
+                        }
+                      >
+                        {installmentPricing.adjustmentAmount > 0 ? "+" : "-"}
+                        {formatCurrency(
+                          Math.abs(installmentPricing.adjustmentAmount),
+                        )}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between border-t pt-1 font-medium">
+                    <span>Final sale total</span>
+                    <span>{formatCurrency(finalTotal)}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="downPayment">Down payment</Label>
+                  <Input
+                    id="downPayment"
+                    type="number"
+                    min="0"
+                    max={finalTotal}
+                    step="0.01"
+                    value={downPayment === 0 ? "" : downPayment}
+                    placeholder="0"
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setDownPayment(
+                        raw === ""
+                          ? 0
+                          : Math.min(finalTotal, parseFloat(raw) || 0),
+                      );
+                    }}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Remaining: {formatCurrency(remainingAmount)}
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="numberOfInstallments">
+                    Number of installments
+                  </Label>
+                  <Input
+                    id="numberOfInstallments"
+                    type="number"
+                    min="1"
+                    max="60"
+                    value={numericInputValue(numberOfInstallments)}
+                    onChange={(e) =>
+                      setNumberOfInstallments(parseIntInput(e.target.value, 0))
+                    }
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="frequency">Payment frequency</Label>
+                  <Select value={frequency} onValueChange={setFrequency}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="weekly">Weekly</SelectItem>
+                      <SelectItem value="bi-weekly">Bi-Weekly</SelectItem>
+                      <SelectItem value="monthly">Monthly</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="startDate">Start date</Label>
+                  <Input
+                    id="startDate"
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Payment schedule</Label>
+                <div className="max-h-40 overflow-y-auto rounded-md border p-2">
+                  <div className="space-y-1 text-sm">
+                    {paymentSchedule.map((payment) => (
+                      <div
+                        key={payment.installmentNumber}
+                        className="flex items-center justify-between border-b py-1 last:border-0"
+                      >
+                        <span>
+                          Installment {payment.installmentNumber} - Due:{" "}
+                          {formatDate(payment.dueDate)}
+                        </span>
+                        <span className="font-medium">
+                          {formatCurrency(payment.amount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex justify-between border-t pt-2 text-sm font-medium">
+                  <span>Per installment</span>
+                  <span>{formatCurrency(installmentAmount)}</span>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="border-t pt-4 space-y-2 bg-muted/50 p-4 rounded-lg">
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Subtotal:</span>

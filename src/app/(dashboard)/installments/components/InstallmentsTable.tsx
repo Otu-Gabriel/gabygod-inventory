@@ -22,6 +22,7 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
 import { CardTableSkeleton } from "@/components/ui/table-skeletons";
 import { formatSaleNumberShort } from "@/lib/sale-number";
+import { toast } from "sonner";
 import {
   dashboardSectionCardClass,
   dashboardFilteredTableContentClass,
@@ -90,6 +91,7 @@ export function InstallmentsTable({ filters, onDataChanged }: InstallmentsTableP
   const [selectedPlan, setSelectedPlan] = useState<InstallmentPlan | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const canRecordPayment =
     session?.user?.permissions &&
@@ -102,6 +104,7 @@ export function InstallmentsTable({ filters, onDataChanged }: InstallmentsTableP
   const fetchPlans = async () => {
     try {
       setLoading(true);
+      setError(null);
       const params = new URLSearchParams({
         page: page.toString(),
         limit: String(pageSize),
@@ -111,11 +114,24 @@ export function InstallmentsTable({ filters, onDataChanged }: InstallmentsTableP
 
       const response = await fetch(`/api/installments?${params.toString()}`);
       const data = await response.json();
+      if (!response.ok) {
+        const message = data.error || "Failed to load installments";
+        setError(message);
+        setPlans([]);
+        setTotalPages(1);
+        setTotalCount(0);
+        toast.error(message);
+        return;
+      }
       setPlans(data.plans || []);
       setTotalPages(data.pagination?.totalPages || 1);
       setTotalCount(data.pagination?.total || 0);
     } catch (error) {
       console.error("Error fetching installments:", error);
+      const message = "Failed to load installments";
+      setError(message);
+      setPlans([]);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -176,7 +192,7 @@ export function InstallmentsTable({ filters, onDataChanged }: InstallmentsTableP
               {plans.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
-                    No installment plans found
+                    {error || "No installment plans found"}
                   </TableCell>
                 </TableRow>
               ) : (

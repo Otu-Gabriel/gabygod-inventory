@@ -3,7 +3,6 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
-import { requireLimit } from "@/lib/entitlements";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -19,8 +18,6 @@ export async function GET(request: NextRequest) {
 
     const orgId = ctx.organizationId;
 
-
-    await requireLimit(orgId, "installments");
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "10");

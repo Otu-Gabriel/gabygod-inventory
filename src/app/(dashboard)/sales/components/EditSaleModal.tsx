@@ -437,20 +437,6 @@ export function EditSaleModal({
                     placeholder="Additional notes about this sale..."
                   />
                 </div>
-                <div className="space-y-2">
-                    <Label htmlFor="status">Status *</Label>
-                    <Select value={status} onValueChange={setStatus}>
-                      <SelectTrigger id="status">
-                        <SelectValue placeholder="Select status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="completed">Completed</SelectItem>
-                        <SelectItem value="cancelled">Cancelled</SelectItem>
-                        <SelectItem value="returned">Returned</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
               </div>
           </details>
 
@@ -557,6 +543,23 @@ export function EditSaleModal({
                 </div>
               );
             })}
+          </div>
+          <div className="space-y-2 rounded-lg border bg-muted/50 p-4">
+            <Label htmlFor="status">Status</Label>
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger id="status" className="sm:max-w-xs">
+                <SelectValue placeholder="Select status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="completed">Completed</SelectItem>
+                {status === "installment" && (
+                  <SelectItem value="installment">Installment</SelectItem>
+                )}
+                <SelectItem value="cancelled">Cancelled</SelectItem>
+                <SelectItem value="returned">Returned</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div className="border-t pt-4 space-y-2">
             <div className="flex justify-between text-sm">

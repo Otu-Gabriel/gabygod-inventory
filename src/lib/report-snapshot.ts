@@ -191,12 +191,17 @@ export function buildSalesReportBreakdown(sales: ReportSale[]) {
       (paymentMethodMap.get(method) || 0) + sale.totalAmount
     );
 
+    const catalogSum = sale.items.reduce((sum, item) => sum + item.subtotal, 0);
+    const allocatedRevenue = (subtotal: number) =>
+      catalogSum > 0 ? (subtotal * sale.totalAmount) / catalogSum : 0;
+
     sale.items.forEach((item) => {
+      const lineRevenue = allocatedRevenue(item.subtotal);
       const category =
         item.product.categoryRecord?.name || item.product.category;
       categoryMap.set(
         category,
-        (categoryMap.get(category) || 0) + item.subtotal
+        (categoryMap.get(category) || 0) + lineRevenue
       );
 
       const existing = productMap.get(item.productId) || {
@@ -207,7 +212,7 @@ export function buildSalesReportBreakdown(sales: ReportSale[]) {
       productMap.set(item.productId, {
         name: item.product.name,
         quantity: existing.quantity + item.quantity,
-        revenue: existing.revenue + item.subtotal,
+        revenue: existing.revenue + lineRevenue,
       });
     });
   });

@@ -278,10 +278,11 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
     };
 
     const calculateProfit = (sale: Sale): number => {
-      return sale.items.reduce(
-        (total, item) => total + item.subtotal - saleItemLineCogs(item),
+      const cost = sale.items.reduce(
+        (total, item) => total + saleItemLineCogs(item),
         0
       );
+      return sale.totalAmount - cost;
     };
 
     return (

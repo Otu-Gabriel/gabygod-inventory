@@ -62,8 +62,12 @@ export async function GET(request: NextRequest) {
       case "sales": {
         const sales = await fetchSalesForReport(orgId, range);
 
-        const exportData = sales.flatMap((sale) =>
-          sale.items.map((item) => ({
+        const exportData = sales.flatMap((sale) => {
+          const catalogSum = sale.items.reduce(
+            (sum, item) => sum + item.subtotal,
+            0
+          );
+          return sale.items.map((item) => ({
             "Sale Number": sale.saleNumber,
             "Sale Date": sale.saleDate.toISOString().split("T")[0],
             "Customer Name": sale.customerName,
@@ -75,14 +79,17 @@ export async function GET(request: NextRequest) {
             "Quantity": item.quantity,
             "Unit Price": item.price,
             "Discount": item.discount,
-            "Subtotal": item.subtotal,
+            "Subtotal":
+              catalogSum > 0
+                ? (item.subtotal * sale.totalAmount) / catalogSum
+                : item.subtotal,
             "Total Amount": sale.totalAmount,
             "Payment Method": sale.paymentMethod || "",
             "Status": sale.status,
             "Sales Person": sale.user.name,
             "Sales Person Email": sale.user.email,
-          }))
-        );
+          }));
+        });
 
         csvContent = convertToCSV(exportData, [
           "Sale Number",

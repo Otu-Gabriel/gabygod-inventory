@@ -18,6 +18,7 @@ import {
 } from "@/lib/sale-payments";
 import { saleStatusDeductsStock } from "@/lib/installment-plan-sync";
 import { redactSaleForClient } from "@/lib/product-cost-access";
+import { checkLimit } from "@/lib/entitlements";
 import { allocateNextSaleNumber } from "@/lib/sale-number";
 import { roundMoney } from "@/lib/utils";
 import {
@@ -234,7 +235,7 @@ export async function POST(request: NextRequest) {
       customerEmail,
       customerPhone,
       items,
-      status = "completed",
+      status: requestedStatus = "completed",
       paymentMethod = "cash",
       payments: paymentsInput,
       notes,
@@ -247,6 +248,11 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    let status =
+      typeof requestedStatus === "string" && requestedStatus.trim()
+        ? requestedStatus
+        : "completed";
 
     // Find or create customer - MANDATORY when customerName is provided
     let customerIdToUse: string | null = null;
@@ -355,7 +361,17 @@ export async function POST(request: NextRequest) {
 
     // Calculate catalog total from line items
     let catalogTotal = 0;
-    const saleItems = [];
+    const saleItems: Array<{
+      productId: string;
+      quantity: number;
+      baseQuantity: number;
+      saleUnit: string;
+      price: number;
+      subtotal: number;
+      discount: number;
+      unitCost: number;
+      lineCOGS: number;
+    }> = [];
 
     const uniqueProductIds: string[] = Array.from(
       new Set(
@@ -417,7 +433,26 @@ export async function POST(request: NextRequest) {
     }
 
     const hasInstallmentPlan =
-      installmentPlan && installmentPlan.numberOfInstallments > 0;
+      Boolean(installmentPlan) &&
+      Number(installmentPlan.numberOfInstallments) > 0;
+    if (status === "installment" && !hasInstallmentPlan) {
+      return NextResponse.json(
+        { error: "Installment sales require a payment plan" },
+        { status: 400 }
+      );
+    }
+    if (hasInstallmentPlan) {
+      const limit = await checkLimit(orgId, "installments");
+      if (!limit.allowed) {
+        return NextResponse.json(
+          {
+            error:
+              limit.message ?? "Installments are not available on your plan",
+          },
+          { status: 403 }
+        );
+      }
+    }
     let installmentPricing = computeInstallmentPricing(catalogTotal, "NONE", 0);
     let totalAmount = catalogTotal;
 
@@ -432,6 +467,7 @@ export async function POST(request: NextRequest) {
         Number.isFinite(adjustmentValue) ? adjustmentValue : 0
       );
       totalAmount = installmentPricing.finalTotal;
+      status = "installment";
 
       const downPayment = Number(installmentPlan.downPayment ?? 0);
       if (downPayment > totalAmount) {
@@ -500,162 +536,128 @@ export async function POST(request: NextRequest) {
 
       // Try to create the sale with this number
       try {
-        const sale = await prisma.sale.create({
-          data: {
-        organizationId: orgId,
-            saleNumber,
-            customerId: customerIdToUse,
-            customerName: finalCustomerName,
-            customerEmail: customerEmail?.trim() || null,
-            customerPhone: customerPhone?.trim() || null,
-            totalAmount,
-            status,
-            paymentMethod: storedPaymentMethod,
-            notes,
-            userId: ctx.userId,
-            items: {
-              create: saleItems,
-            },
-            payments: {
-              create: salePayments.map((payment, index) => ({
-                method: payment.method,
-                amount: payment.amount,
-                sortOrder: index,
-              })),
-            },
-          },
-          include: {
-            items: {
+        const { sale, installmentPlanData } = await prisma.$transaction(
+          async (tx) => {
+            const sale = await tx.sale.create({
+              data: {
+                organizationId: orgId,
+                saleNumber,
+                customerId: customerIdToUse,
+                customerName: finalCustomerName,
+                customerEmail: customerEmail?.trim() || null,
+                customerPhone: customerPhone?.trim() || null,
+                totalAmount,
+                status,
+                paymentMethod: storedPaymentMethod,
+                notes,
+                userId: ctx.userId,
+                items: {
+                  create: saleItems,
+                },
+                payments: {
+                  create: salePayments.map((payment, index) => ({
+                    method: payment.method,
+                    amount: payment.amount,
+                    sortOrder: index,
+                  })),
+                },
+              },
               include: {
-                product: true,
-              },
-            },
-            payments: {
-              orderBy: { sortOrder: "asc" },
-            },
-          },
-        });
-
-        // Create installment plan if provided
-        let installmentPlanData = null;
-        if (hasInstallmentPlan) {
-          // Check if Prisma Client has been regenerated
-          if (!prisma.installmentPlan) {
-            console.error(
-              "Prisma Client not regenerated. Please run: npm run db:generate"
-            );
-            return NextResponse.json(
-              {
-                error:
-                  "Installment feature not available. Please regenerate Prisma Client.",
-              },
-              { status: 500 }
-            );
-          }
-
-          const {
-            downPayment = 0,
-            numberOfInstallments,
-            frequency,
-            startDate,
-          } = installmentPlan;
-
-          const remainingAmount = roundMoney(totalAmount - downPayment);
-          const baseInstallment = roundMoney(
-            remainingAmount / numberOfInstallments
-          );
-          const start = startDate ? new Date(startDate) : new Date();
-
-          // Create the installment plan
-          const plan = await prisma.installmentPlan.create({
-            data: {
-              saleId: sale.id,
-              totalAmount,
-              catalogTotal: installmentPricing.catalogTotal,
-              pricingAdjustment: installmentPricing.pricingAdjustment,
-              adjustmentValue: installmentPricing.adjustmentValue,
-              adjustmentAmount: installmentPricing.adjustmentAmount,
-              downPayment,
-              remainingAmount,
-              numberOfInstallments,
-              installmentAmount: baseInstallment,
-              frequency,
-              startDate: start,
-              status: "active",
-            },
-          });
-
-          const schedule = buildInstallmentPaymentSchedule({
-            remainingAmount,
-            numberOfInstallments,
-            frequency,
-            startDate: start,
-          });
-
-          const payments = schedule.map((entry) => ({
-            installmentPlanId: plan.id,
-            installmentNumber: entry.installmentNumber,
-            dueDate: entry.dueDate,
-            amount: entry.amount,
-            paidAmount: 0,
-            status: "pending",
-          }));
-
-          // Check if Prisma Client has been regenerated for payments
-          if (!prisma.installmentPayment) {
-            console.error(
-              "Prisma Client not regenerated. Please run: npm run db:generate"
-            );
-            // Delete the plan if payment creation fails
-            await prisma.installmentPlan.delete({ where: { id: plan.id } });
-            return NextResponse.json(
-              {
-                error:
-                  "Installment feature not available. Please regenerate Prisma Client.",
-              },
-              { status: 500 }
-            );
-          }
-
-          await prisma.installmentPayment.createMany({
-            data: payments,
-          });
-
-          installmentPlanData = await prisma.installmentPlan.findUnique({
-            where: { id: plan.id },
-            include: {
-              payments: {
-                orderBy: { installmentNumber: "asc" },
-              },
-            },
-          });
-        }
-
-        // Update product stock only if status is "completed" and not installment
-        if (status === "completed" && !installmentPlan) {
-          for (const item of saleItems) {
-            await prisma.product.update({
-              where: { id: item.productId },
-              data: {
-                stock: {
-                  decrement: item.baseQuantity || item.quantity,
+                items: {
+                  include: {
+                    product: true,
+                  },
+                },
+                payments: {
+                  orderBy: { sortOrder: "asc" },
                 },
               },
             });
-          }
-        } else if (installmentPlan) {
-          // For installments, update stock immediately (customer gets the product)
-          for (const item of saleItems) {
-            await prisma.product.update({
-              where: { id: item.productId },
-              data: {
-                stock: {
-                  decrement: item.baseQuantity || item.quantity,
+
+            let installmentPlanData = null;
+            if (hasInstallmentPlan) {
+              const downPayment = roundMoney(
+                Number(installmentPlan.downPayment ?? 0)
+              );
+              const numberOfInstallments = Math.max(
+                1,
+                Math.round(Number(installmentPlan.numberOfInstallments))
+              );
+              const frequency =
+                typeof installmentPlan.frequency === "string" &&
+                installmentPlan.frequency.trim()
+                  ? installmentPlan.frequency
+                  : "monthly";
+              const remainingAmount = roundMoney(totalAmount - downPayment);
+              const baseInstallment = roundMoney(
+                remainingAmount / numberOfInstallments
+              );
+              const start = installmentPlan.startDate
+                ? new Date(installmentPlan.startDate)
+                : new Date();
+
+              const plan = await tx.installmentPlan.create({
+                data: {
+                  saleId: sale.id,
+                  totalAmount,
+                  catalogTotal: installmentPricing.catalogTotal,
+                  pricingAdjustment: installmentPricing.pricingAdjustment,
+                  adjustmentValue: installmentPricing.adjustmentValue,
+                  adjustmentAmount: installmentPricing.adjustmentAmount,
+                  downPayment,
+                  remainingAmount,
+                  numberOfInstallments,
+                  installmentAmount: baseInstallment,
+                  frequency,
+                  startDate: start,
+                  status: "active",
                 },
-              },
-            });
+              });
+
+              const schedule = buildInstallmentPaymentSchedule({
+                remainingAmount,
+                numberOfInstallments,
+                frequency,
+                startDate: start,
+              });
+
+              await tx.installmentPayment.createMany({
+                data: schedule.map((entry) => ({
+                  installmentPlanId: plan.id,
+                  installmentNumber: entry.installmentNumber,
+                  dueDate: entry.dueDate,
+                  amount: entry.amount,
+                  paidAmount: 0,
+                  status: "pending",
+                })),
+              });
+
+              installmentPlanData = await tx.installmentPlan.findUnique({
+                where: { id: plan.id },
+                include: {
+                  payments: {
+                    orderBy: { installmentNumber: "asc" },
+                  },
+                },
+              });
+            }
+
+            if (saleStatusDeductsStock(status)) {
+              for (const item of saleItems) {
+                await tx.product.update({
+                  where: { id: item.productId },
+                  data: {
+                    stock: {
+                      decrement: item.baseQuantity || item.quantity,
+                    },
+                  },
+                });
+              }
+            }
+
+            return { sale, installmentPlanData };
           }
-        }
+        );
 
         // Log audit
         const metadata = getRequestMetadata(request);

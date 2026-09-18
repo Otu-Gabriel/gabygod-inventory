@@ -65,10 +65,11 @@ export function parseOrganizationLimits(raw: unknown): OrganizationLimits | null
     maxUsers: typeof o.maxUsers === "number" ? o.maxUsers : null,
     maxProducts: typeof o.maxProducts === "number" ? o.maxProducts : null,
     maxEmployees: typeof o.maxEmployees === "number" ? o.maxEmployees : null,
-    allowExports: Boolean(o.allowExports),
-    allowReports: Boolean(o.allowReports),
-    allowInstallments: Boolean(o.allowInstallments),
-    allowAuditLogs: Boolean(o.allowAuditLogs),
+    allowExports: typeof o.allowExports === "boolean" ? o.allowExports : true,
+    allowReports: typeof o.allowReports === "boolean" ? o.allowReports : true,
+    allowInstallments:
+      typeof o.allowInstallments === "boolean" ? o.allowInstallments : true,
+    allowAuditLogs: typeof o.allowAuditLogs === "boolean" ? o.allowAuditLogs : true,
   };
 }
 

@@ -57,11 +57,18 @@ export async function getLiveSalesReport(
     }),
     prisma.$queryRaw<Array<{ category: string; value: number }>>`
       SELECT COALESCE(c.name, p.category) AS category,
-             COALESCE(SUM(si.subtotal), 0)::float AS value
+             COALESCE(SUM(
+               si.subtotal * s."totalAmount" / NULLIF(cat.catalog, 0)
+             ), 0)::float AS value
       FROM "SaleItem" si
       INNER JOIN "Sale" s ON s.id = si."saleId"
       INNER JOIN "Product" p ON p.id = si."productId"
       LEFT JOIN "Category" c ON c.id = p."categoryId"
+      INNER JOIN (
+        SELECT "saleId", SUM(subtotal) AS catalog
+        FROM "SaleItem"
+        GROUP BY "saleId"
+      ) cat ON cat."saleId" = s.id
       WHERE ${itemSql}
       GROUP BY COALESCE(c.name, p.category)
       ORDER BY value DESC
@@ -71,10 +78,17 @@ export async function getLiveSalesReport(
     >`
       SELECT p.name AS name,
              COALESCE(SUM(si.quantity), 0)::float AS quantity,
-             COALESCE(SUM(si.subtotal), 0)::float AS revenue
+             COALESCE(SUM(
+               si.subtotal * s."totalAmount" / NULLIF(cat.catalog, 0)
+             ), 0)::float AS revenue
       FROM "SaleItem" si
       INNER JOIN "Sale" s ON s.id = si."saleId"
       INNER JOIN "Product" p ON p.id = si."productId"
+      INNER JOIN (
+        SELECT "saleId", SUM(subtotal) AS catalog
+        FROM "SaleItem"
+        GROUP BY "saleId"
+      ) cat ON cat."saleId" = s.id
       WHERE ${itemSql}
       GROUP BY p.id, p.name
       ORDER BY revenue DESC
@@ -316,13 +330,20 @@ export async function getLiveInventoryReport(
     prisma.$queryRaw<
       Array<{ name: string; quantity: number; revenue: number }>
     >`
-      SELECT p.name AS name,
-             COALESCE(SUM(si.quantity), 0)::float AS quantity,
-             COALESCE(SUM(si.subtotal), 0)::float AS revenue
-      FROM "SaleItem" si
-      INNER JOIN "Sale" s ON s.id = si."saleId"
-      INNER JOIN "Product" p ON p.id = si."productId"
-      WHERE ${itemSql}
+        SELECT p.name AS name,
+               COALESCE(SUM(si.quantity), 0)::float AS quantity,
+               COALESCE(SUM(
+                 si.subtotal * s."totalAmount" / NULLIF(cat.catalog, 0)
+               ), 0)::float AS revenue
+        FROM "SaleItem" si
+        INNER JOIN "Sale" s ON s.id = si."saleId"
+        INNER JOIN "Product" p ON p.id = si."productId"
+        INNER JOIN (
+          SELECT "saleId", SUM(subtotal) AS catalog
+          FROM "SaleItem"
+          GROUP BY "saleId"
+        ) cat ON cat."saleId" = s.id
+        WHERE ${itemSql}
       GROUP BY p.id, p.name
       ORDER BY quantity DESC
       LIMIT 10
@@ -390,11 +411,18 @@ export async function getTodayCategorySales(organizationId: string) {
     Array<{ category: string; value: number }>
   >`
     SELECT COALESCE(c.name, p.category) AS category,
-           COALESCE(SUM(si.subtotal), 0)::float AS value
+           COALESCE(SUM(
+             si.subtotal * s."totalAmount" / NULLIF(cat.catalog, 0)
+           ), 0)::float AS value
     FROM "SaleItem" si
     INNER JOIN "Sale" s ON s.id = si."saleId"
     INNER JOIN "Product" p ON p.id = si."productId"
     LEFT JOIN "Category" c ON c.id = p."categoryId"
+    INNER JOIN (
+      SELECT "saleId", SUM(subtotal) AS catalog
+      FROM "SaleItem"
+      GROUP BY "saleId"
+    ) cat ON cat."saleId" = s.id
     WHERE s."organizationId" = ${organizationId}
       AND s.status IN ('completed', 'installment')
       AND s."saleDate" >= ${todayStart}
@@ -422,9 +450,13 @@ export async function getDayGrossProfit(
   dayEnd: Date
 ): Promise<number> {
   const result = await prisma.$queryRaw<Array<{ profit: number }>>`
-    SELECT COALESCE(SUM(si.subtotal - COALESCE(si."lineCOGS", 0)), 0)::float AS profit
-    FROM "SaleItem" si
-    INNER JOIN "Sale" s ON s.id = si."saleId"
+    SELECT COALESCE(SUM(s."totalAmount" - COALESCE(cogs.cost, 0)), 0)::float AS profit
+    FROM "Sale" s
+    LEFT JOIN (
+      SELECT si."saleId", SUM(COALESCE(si."lineCOGS", 0)) AS cost
+      FROM "SaleItem" si
+      GROUP BY si."saleId"
+    ) cogs ON cogs."saleId" = s.id
     WHERE s."organizationId" = ${organizationId}
       AND s.status IN ('completed', 'installment')
       AND s."saleDate" >= ${dayStart} AND s."saleDate" <= ${dayEnd}
