@@ -147,6 +147,15 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
     fetchCategories();
   }, []);
 
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(
+      () => productSearchRefs.current[0]?.focus(),
+      80
+    );
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
   // Reset form when modal closes
   useEffect(() => {
     if (!open) {
@@ -525,7 +534,7 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
         className="max-w-3xl max-h-[90vh] overflow-y-auto"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          window.setTimeout(() => customerInputRef.current?.focus(), 50);
+          window.setTimeout(() => productSearchRefs.current[0]?.focus(), 80);
         }}
       >
         <DialogHeader>

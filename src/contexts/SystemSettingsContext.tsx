@@ -37,6 +37,7 @@ export interface SystemSettings {
   autoSnapshotDayOfMonth: number;
   autoSnapshotDayOfWeek: number;
   autoSnapshotIncludeCost: boolean;
+  showReceiptDiscount: boolean;
 }
 
 function normalizeSystemSettings(data: Record<string, unknown>): SystemSettings {
@@ -67,6 +68,7 @@ function normalizeSystemSettings(data: Record<string, unknown>): SystemSettings 
     autoSnapshotDayOfMonth: Number(data.autoSnapshotDayOfMonth ?? 1),
     autoSnapshotDayOfWeek: Number(data.autoSnapshotDayOfWeek ?? 7),
     autoSnapshotIncludeCost: Boolean(data.autoSnapshotIncludeCost),
+    showReceiptDiscount: data.showReceiptDiscount !== false,
   };
 }
 

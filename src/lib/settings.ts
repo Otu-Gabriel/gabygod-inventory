@@ -48,6 +48,7 @@ async function fetchSettings(organizationId: string) {
     autoSnapshotDayOfMonth: settings.autoSnapshotDayOfMonth,
     autoSnapshotDayOfWeek: settings.autoSnapshotDayOfWeek,
     autoSnapshotIncludeCost: settings.autoSnapshotIncludeCost,
+    showReceiptDiscount: settings.showReceiptDiscount,
   };
 }
 
@@ -88,6 +89,7 @@ export async function getOrganizationSettings(organizationId: string) {
       autoSnapshotDayOfMonth: 1,
       autoSnapshotDayOfWeek: 7,
       autoSnapshotIncludeCost: false,
+      showReceiptDiscount: true,
     };
   }
 }

@@ -22,7 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Loader2, X, Image as ImageIcon, Mail, Camera } from "lucide-react";
+import { Loader2, X, Image as ImageIcon, Mail, Camera, Receipt } from "lucide-react";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -79,6 +79,7 @@ export function SystemPreferences() {
     autoSnapshotDayOfMonth: 1,
     autoSnapshotDayOfWeek: 7,
     autoSnapshotIncludeCost: false,
+    showReceiptDiscount: true,
   });
   const [sendingTest, setSendingTest] = useState(false);
   const [runningSnapshotTest, setRunningSnapshotTest] = useState(false);
@@ -113,6 +114,7 @@ export function SystemPreferences() {
         autoSnapshotDayOfMonth: settings.autoSnapshotDayOfMonth,
         autoSnapshotDayOfWeek: settings.autoSnapshotDayOfWeek,
         autoSnapshotIncludeCost: settings.autoSnapshotIncludeCost,
+        showReceiptDiscount: settings.showReceiptDiscount !== false,
       });
       setLogoPreview(settings.logoUrl || null);
       setFaviconPreview(settings.faviconUrl || null);
@@ -642,6 +644,42 @@ export function SystemPreferences() {
                 <SelectItem value="ja">日本語</SelectItem>
               </SelectContent>
             </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className={dashboardFormCardClass}>
+        <CardHeader className={dashboardFormCardHeaderClass}>
+          <CardTitle className={cn(dashboardFormCardTitleClass, "flex items-center gap-2")}>
+            <Receipt className="h-3.5 w-3.5 text-primary" aria-hidden />
+            Receipts
+          </CardTitle>
+          <CardDescription className={dashboardFormCardDescriptionClass}>
+            Control what customers see on printed sales receipts. The on-screen
+            sale view always shows the full breakdown.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className={cn(dashboardFormCardContentClass, "space-y-4")}>
+          <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/30 p-4">
+            <Checkbox
+              id="showReceiptDiscount"
+              checked={preferences.showReceiptDiscount}
+              onCheckedChange={(v) =>
+                setPreferences({
+                  ...preferences,
+                  showReceiptDiscount: v === true,
+                })
+              }
+            />
+            <div className="space-y-1">
+              <Label htmlFor="showReceiptDiscount" className="cursor-pointer font-medium">
+                Show discount and markup on receipts
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                When off, the receipt lists the final selling price only. Quantity
+                × price is the line total, with no discount column.
+              </p>
+            </div>
           </div>
         </CardContent>
       </Card>

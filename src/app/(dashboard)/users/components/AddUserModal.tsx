@@ -147,6 +147,7 @@ export function AddUserModal({
           Permission.VIEW_SALES,
           Permission.CREATE_SALES,
           Permission.EDIT_SALES,
+          Permission.TOGGLE_RECEIPT_DISCOUNT,
           Permission.VIEW_INVENTORY,
           Permission.VIEW_EMPLOYEES,
           Permission.VIEW_REPORTS,

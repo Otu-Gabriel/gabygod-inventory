@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -8,6 +9,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { formatDate } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useSystemSettings } from "@/hooks/useSystemSettings";
@@ -15,10 +18,17 @@ import { SYSTEM_NAME } from "@/lib/branding";
 import { Printer, X } from "lucide-react";
 import { InstallmentPricingBreakdown } from "./InstallmentPricingBreakdown";
 import type { InstallmentPricingAdjustment } from "@prisma/client";
+import { Permission } from "@prisma/client";
+import { useSession } from "next-auth/react";
+import { hasPermission } from "@/lib/permissions";
 import {
   formatPaymentMethodLabel,
   getVisibleSalePayments,
 } from "@/lib/sale-payments";
+import {
+  formatSaleUnitLabel,
+  saleLineReceiptAmounts,
+} from "@/lib/sale-receipt";
 
 interface Sale {
   id: string;
@@ -70,7 +80,33 @@ export function SaleDetailsModal({
 }: SaleDetailsModalProps) {
   const formatCurrency = useCurrency();
   const { settings } = useSystemSettings();
-  
+  const { data: session } = useSession();
+  const settingShowDiscount = settings?.showReceiptDiscount !== false;
+  const [showDiscountOnReceipt, setShowDiscountOnReceipt] =
+    useState(settingShowDiscount);
+
+  const canToggleReceiptDiscount = hasPermission(
+    session?.user?.permissions || [],
+    Permission.TOGGLE_RECEIPT_DISCOUNT
+  );
+
+  useEffect(() => {
+    if (open) {
+      setShowDiscountOnReceipt(settings?.showReceiptDiscount !== false);
+    }
+  }, [open, sale?.id, settings?.showReceiptDiscount]);
+
+  const resetReceiptToggle = () => {
+    setShowDiscountOnReceipt(settings?.showReceiptDiscount !== false);
+  };
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      resetReceiptToggle();
+    }
+    onOpenChange(nextOpen);
+  };
+
   if (!sale) return null;
 
   const companyName = settings?.companyName || SYSTEM_NAME;
@@ -82,6 +118,34 @@ export function SaleDetailsModal({
   const handlePrint = () => {
     const printWindow = window.open("", "_blank");
     if (!printWindow) return;
+
+    const discountColumn = showDiscountOnReceipt
+      ? "<th>Discount</th>"
+      : "";
+    const itemRows = sale.items
+      .map((item) => {
+        const amounts = saleLineReceiptAmounts(item, {
+          showDiscount: showDiscountOnReceipt,
+          saleTotal: sale.totalAmount,
+          itemsSubtotal,
+        });
+        const unit = formatSaleUnitLabel(item.saleUnit);
+        const discountCell = showDiscountOnReceipt
+          ? `<td>${
+              amounts.discount < 0 ? "+" : amounts.discount > 0 ? "-" : ""
+            }${formatCurrency(Math.abs(amounts.discount))}</td>`
+          : "";
+        return `
+                <tr>
+                  <td>${item.product.name} (${item.product.sku})</td>
+                  <td>${item.quantity}</td>
+                  <td>${unit}</td>
+                  <td>${formatCurrency(amounts.unitPrice)}</td>
+                  ${discountCell}
+                  <td>${formatCurrency(amounts.subtotal)}</td>
+                </tr>`;
+      })
+      .join("");
 
     const printContent = `
       <!DOCTYPE html>
@@ -185,25 +249,12 @@ export function SaleDetailsModal({
                 <th>Qty</th>
                 <th>Per</th>
                 <th>Price</th>
-                <th>Discount</th>
+                ${discountColumn}
                 <th>Subtotal</th>
               </tr>
             </thead>
             <tbody>
-              ${sale.items
-                .map(
-                  (item) => `
-                <tr>
-                  <td>${item.product.name} (${item.product.sku})</td>
-                  <td>${item.quantity} ${item.saleUnit || "item"}</td>
-                  <td>${item.baseQuantity || item.quantity} item(s)</td>
-                  <td>${formatCurrency(item.price)}</td>
-                  <td>${formatCurrency(item.discount || 0)}</td>
-                  <td>${formatCurrency(item.subtotal)}</td>
-                </tr>
-              `
-                )
-                .join("")}
+              ${itemRows}
             </tbody>
           </table>
           <div class="total">
@@ -223,11 +274,12 @@ export function SaleDetailsModal({
     setTimeout(() => {
       printWindow.print();
       printWindow.close();
+      resetReceiptToggle();
     }, 250);
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Sale Details - {sale.saleNumber}</DialogTitle>
@@ -260,7 +312,7 @@ export function SaleDetailsModal({
               <h3 className="font-semibold mb-2">Sale Information</h3>
               <div className="space-y-1 text-sm">
                 <p><strong>Date:</strong> {formatDate(sale.saleDate)}</p>
-                <p><strong>Status:</strong> 
+                <p><strong>Status:</strong>
                   <span
                     className={`ml-2 inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
                       sale.status === "completed"
@@ -316,11 +368,11 @@ export function SaleDetailsModal({
                     <tr key={index} className="border-b">
                       <td className="p-3">{item.product.name}</td>
                       <td className="p-3 text-muted-foreground">{item.product.sku}</td>
-                      <td className="p-3 text-right">
-                        {item.quantity} {item.saleUnit || "item"}
+                      <td className="p-3 text-right tabular-nums">
+                        {item.quantity}
                       </td>
                       <td className="p-3 text-right">
-                        {item.baseQuantity || item.quantity} item(s)
+                        {formatSaleUnitLabel(item.saleUnit)}
                       </td>
                       <td className="p-3 text-right">{formatCurrency(item.price)}</td>
                       <td
@@ -354,17 +406,37 @@ export function SaleDetailsModal({
               </table>
             </div>
           </div>
-          <div className="flex justify-between items-center pt-4 border-t">
+          <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="text-xs text-muted-foreground">
               <p>Thank you for your business!</p>
               {sale.user && <p className="mt-1">Processed by: {sale.user.name}</p>}
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="showDiscountOnReceipt"
+                  checked={showDiscountOnReceipt}
+                  disabled={!canToggleReceiptDiscount}
+                  onCheckedChange={(checked) =>
+                    setShowDiscountOnReceipt(checked === true)
+                  }
+                />
+                <Label
+                  htmlFor="showDiscountOnReceipt"
+                  className={`text-sm ${
+                    canToggleReceiptDiscount
+                      ? "cursor-pointer"
+                      : "cursor-not-allowed text-muted-foreground"
+                  }`}
+                >
+                  Show discount/markup
+                </Label>
+              </div>
               <Button variant="outline" onClick={handlePrint}>
                 <Printer className="mr-2 h-4 w-4" />
                 Print Receipt
               </Button>
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
+              <Button variant="outline" onClick={() => handleOpenChange(false)}>
                 <X className="mr-2 h-4 w-4" />
                 Close
               </Button>
@@ -375,4 +447,3 @@ export function SaleDetailsModal({
     </Dialog>
   );
 }
-

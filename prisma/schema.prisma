@@ -16,6 +16,7 @@ enum Permission {
   CREATE_SALES
   EDIT_SALES
   DELETE_SALES
+  TOGGLE_RECEIPT_DISCOUNT
   VIEW_INVENTORY
   CREATE_INVENTORY
   EDIT_INVENTORY
@@ -593,6 +594,7 @@ model OrganizationSettings {
   autoSnapshotDayOfMonth        Int                    @default(1)
   autoSnapshotDayOfWeek         Int                    @default(7)
   autoSnapshotIncludeCost       Boolean                @default(false)
+  showReceiptDiscount           Boolean                @default(true)
   lastAutoSnapshotKey           String?
   updatedAt              DateTime     @updatedAt
   updatedById            String?

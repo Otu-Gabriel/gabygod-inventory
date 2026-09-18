@@ -93,6 +93,7 @@ export async function PUT(request: NextRequest) {
       autoSnapshotDayOfMonth,
       autoSnapshotDayOfWeek,
       autoSnapshotIncludeCost,
+      showReceiptDiscount,
     } = body;
 
     const validCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "JPY", "CNY"];
@@ -275,6 +276,9 @@ export async function PUT(request: NextRequest) {
         ...(autoSnapshotIncludeCost !== undefined && {
           autoSnapshotIncludeCost: Boolean(autoSnapshotIncludeCost),
         }),
+        ...(showReceiptDiscount !== undefined && {
+          showReceiptDiscount: Boolean(showReceiptDiscount),
+        }),
         updatedById: ctx.userId,
       },
       create: {
@@ -317,6 +321,10 @@ export async function PUT(request: NextRequest) {
           ? Number(autoSnapshotDayOfWeek)
           : 7,
         autoSnapshotIncludeCost: Boolean(autoSnapshotIncludeCost),
+        showReceiptDiscount:
+          showReceiptDiscount === undefined
+            ? true
+            : Boolean(showReceiptDiscount),
         updatedById: ctx.userId,
       },
     });

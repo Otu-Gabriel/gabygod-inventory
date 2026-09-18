@@ -12,6 +12,7 @@ export const permissionGroups: Record<string, Permission[]> = {
     Permission.CREATE_SALES,
     Permission.EDIT_SALES,
     Permission.DELETE_SALES,
+    Permission.TOGGLE_RECEIPT_DISCOUNT,
   ],
   Inventory: [
     Permission.VIEW_INVENTORY,
@@ -75,6 +76,7 @@ export const permissionLabels: Partial<Record<Permission, string>> = {
   [Permission.VIEW_REPORTS]: "View reports",
   [Permission.EXPORT_REPORTS]: "Export reports",
   [Permission.FULL_ACCESS]: "Full access",
+  [Permission.TOGGLE_RECEIPT_DISCOUNT]: "Toggle receipt discount/markup",
 };
 
 export function formatPermissionLabel(permission: Permission): string {
