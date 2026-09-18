@@ -11,14 +11,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { numericInputValue, parseIntInput } from "@/lib/utils";
+import { numericInputValue, parseIntInput, roundMoney } from "@/lib/utils";
 import {
   calculateLineNetSubtotal,
   formatProductStockDisplay,
   getCatalogUnitPrice,
   getItemBaseQuantity,
   getProductVariations,
-  lineDiscountAmount,
   type SaleFormItem,
   type SaleFormProduct,
 } from "@/lib/sale-form-calculations";
@@ -54,7 +53,11 @@ export function SaleItemPriceRow({
   const outOfStock = Boolean(product) && (product?.stock ?? 0) <= 0;
   const showRestock = Boolean(canRestock && product && (outOfStock || insufficientStock));
   const lineNet = product ? calculateLineNetSubtotal(product, item) : 0;
-  const totalLineDiscount = lineDiscountAmount(item.discount || 0, item.quantity);
+  const lineAdjustment = roundMoney(
+    (catalogUnitPrice - (item.unitPrice || 0)) * Math.max(0, item.quantity || 0)
+  );
+  const totalLineDiscount = Math.max(0, lineAdjustment);
+  const totalLineMarkup = Math.max(0, -lineAdjustment);
   const [priceDraft, setPriceDraft] = useState<string | null>(null);
   const [discountDraft, setDiscountDraft] = useState<string | null>(null);
 
@@ -210,9 +213,17 @@ export function SaleItemPriceRow({
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {formatCurrency(item.unitPrice)} × {item.quantity}
-            {totalLineDiscount > 0
-              ? ` − ${formatCurrency(totalLineDiscount)} discount`
-              : ""}
+            {totalLineDiscount > 0 ? (
+              <span className="text-red-600">
+                {" "}
+                − {formatCurrency(totalLineDiscount)} discount
+              </span>
+            ) : totalLineMarkup > 0 ? (
+              <span className="text-green-600">
+                {" "}
+                + {formatCurrency(totalLineMarkup)} markup
+              </span>
+            ) : null}
           </p>
         </div>
       )}

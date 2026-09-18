@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -21,9 +22,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useRouter } from "next/navigation";
-import { formatDate, cn, numericInputValue, parseIntInput } from "@/lib/utils";
+import { formatDate, numericInputValue, parseIntInput } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
-import { ChevronDown, Search, X } from "lucide-react";
+import {
+  CalendarClock,
+  ClipboardList,
+  Mail,
+  Package,
+  Phone,
+  StickyNote,
+  User,
+  Wallet,
+  X,
+} from "lucide-react";
 import {
   ProductSearchInput,
   type ProductSearchInputHandle,
@@ -49,6 +60,7 @@ import {
 } from "@/lib/sale-form-calculations";
 import { SaleItemPriceRow } from "./SaleItemPriceRow";
 import { SalePaymentsEditor } from "./SalePaymentsEditor";
+import { SaleFormSection } from "./SaleFormSection";
 import { toast } from "sonner";
 import {
   createSalePaymentDraft,
@@ -112,7 +124,6 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
   const [isNewCustomer, setIsNewCustomer] = useState(false);
   const customerInputRef = useRef<HTMLInputElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
-  const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
   const [payments, setPayments] = useState<SalePaymentDraft[]>(() => [
     createSalePaymentDraft("cash", 0),
   ]);
@@ -158,7 +169,6 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
       setStartDate(new Date().toISOString().split("T")[0]);
       setPricingAdjustment("NONE");
       setAdjustmentInput("");
-      setMoreDetailsOpen(false);
     }
   }, [open]);
 
@@ -339,7 +349,7 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
     return null;
   };
 
-  const { subtotal, totalDiscount, total } = calculateSaleCatalogTotals(
+  const { subtotal, totalDiscount, totalMarkup, total } = calculateSaleCatalogTotals(
     items,
     products
   );
@@ -515,171 +525,208 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
         className="max-w-3xl max-h-[90vh] overflow-y-auto"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          window.setTimeout(() => productSearchRefs.current[0]?.focus(), 50);
+          window.setTimeout(() => customerInputRef.current?.focus(), 50);
         }}
       >
         <DialogHeader>
           <DialogTitle>Add New Sale</DialogTitle>
           <DialogDescription>Create a new sales transaction</DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 bg-muted/50 p-4 rounded-lg sm:grid-cols-2">
-            <div className="space-y-2 relative">
-              <Label htmlFor="customerName">Customer Name</Label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="customerName"
-                  ref={customerInputRef}
-                  value={customerSearchQuery}
-                  onChange={(e) => handleCustomerNameChange(e.target.value)}
-                  onFocus={() => {
-                    if (customerSuggestions.length > 0) {
-                      setShowSuggestions(true);
-                    }
-                  }}
-                  placeholder="Type to search or enter new customer..."
-                  className="pl-9 pr-9"
-                />
-                {selectedCustomerId && (
-                  <button
-                    type="button"
-                    onClick={clearCustomerSelection}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    title="Clear customer selection"
-                    aria-label="Clear customer selection"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-                {showSuggestions && customerSuggestions.length > 0 && (
-                  <div
-                    ref={suggestionsRef}
-                    className="absolute z-50 w-full mt-1 bg-popover border rounded-md shadow-lg max-h-60 overflow-auto"
-                  >
-                    {customerSuggestions.map((customer) => (
-                      <div
-                        key={customer.id}
-                        onClick={() => handleCustomerSelect(customer)}
-                        className="px-4 py-2 hover:bg-accent cursor-pointer border-b last:border-0"
-                      >
-                        <div className="font-medium">{customer.name}</div>
-                        <div className="text-sm text-muted-foreground">
-                          {customer.email && <span>{customer.email}</span>}
-                          {customer.email && customer.phone && <span> • </span>}
-                          {customer.phone && <span>{customer.phone}</span>}
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <SaleFormSection icon={User} title="Customer Information">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="relative space-y-2">
+                <Label htmlFor="customerName">Customer Name</Label>
+                <div className="relative">
+                  <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="customerName"
+                    ref={customerInputRef}
+                    value={customerSearchQuery}
+                    onChange={(e) => handleCustomerNameChange(e.target.value)}
+                    onFocus={() => {
+                      if (customerSuggestions.length > 0) {
+                        setShowSuggestions(true);
+                      }
+                    }}
+                    placeholder="Search or enter a new customer"
+                    className="pl-9 pr-9"
+                  />
+                  {selectedCustomerId && (
+                    <button
+                      type="button"
+                      onClick={clearCustomerSelection}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      title="Clear customer selection"
+                      aria-label="Clear customer selection"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                  {showSuggestions && customerSuggestions.length > 0 && (
+                    <div
+                      ref={suggestionsRef}
+                      className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-md border bg-popover shadow-lg"
+                    >
+                      {customerSuggestions.map((customer) => (
+                        <div
+                          key={customer.id}
+                          onClick={() => handleCustomerSelect(customer)}
+                          className="cursor-pointer border-b px-4 py-2 last:border-0 hover:bg-accent"
+                        >
+                          <div className="font-medium">{customer.name}</div>
+                          <div className="text-sm text-muted-foreground">
+                            {customer.email && <span>{customer.email}</span>}
+                            {customer.email && customer.phone && <span> • </span>}
+                            {customer.phone && <span>{customer.phone}</span>}
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {showSuggestions &&
-                  customerSuggestions.length === 0 &&
-                  customerSearchQuery.length >= 2 && (
-                    <div className="absolute z-50 w-full mt-1 bg-popover border rounded-md shadow-lg p-2 text-sm text-muted-foreground">
-                      A new customer will be created.
+                      ))}
                     </div>
                   )}
-              </div>
-              {selectedCustomerId && (
-                <p className="text-xs text-muted-foreground">
-                  ✓ Existing customer selected
-                </p>
-              )}
-              {isNewCustomer &&
-                customerName.length >= 2 &&
-                !selectedCustomerId && (
-                  <p className="text-xs text-blue-600">
-                    ℹ New customer will be created
+                  {showSuggestions &&
+                    customerSuggestions.length === 0 &&
+                    customerSearchQuery.length >= 2 && (
+                      <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover p-2 text-sm text-muted-foreground shadow-lg">
+                        A new customer will be created.
+                      </div>
+                    )}
+                </div>
+                {selectedCustomerId && (
+                  <p className="text-xs text-muted-foreground">
+                    Existing customer selected
                   </p>
                 )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="customerPhone">Customer Phone</Label>
-              <Input
-                id="customerPhone"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                disabled={!!selectedCustomerId}
-                className={selectedCustomerId ? "bg-muted" : ""}
-              />
-            </div>
-          </div>
-
-          <details
-            className="overflow-hidden rounded-lg border border-border bg-muted/30"
-            open={moreDetailsOpen}
-            onToggle={(e) => setMoreDetailsOpen(e.currentTarget.open)}
-          >
-            <summary className="flex w-full cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
-              <span>More</span>
-              <ChevronDown
-                className={cn(
-                  "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
-                  moreDetailsOpen && "rotate-180",
-                )}
-                aria-hidden
-              />
-            </summary>
-            <div className="space-y-4 border-t border-border bg-muted/50 p-4">
-                <div className="space-y-2">
-                  <Label htmlFor="customerEmail">Customer Email</Label>
+                {isNewCustomer &&
+                  customerName.length >= 2 &&
+                  !selectedCustomerId && (
+                    <p className="text-xs text-muted-foreground">
+                      A new customer will be created
+                    </p>
+                  )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="customerPhone">Phone</Label>
+                <div className="relative">
+                  <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="customerPhone"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    disabled={!!selectedCustomerId}
+                    placeholder="Phone number"
+                    className={selectedCustomerId ? "bg-muted pl-9" : "pl-9"}
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="customerEmail">Email</Label>
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     id="customerEmail"
                     type="email"
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
                     disabled={!!selectedCustomerId}
-                    className={selectedCustomerId ? "bg-muted" : ""}
+                    placeholder="Email address"
+                    className={selectedCustomerId ? "bg-muted pl-9" : "pl-9"}
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="notes">Notes</Label>
-                  <textarea
-                    id="notes"
-                    className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Additional notes about this sale..."
-                  />
-                </div>
-              </div>
-          </details>
-
-          <div className="space-y-2 bg-muted/50 p-4 rounded-lg">
-            <div className="flex items-center justify-between">
-              <Label>Items</Label>
-              <div className="flex gap-2">
-                {categories.length > 0 && (
-                  <Select
-                    value={selectedCategory}
-                    onValueChange={setSelectedCategory}
-                  >
-                    <SelectTrigger className="w-40">
-                      <SelectValue placeholder="Filter by category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Categories</SelectItem>
-                      {categories.map((category) => (
-                        <SelectItem key={category} value={category}>
-                          {category}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                {/* <Button type="button" size="sm" onClick={addItem}>
-                  Add Item
-                </Button> */}
               </div>
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="notes">Notes (Optional)</Label>
+              <div className="relative">
+                <StickyNote className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Textarea
+                  id="notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Add any additional notes about this sale..."
+                  className="min-h-[88px] pl-9"
+                />
+              </div>
+            </div>
+          </SaleFormSection>
+
+          <SaleFormSection icon={ClipboardList} title="Sale Details">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="saleType">Sale type</Label>
+                <Select
+                  value={isInstallment ? "installment" : "full"}
+                  onValueChange={(value) => {
+                    const next = value === "installment";
+                    setIsInstallment(next);
+                    if (next) {
+                      setStatus("completed");
+                    }
+                  }}
+                >
+                  <SelectTrigger id="saleType">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="full">Full payment</SelectItem>
+                    <SelectItem value="installment">Installment</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="status">Status</Label>
+                <Select
+                  value={isInstallment ? "installment" : status}
+                  onValueChange={setStatus}
+                  disabled={isInstallment}
+                >
+                  <SelectTrigger id="status">
+                    <SelectValue placeholder="Select status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pending">Pending</SelectItem>
+                    <SelectItem value="completed">Completed</SelectItem>
+                    {isInstallment && (
+                      <SelectItem value="installment">Installment</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </SaleFormSection>
+
+          <SaleFormSection
+            icon={Package}
+            title="Products"
+            actions={
+              categories.length > 0 ? (
+                <Select
+                  value={selectedCategory}
+                  onValueChange={setSelectedCategory}
+                >
+                  <SelectTrigger className="w-40">
+                    <SelectValue placeholder="Filter by category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {categories.map((category) => (
+                      <SelectItem key={category} value={category}>
+                        {category}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null
+            }
+          >
+            <div className="space-y-3">
             {items.map((item, index) => {
               const selectedProduct = products.find(
                 (p) => p.id === item.productId,
               );
 
               return (
-                <div key={index} className="space-y-2 border rounded-lg p-4 bg-accent ">
+                <div key={index} className="space-y-2 rounded-lg border bg-muted/30 p-4">
                   <div className="grid grid-cols-1 gap-4">
                     <ProductSearchInput
                       ref={(handle) => {
@@ -748,62 +795,16 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                 </div>
               );
             })}
-          </div>
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              onClick={addItem}
-            >
-              Buy More
-            </Button>
-          </div>
-          <div className="grid gap-4 rounded-lg border bg-muted/50 p-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="saleType">Sale type</Label>
-              <Select
-                value={isInstallment ? "installment" : "full"}
-                onValueChange={(value) => {
-                  const next = value === "installment";
-                  setIsInstallment(next);
-                  if (next) {
-                    setStatus("completed");
-                  }
-                }}
-              >
-                <SelectTrigger id="saleType">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="full">Full payment</SelectItem>
-                  <SelectItem value="installment">Installment</SelectItem>
-                </SelectContent>
-              </Select>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="status">Status</Label>
-              <Select
-                value={isInstallment ? "installment" : status}
-                onValueChange={setStatus}
-                disabled={isInstallment}
-              >
-                <SelectTrigger id="status">
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="completed">Completed</SelectItem>
-                  {isInstallment && (
-                    <SelectItem value="installment">Installment</SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
+            <div className="flex justify-end">
+              <Button type="button" size="sm" onClick={addItem}>
+                Buy More
+              </Button>
             </div>
-          </div>
+          </SaleFormSection>
           {isInstallment && (
-            <div className="space-y-4 rounded-lg border bg-muted/50 p-4">
-              <div className="text-sm font-semibold">Installment plan</div>
-              <div className="space-y-3 rounded-md border bg-background p-3">
+            <SaleFormSection icon={CalendarClock} title="Installment Plan">
+              <div className="space-y-3 rounded-md border bg-muted/30 p-3">
                 <div className="text-sm font-medium">Pricing</div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
@@ -877,8 +878,8 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                       <span
                         className={
                           installmentPricing.adjustmentAmount > 0
-                            ? "text-orange-600"
-                            : "text-green-600"
+                            ? "text-green-600"
+                            : "text-red-600"
                         }
                       >
                         {installmentPricing.adjustmentAmount > 0 ? "+" : "-"}
@@ -983,66 +984,73 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                   <span>{formatCurrency(installmentAmount)}</span>
                 </div>
               </div>
-            </div>
+            </SaleFormSection>
           )}
-          <div className="border-t pt-4 space-y-2 bg-muted/50 p-4 rounded-lg">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Subtotal:</span>
-              <span className="font-medium">{formatCurrency(subtotal)}</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Total Discount:</span>
-              <span className="font-medium text-red-600">
-                -{formatCurrency(totalDiscount)}
-              </span>
-            </div>
-            {isInstallment ? (
-              <>
+          <SaleFormSection icon={Wallet} title="Payment Information">
+            <div className="space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Subtotal</span>
+                <span className="font-medium tabular-nums">
+                  {formatCurrency(subtotal)}
+                </span>
+              </div>
+              {totalMarkup > 0 ? (
                 <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Catalog total:</span>
-                  <span className="font-medium">
-                    {formatCurrency(catalogTotal)}
+                  <span className="text-muted-foreground">Total Markup</span>
+                  <span className="font-medium tabular-nums text-green-600">
+                    +{formatCurrency(totalMarkup)}
                   </span>
                 </div>
-                {installmentPricing.adjustmentAmount !== 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">
-                      {installmentPricing.adjustmentAmount > 0
-                        ? "Installment markup:"
-                        : "Installment discount:"}
-                    </span>
-                    <span
-                      className={`font-medium ${
-                        installmentPricing.adjustmentAmount > 0
-                          ? "text-orange-600"
-                          : "text-green-600"
-                      }`}
-                    >
-                      {installmentPricing.adjustmentAmount > 0 ? "+" : "-"}
-                      {formatCurrency(
-                        Math.abs(installmentPricing.adjustmentAmount)
-                      )}
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between text-base font-bold border-t pt-2 sm:text-lg">
-                  <span>Final total:</span>
-                  <span>{formatCurrency(finalTotal)}</span>
+              ) : (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Total Discount</span>
+                  <span
+                    className={`font-medium tabular-nums ${
+                      totalDiscount > 0 ? "text-red-600" : ""
+                    }`}
+                  >
+                    -{formatCurrency(totalDiscount)}
+                  </span>
                 </div>
-              </>
-            ) : (
-              <div className="flex justify-between text-base font-bold border-t pt-2 sm:text-lg">
-                <span>Total:</span>
-                <span>{formatCurrency(total)}</span>
+              )}
+              {isInstallment && installmentPricing.adjustmentAmount !== 0 && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">
+                    {installmentPricing.adjustmentAmount > 0
+                      ? "Installment markup"
+                      : "Installment discount"}
+                  </span>
+                  <span
+                    className={`font-medium tabular-nums ${
+                      installmentPricing.adjustmentAmount > 0
+                        ? "text-green-600"
+                        : "text-red-600"
+                    }`}
+                  >
+                    {installmentPricing.adjustmentAmount > 0 ? "+" : "-"}
+                    {formatCurrency(
+                      Math.abs(installmentPricing.adjustmentAmount),
+                    )}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between border-t pt-2 text-base font-semibold sm:text-lg">
+                <span>{isInstallment ? "Final total" : "Total"}</span>
+                <span className="tabular-nums">
+                  {formatCurrency(finalTotal)}
+                </span>
               </div>
-            )}
-          </div>
-          <SalePaymentsEditor
-            amountDue={isInstallment ? downPayment : finalTotal}
-            payments={payments}
-            onChange={setPayments}
-            formatCurrency={formatCurrency}
-          />
+            </div>
+            <div className="border-t pt-4">
+              <SalePaymentsEditor
+                embedded
+                amountDue={isInstallment ? downPayment : finalTotal}
+                payments={payments}
+                onChange={setPayments}
+                formatCurrency={formatCurrency}
+              />
+            </div>
+          </SaleFormSection>
           <DialogFooter>
             <Button
               type="button"

@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -24,8 +25,7 @@ import {
   ProductSearchInput,
   type ProductSearchInputHandle,
 } from "@/components/ProductSearchInput";
-import { ChevronDown } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ClipboardList, Mail, Package, Phone, StickyNote, User, Wallet } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { Permission } from "@prisma/client";
 import { hasAnyPermission } from "@/lib/permissions";
@@ -40,6 +40,7 @@ import {
 } from "@/lib/sale-form-calculations";
 import { SaleItemPriceRow } from "./SaleItemPriceRow";
 import { SalePaymentsEditor } from "./SalePaymentsEditor";
+import { SaleFormSection } from "./SaleFormSection";
 import { toast } from "sonner";
 import {
   createSalePaymentDraft,
@@ -121,19 +122,12 @@ export function EditSaleModal({
   ]);
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState<SaleItem[]>([]);
-  const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
   const productSearchRefs = useRef<(ProductSearchInputHandle | null)[]>([]);
   const focusNewItemSearch = useRef(false);
 
   useEffect(() => {
     fetchCategories();
   }, []);
-
-  useEffect(() => {
-    if (!open) {
-      setMoreDetailsOpen(false);
-    }
-  }, [open]);
 
   useEffect(() => {
     if (sale) {
@@ -284,7 +278,7 @@ export function EditSaleModal({
     });
   }, [items, products]);
 
-  const { subtotal, totalDiscount, total } = calculateSaleCatalogTotals(
+  const { subtotal, totalDiscount, totalMarkup, total } = calculateSaleCatalogTotals(
     items,
     products
   );
@@ -382,68 +376,87 @@ export function EditSaleModal({
             Update sale information and items
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 rounded-lg bg-muted/50 p-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="customerName">Customer Name</Label>
-              <Input
-                id="customerName"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="customerPhone">Customer Phone</Label>
-              <Input
-                id="customerPhone"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <details
-            className="overflow-hidden rounded-lg border border-border bg-muted/30"
-            open={moreDetailsOpen}
-            onToggle={(e) => setMoreDetailsOpen(e.currentTarget.open)}
-          >
-            <summary className="flex w-full cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
-              <span>More</span>
-              <ChevronDown
-                className={cn(
-                  "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
-                  moreDetailsOpen && "rotate-180",
-                )}
-                aria-hidden
-              />
-            </summary>
-            <div className="space-y-4 border-t border-border bg-muted/50 p-4">
-                <div className="space-y-2">
-                  <Label htmlFor="customerEmail">Customer Email</Label>
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <SaleFormSection icon={User} title="Customer Information">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="space-y-2">
+                <Label htmlFor="customerName">Customer Name</Label>
+                <div className="relative">
+                  <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="customerName"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    className="pl-9"
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="customerPhone">Phone</Label>
+                <div className="relative">
+                  <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="customerPhone"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    className="pl-9"
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="customerEmail">Email</Label>
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     id="customerEmail"
                     type="email"
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="notes">Notes</Label>
-                  <textarea
-                    id="notes"
-                    className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Additional notes about this sale..."
+                    className="pl-9"
                   />
                 </div>
               </div>
-          </details>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="notes">Notes (Optional)</Label>
+              <div className="relative">
+                <StickyNote className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Textarea
+                  id="notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Add any additional notes about this sale..."
+                  className="min-h-[88px] pl-9"
+                />
+              </div>
+            </div>
+          </SaleFormSection>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label>Items</Label>
-              <div className="flex gap-2">
+          <SaleFormSection icon={ClipboardList} title="Sale Details">
+            <div className="space-y-2 sm:max-w-xs">
+              <Label htmlFor="status">Status</Label>
+              <Select value={status} onValueChange={setStatus}>
+                <SelectTrigger id="status">
+                  <SelectValue placeholder="Select status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                  {status === "installment" && (
+                    <SelectItem value="installment">Installment</SelectItem>
+                  )}
+                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                  <SelectItem value="returned">Returned</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </SaleFormSection>
+
+          <SaleFormSection
+            icon={Package}
+            title="Products"
+            actions={
+              <div className="flex items-center gap-2">
                 {categories.length > 0 && (
                   <Select
                     value={selectedCategory}
@@ -468,17 +481,18 @@ export function EditSaleModal({
                   size="sm"
                   onClick={addItem}
                 >
-                  Add Item
+                  Add product
                 </Button>
               </div>
-            </div>
+            }
+          >
             {items.map((item, index) => {
               const selectedProduct = products.find(
                 (p) => p.id === item.productId
               );
 
               return (
-                <div key={index} className="space-y-2 border rounded-lg p-4">
+                <div key={index} className="space-y-2 rounded-lg border bg-muted/30 p-4">
                   <div className="grid grid-cols-1 gap-4">
                     <ProductSearchInput
                       ref={(handle) => {
@@ -543,46 +557,49 @@ export function EditSaleModal({
                 </div>
               );
             })}
-          </div>
-          <div className="space-y-2 rounded-lg border bg-muted/50 p-4">
-            <Label htmlFor="status">Status</Label>
-            <Select value={status} onValueChange={setStatus}>
-              <SelectTrigger id="status" className="sm:max-w-xs">
-                <SelectValue placeholder="Select status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
-                {status === "installment" && (
-                  <SelectItem value="installment">Installment</SelectItem>
-                )}
-                <SelectItem value="cancelled">Cancelled</SelectItem>
-                <SelectItem value="returned">Returned</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="border-t pt-4 space-y-2">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Subtotal:</span>
-              <span className="font-medium">{formatCurrency(subtotal)}</span>
+          </SaleFormSection>
+          <SaleFormSection icon={Wallet} title="Payment Information">
+            <div className="space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Subtotal</span>
+                <span className="font-medium tabular-nums">
+                  {formatCurrency(subtotal)}
+                </span>
+              </div>
+              {totalMarkup > 0 ? (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Total Markup</span>
+                  <span className="font-medium tabular-nums text-green-600">
+                    +{formatCurrency(totalMarkup)}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Total Discount</span>
+                  <span
+                    className={`font-medium tabular-nums ${
+                      totalDiscount > 0 ? "text-red-600" : ""
+                    }`}
+                  >
+                    -{formatCurrency(totalDiscount)}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between border-t pt-2 text-base font-semibold sm:text-lg">
+                <span>Total</span>
+                <span className="tabular-nums">{formatCurrency(total)}</span>
+              </div>
             </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Total Discount:</span>
-              <span className="font-medium text-red-600">
-                -{formatCurrency(totalDiscount)}
-              </span>
+            <div className="border-t pt-4">
+              <SalePaymentsEditor
+                embedded
+                amountDue={total}
+                payments={payments}
+                onChange={setPayments}
+                formatCurrency={formatCurrency}
+              />
             </div>
-            <div className="flex justify-between text-lg font-bold border-t pt-2">
-              <span>Total:</span>
-              <span>{formatCurrency(total)}</span>
-            </div>
-          </div>
-          <SalePaymentsEditor
-            amountDue={total}
-            payments={payments}
-            onChange={setPayments}
-            formatCurrency={formatCurrency}
-          />
+          </SaleFormSection>
           <DialogFooter>
             <Button
               type="button"

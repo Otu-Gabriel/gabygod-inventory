@@ -323,8 +323,17 @@ export function SaleDetailsModal({
                         {item.baseQuantity || item.quantity} item(s)
                       </td>
                       <td className="p-3 text-right">{formatCurrency(item.price)}</td>
-                      <td className="p-3 text-right text-red-600">
-                        {formatCurrency(item.discount || 0)}
+                      <td
+                        className={`p-3 text-right ${
+                          (item.discount || 0) < 0
+                            ? "text-green-600"
+                            : (item.discount || 0) > 0
+                              ? "text-red-600"
+                              : ""
+                        }`}
+                      >
+                        {(item.discount || 0) < 0 ? "+" : (item.discount || 0) > 0 ? "-" : ""}
+                        {formatCurrency(Math.abs(item.discount || 0))}
                       </td>
                       <td className="p-3 text-right font-medium">
                         {formatCurrency(item.subtotal)}

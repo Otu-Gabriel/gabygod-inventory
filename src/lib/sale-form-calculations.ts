@@ -17,7 +17,7 @@ export type SaleFormItem = {
   /** Per-unit discount (list price minus this sale's selling price). */
   discount: number;
   saleUnit: string;
-  /** Per-unit price charged on this sale only. Never above catalog (no markup). */
+  /** Per-unit price charged on this sale. May be below catalog (discount) or above (markup). */
   unitPrice: number;
 };
 
@@ -57,17 +57,15 @@ export function getCatalogUnitPrice(
   return roundMoney(getProductUnitPrice(product, saleUnit));
 }
 
-function clampGivenUnitPrice(catalogUnitPrice: number, givenUnitPrice: number) {
-  return roundMoney(
-    Math.min(catalogUnitPrice, Math.max(0, givenUnitPrice || 0))
-  );
+function clampNonNegativePrice(givenUnitPrice: number) {
+  return roundMoney(Math.max(0, givenUnitPrice || 0));
 }
 
 export function perUnitDiscountFromPrice(
   catalogUnitPrice: number,
   givenUnitPrice: number
 ): number {
-  const given = clampGivenUnitPrice(catalogUnitPrice, givenUnitPrice);
+  const given = clampNonNegativePrice(givenUnitPrice);
   return roundMoney(Math.max(0, catalogUnitPrice - given));
 }
 
@@ -112,7 +110,7 @@ export function applySaleItemPatch(
   }
 
   if (patch.unitPrice !== undefined) {
-    const unitPrice = clampGivenUnitPrice(catalog, Number(patch.unitPrice) || 0);
+    const unitPrice = clampNonNegativePrice(Number(patch.unitPrice) || 0);
     return {
       ...next,
       unitPrice,
@@ -132,10 +130,7 @@ export function applySaleItemPatch(
   }
 
   if (patch.quantity !== undefined) {
-    const unitPrice = clampGivenUnitPrice(
-      catalog,
-      Number(next.unitPrice ?? catalog)
-    );
+    const unitPrice = clampNonNegativePrice(Number(next.unitPrice ?? catalog));
     const discount = perUnitDiscountFromPrice(catalog, unitPrice);
     return {
       ...next,
@@ -146,7 +141,7 @@ export function applySaleItemPatch(
 
   return {
     ...next,
-    unitPrice: clampGivenUnitPrice(catalog, Number(next.unitPrice ?? catalog)),
+    unitPrice: clampNonNegativePrice(Number(next.unitPrice ?? catalog)),
     discount: Math.max(0, next.discount || 0),
   };
 }
@@ -161,13 +156,12 @@ export function resolveSaleLinePricing(
   const qty = Math.max(0, quantity || 0);
   const given =
     unitPrice != null
-      ? clampGivenUnitPrice(catalog, unitPrice)
+      ? clampNonNegativePrice(unitPrice)
       : givenUnitPriceFromPerUnitDiscount(catalog, discount || 0);
-  const perUnitDiscount = perUnitDiscountFromPrice(catalog, given);
-  const lineDiscount = lineDiscountAmount(perUnitDiscount, qty);
+  const perUnitDelta = roundMoney(catalog - given);
   return {
     unitPrice: catalog,
-    discount: lineDiscount,
+    discount: lineDiscountAmount(perUnitDelta, qty),
     subtotal: roundMoney(given * qty),
   };
 }
@@ -176,6 +170,9 @@ export function calculateLineNetSubtotal(
   product: SaleFormProduct,
   item: SaleFormItem
 ): number {
+  if (item.unitPrice != null) {
+    return roundMoney((item.unitPrice || 0) * Math.max(0, item.quantity || 0));
+  }
   return roundMoney(
     calculateLineGrossSubtotal(product, item) -
       lineDiscountAmount(item.discount || 0, item.quantity)
@@ -185,9 +182,14 @@ export function calculateLineNetSubtotal(
 export function calculateSaleCatalogTotals(
   items: SaleFormItem[],
   products: SaleFormProduct[]
-): { subtotal: number; totalDiscount: number; total: number } {
+): {
+  subtotal: number;
+  totalDiscount: number;
+  totalMarkup: number;
+  total: number;
+} {
   let subtotal = 0;
-  let totalDiscount = 0;
+  let charged = 0;
 
   for (const item of items) {
     if (!item.productId) continue;
@@ -195,13 +197,15 @@ export function calculateSaleCatalogTotals(
     if (!product) continue;
 
     subtotal += calculateLineGrossSubtotal(product, item);
-    totalDiscount += lineDiscountAmount(item.discount || 0, item.quantity);
+    charged += calculateLineNetSubtotal(product, item);
   }
 
+  const netAdjustment = roundMoney(subtotal - charged);
   return {
     subtotal,
-    totalDiscount,
-    total: subtotal - totalDiscount,
+    totalDiscount: Math.max(0, netAdjustment),
+    totalMarkup: Math.max(0, -netAdjustment),
+    total: charged,
   };
 }
 

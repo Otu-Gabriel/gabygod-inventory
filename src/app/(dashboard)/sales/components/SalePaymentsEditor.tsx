@@ -28,6 +28,7 @@ interface SalePaymentsEditorProps {
   onChange: (payments: SalePaymentDraft[]) => void;
   formatCurrency: (value: number) => string;
   disabled?: boolean;
+  embedded?: boolean;
 }
 
 export function SalePaymentsEditor({
@@ -36,6 +37,7 @@ export function SalePaymentsEditor({
   onChange,
   formatCurrency,
   disabled,
+  embedded,
 }: SalePaymentsEditorProps) {
   const manualIndexRef = useRef(0);
 
@@ -68,14 +70,23 @@ export function SalePaymentsEditor({
   const matched = salePaymentsMatchDue(payments, amountDue);
 
   return (
-    <div className="space-y-3 rounded-lg border bg-background p-4">
+    <div className={embedded ? "space-y-3" : "space-y-3 rounded-lg border bg-background p-4"}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <Label className="text-sm font-semibold">Payment</Label>
-          <p className="text-xs text-muted-foreground">
-            Amount due {formatCurrency(amountDue)}. Add another method to split
-            the total.
-          </p>
+          {embedded ? (
+            <p className="text-xs text-muted-foreground">
+              Amount due {formatCurrency(amountDue)}. Add another method to split
+              the total.
+            </p>
+          ) : (
+            <>
+              <Label className="text-sm font-semibold">Payment</Label>
+              <p className="text-xs text-muted-foreground">
+                Amount due {formatCurrency(amountDue)}. Add another method to split
+                the total.
+              </p>
+            </>
+          )}
         </div>
         {payments.length < SALE_PAYMENT_METHODS.length && (
           <Button
