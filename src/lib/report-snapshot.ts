@@ -23,6 +23,14 @@ export interface SalesSnapshotSummary {
   totalRevenue: number;
   totalOrders: number;
   averageOrderValue: number;
+  /** Contract total for completed (non-installment) sales. */
+  fullPaymentRevenue?: number;
+  /** Contract total for installment sales. */
+  installmentRevenue?: number;
+  fullPaymentOrders?: number;
+  installmentOrders?: number;
+  /** Down payments plus installment collections on those contracts. */
+  installmentCollected?: number;
 }
 
 export interface FinancialInstallmentSnapshotSummary {
@@ -37,6 +45,9 @@ export interface FinancialSnapshotSummary {
   totalCost: number | null;
   grossProfit: number | null;
   profitMargin: number | null;
+  totalOrders?: number;
+  fullPaymentRevenue?: number;
+  fullPaymentOrders?: number;
   installmentStats: FinancialInstallmentSnapshotSummary;
 }
 
@@ -286,10 +297,29 @@ export function buildSalesSnapshotSummary(
   const averageOrderValue =
     totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
+  const installmentSales = sales.filter((sale) => Boolean(sale.installmentPlan));
+  const installmentRevenue = installmentSales.reduce(
+    (sum, sale) => sum + sale.totalAmount,
+    0
+  );
+  const installmentCollected = installmentSales.reduce((sum, sale) => {
+    if (!sale.installmentPlan) return sum;
+    const paid = sale.installmentPlan.payments.reduce(
+      (paymentSum, payment) => paymentSum + payment.paidAmount,
+      0
+    );
+    return sum + sale.installmentPlan.downPayment + paid;
+  }, 0);
+
   return {
     totalRevenue,
     totalOrders,
     averageOrderValue,
+    fullPaymentRevenue: totalRevenue - installmentRevenue,
+    installmentRevenue,
+    fullPaymentOrders: totalOrders - installmentSales.length,
+    installmentOrders: installmentSales.length,
+    installmentCollected,
   };
 }
 
@@ -329,7 +359,7 @@ export function buildFinancialSnapshotSummary(
       (paymentSum, payment) => paymentSum + payment.paidAmount,
       0
     );
-    return sum + paid;
+    return sum + sale.installmentPlan.downPayment + paid;
   }, 0);
 
   return {
@@ -337,6 +367,9 @@ export function buildFinancialSnapshotSummary(
     totalCost,
     grossProfit,
     profitMargin,
+    totalOrders: sales.length,
+    fullPaymentRevenue: totalRevenue - totalInstallmentAmount,
+    fullPaymentOrders: sales.length - installmentSales.length,
     installmentStats: {
       totalInstallmentAmount,
       totalInstallmentPaid,

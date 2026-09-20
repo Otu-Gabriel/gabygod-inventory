@@ -6,8 +6,8 @@ export const REPORT_CHART_HEIGHT = 200;
 /** Space reserved under angled category/name labels so the plot area stays usable. */
 export const REPORT_CHART_ANGLED_XAXIS_HEIGHT = 72;
 
-export const REPORT_PIE_OUTER_RADIUS = 70;
-export const REPORT_PIE_INNER_RADIUS = 28;
+export const REPORT_PIE_OUTER_RADIUS = 82;
+export const REPORT_PIE_INNER_RADIUS = 32;
 
 /** Solid pie charts (no donut hole). */
 export const REPORT_PIE_OUTER_RADIUS_SOLID = 72;
@@ -18,3 +18,7 @@ export { dashboardKpiGridClass as reportMetricGridClass } from "@/lib/dashboard-
 /** Inventory report KPI tiles: 2 on mobile, 5 from sm breakpoint up. */
 export const reportInventoryMetricGridClass =
   "grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-3";
+
+/** Sales report KPI tiles: revenue, orders, AOV, full payment, installment. */
+export const reportSalesMetricGridClass =
+  "grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 sm:gap-3";

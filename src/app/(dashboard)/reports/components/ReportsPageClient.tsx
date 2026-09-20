@@ -148,13 +148,17 @@ export function ReportsPageClient() {
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ReportType)}>
         <TabsList className={dashboardTabsListClass}>
           <TabsTrigger value="sales" className={dashboardTabsTriggerClass}>Sales</TabsTrigger>
+          <TabsTrigger value="financial" className={dashboardTabsTriggerClass}>Financial</TabsTrigger>
           <TabsTrigger value="inventory" className={dashboardTabsTriggerClass}>Inventory</TabsTrigger>
           <TabsTrigger value="employees" className={dashboardTabsTriggerClass}>Employees</TabsTrigger>
-          <TabsTrigger value="financial" className={dashboardTabsTriggerClass}>Financial</TabsTrigger>
         </TabsList>
 
         <TabsContent value="sales" className="mt-6">
           <SalesReport startDate={startDate} endDate={endDate} />
+        </TabsContent>
+
+        <TabsContent value="financial" className="mt-6">
+          <FinancialReport startDate={startDate} endDate={endDate} />
         </TabsContent>
 
         <TabsContent value="inventory" className="mt-6">
@@ -163,10 +167,6 @@ export function ReportsPageClient() {
 
         <TabsContent value="employees" className="mt-6">
           <EmployeeReport startDate={startDate} endDate={endDate} />
-        </TabsContent>
-
-        <TabsContent value="financial" className="mt-6">
-          <FinancialReport startDate={startDate} endDate={endDate} />
         </TabsContent>
       </Tabs>
     </div>

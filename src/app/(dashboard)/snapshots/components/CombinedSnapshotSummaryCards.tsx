@@ -2,7 +2,11 @@
 
 import {
   BadgePercent,
+  Banknote,
+  CircleDollarSign,
+  CreditCard,
   DollarSign,
+  Hourglass,
   Percent,
   Receipt,
   ShoppingCart,
@@ -35,6 +39,18 @@ export function CombinedSnapshotSummaryCards({
   const showCostMetrics = includeCost && financialSummary.totalCost != null;
   const isProfit =
     showCostMetrics && (financialSummary.grossProfit ?? 0) >= 0;
+  const hasRevenueMix =
+    salesSummary.fullPaymentRevenue != null ||
+    salesSummary.installmentRevenue != null;
+  const installmentStats = financialSummary.installmentStats;
+  const installmentOrders = installmentStats?.installmentCount ?? 0;
+  const installmentRevenue = installmentStats?.totalInstallmentAmount ?? 0;
+  const fullPaymentOrders =
+    salesSummary.fullPaymentOrders ??
+    Math.max(0, salesSummary.totalOrders - installmentOrders);
+  const fullPaymentRevenue =
+    financialSummary.fullPaymentRevenue ??
+    Math.max(0, financialSummary.totalRevenue - installmentRevenue);
 
   return (
     <div className="space-y-5">
@@ -58,6 +74,12 @@ export function CombinedSnapshotSummaryCards({
             <div className={reportMetricValueClass}>
               {salesSummary.totalOrders}
             </div>
+            {hasRevenueMix ? (
+              <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
+                Full payment {fullPaymentOrders.toLocaleString()} · Installment{" "}
+                {(salesSummary.installmentOrders ?? installmentOrders).toLocaleString()}
+              </p>
+            ) : null}
           </ReportMetricCard>
           <ReportMetricCard
             title="Average Order Value"
@@ -68,6 +90,28 @@ export function CombinedSnapshotSummaryCards({
               {formatCurrency(salesSummary.averageOrderValue)}
             </div>
           </ReportMetricCard>
+          {hasRevenueMix ? (
+            <>
+              <ReportMetricCard
+                title="Full payment"
+                icon={Banknote}
+                iconClassName="bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+              >
+                <div className={reportMetricValueClass}>
+                  {formatCurrency(salesSummary.fullPaymentRevenue ?? 0)}
+                </div>
+              </ReportMetricCard>
+              <ReportMetricCard
+                title="Installment"
+                icon={CreditCard}
+                iconClassName="bg-amber-500/15 text-amber-800 dark:bg-amber-500/25 dark:text-amber-200"
+              >
+                <div className={reportMetricValueClass}>
+                  {formatCurrency(salesSummary.installmentRevenue ?? 0)}
+                </div>
+              </ReportMetricCard>
+            </>
+          ) : null}
         </div>
       </section>
 
@@ -82,6 +126,10 @@ export function CombinedSnapshotSummaryCards({
             <div className={reportMetricValueClass}>
               {formatCurrency(financialSummary.totalRevenue)}
             </div>
+            <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
+              Sales {formatCurrency(fullPaymentRevenue)} · Installment{" "}
+              {formatCurrency(installmentRevenue)}
+            </p>
           </ReportMetricCard>
           {showCostMetrics && (
             <>
@@ -136,6 +184,50 @@ export function CombinedSnapshotSummaryCards({
               </ReportMetricCard>
             </>
           )}
+          {installmentStats ? (
+            <>
+              <ReportMetricCard
+                title="Total Orders"
+                icon={ShoppingCart}
+                iconClassName="bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"
+              >
+                <div className={reportMetricValueClass}>
+                  {(financialSummary.totalOrders ?? salesSummary.totalOrders).toLocaleString()}
+                </div>
+                <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
+                  Sales {fullPaymentOrders.toLocaleString()} · Installment{" "}
+                  {installmentOrders.toLocaleString()}
+                </p>
+              </ReportMetricCard>
+              <ReportMetricCard
+                title="Amount remaining"
+                icon={CircleDollarSign}
+                iconClassName="bg-orange-500/15 text-orange-800 dark:bg-orange-500/25 dark:text-orange-200"
+              >
+                <div className={reportMetricValueClass}>
+                  {formatCurrency(installmentRevenue)}
+                </div>
+              </ReportMetricCard>
+              <ReportMetricCard
+                title="Amount receivable"
+                icon={Hourglass}
+                iconClassName="bg-rose-500/15 text-rose-700 dark:bg-rose-500/25 dark:text-rose-300"
+              >
+                <div className={reportMetricValueClass}>
+                  {formatCurrency(installmentStats.totalInstallmentOutstanding)}
+                </div>
+              </ReportMetricCard>
+              <ReportMetricCard
+                title="Amount collected"
+                icon={Banknote}
+                iconClassName="bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+              >
+                <div className={reportMetricValueClass}>
+                  {formatCurrency(installmentStats.totalInstallmentPaid)}
+                </div>
+              </ReportMetricCard>
+            </>
+          ) : null}
         </div>
       </section>
     </div>

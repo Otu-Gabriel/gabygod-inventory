@@ -35,6 +35,45 @@ function saleItemDateWhereSql(organizationId: string, range: ReportDateRange) {
   return Prisma.join(parts, " AND ");
 }
 
+async function getLiveInstallmentBook(
+  organizationId: string,
+  range: ReportDateRange
+) {
+  const saleSql = saleDateWhereSql(organizationId, range);
+  const rows = await prisma.$queryRaw<
+    Array<{
+      installmentCount: number;
+      totalInstallmentAmount: number;
+      totalInstallmentPaid: number;
+    }>
+  >`
+    SELECT COUNT(*)::int AS "installmentCount",
+           COALESCE(SUM(s."totalAmount"), 0)::float AS "totalInstallmentAmount",
+           (
+             COALESCE(SUM(ip."downPayment"), 0) + COALESCE(SUM(pay.paid), 0)
+           )::float AS "totalInstallmentPaid"
+    FROM "Sale" s
+    INNER JOIN "InstallmentPlan" ip ON ip."saleId" = s.id
+    LEFT JOIN (
+      SELECT "installmentPlanId", SUM("paidAmount") AS paid
+      FROM "InstallmentPayment"
+      GROUP BY "installmentPlanId"
+    ) pay ON pay."installmentPlanId" = ip.id
+    WHERE ${saleSql}
+  `;
+
+  const row = rows[0];
+  const totalInstallmentAmount = Number(row?.totalInstallmentAmount ?? 0);
+  const totalInstallmentPaid = Number(row?.totalInstallmentPaid ?? 0);
+
+  return {
+    installmentCount: Number(row?.installmentCount ?? 0),
+    totalInstallmentAmount,
+    totalInstallmentPaid,
+    totalInstallmentOutstanding: totalInstallmentAmount - totalInstallmentPaid,
+  };
+}
+
 export async function getLiveSalesReport(
   organizationId: string,
   range: ReportDateRange
@@ -45,6 +84,7 @@ export async function getLiveSalesReport(
 
   const [
     summaryAgg,
+    installmentBook,
     categoryRows,
     topProductRows,
     dailyRows,
@@ -55,6 +95,7 @@ export async function getLiveSalesReport(
       _sum: { totalAmount: true },
       _count: { _all: true },
     }),
+    getLiveInstallmentBook(organizationId, range),
     prisma.$queryRaw<Array<{ category: string; value: number }>>`
       SELECT COALESCE(c.name, p.category) AS category,
              COALESCE(SUM(
@@ -113,10 +154,17 @@ export async function getLiveSalesReport(
 
   const totalRevenue = summaryAgg._sum.totalAmount ?? 0;
   const totalOrders = summaryAgg._count._all;
+  const installmentRevenue = installmentBook.totalInstallmentAmount;
+  const installmentOrders = installmentBook.installmentCount;
   const summary: SalesSnapshotSummary = {
     totalRevenue,
     totalOrders,
     averageOrderValue: totalOrders > 0 ? totalRevenue / totalOrders : 0,
+    fullPaymentRevenue: totalRevenue - installmentRevenue,
+    installmentRevenue,
+    fullPaymentOrders: totalOrders - installmentOrders,
+    installmentOrders,
+    installmentCollected: installmentBook.totalInstallmentPaid,
   };
 
   return {
@@ -158,7 +206,7 @@ export async function getLiveFinancialReport(
   const saleWhere = buildSaleDateFilterFromRange(organizationId, range);
   const saleSql = saleDateWhereSql(organizationId, range);
 
-  const [saleAgg, costRow, installmentRow, monthlyRows] = await Promise.all([
+  const [saleAgg, costRow, installmentBook, monthlyRows] = await Promise.all([
     prisma.sale.aggregate({
       where: saleWhere,
       _sum: { totalAmount: true },
@@ -172,25 +220,7 @@ export async function getLiveFinancialReport(
           WHERE ${saleSql}
         `
       : Promise.resolve([{ cost: 0 }]),
-    prisma.$queryRaw<
-      Array<{
-        installmentCount: number;
-        totalInstallmentAmount: number;
-        totalInstallmentPaid: number;
-      }>
-    >`
-      SELECT COUNT(*)::int AS "installmentCount",
-             COALESCE(SUM(s."totalAmount"), 0)::float AS "totalInstallmentAmount",
-             COALESCE(SUM(pay.paid), 0)::float AS "totalInstallmentPaid"
-      FROM "Sale" s
-      INNER JOIN "InstallmentPlan" ip ON ip."saleId" = s.id
-      LEFT JOIN (
-        SELECT "installmentPlanId", SUM("paidAmount") AS paid
-        FROM "InstallmentPayment"
-        GROUP BY "installmentPlanId"
-      ) pay ON pay."installmentPlanId" = ip.id
-      WHERE ${saleSql}
-    `,
+    getLiveInstallmentBook(organizationId, range),
     prisma.$queryRaw<
       Array<{ month: string; revenue: number; cost: number }>
     >`
@@ -210,6 +240,7 @@ export async function getLiveFinancialReport(
   ]);
 
   const totalRevenue = saleAgg._sum.totalAmount ?? 0;
+  const totalOrders = saleAgg._count._all;
   const totalCost = includeCost ? Number(costRow[0]?.cost ?? 0) : null;
   const grossProfit =
     includeCost && totalCost != null ? totalRevenue - totalCost : null;
@@ -220,25 +251,17 @@ export async function getLiveFinancialReport(
         : 0
       : null;
 
-  const installment = installmentRow[0];
-  const totalInstallmentAmount = Number(
-    installment?.totalInstallmentAmount ?? 0
-  );
-  const totalInstallmentPaid = Number(installment?.totalInstallmentPaid ?? 0);
-
   return {
     summary: {
       totalRevenue,
       totalCost,
       grossProfit,
       profitMargin,
-      installmentStats: {
-        totalInstallmentAmount,
-        totalInstallmentPaid,
-        totalInstallmentOutstanding:
-          totalInstallmentAmount - totalInstallmentPaid,
-        installmentCount: Number(installment?.installmentCount ?? 0),
-      },
+      totalOrders,
+      fullPaymentRevenue:
+        totalRevenue - installmentBook.totalInstallmentAmount,
+      fullPaymentOrders: totalOrders - installmentBook.installmentCount,
+      installmentStats: installmentBook,
     },
     monthlyBreakdown: monthlyRows.map((row) => {
       const revenue = Number(row.revenue);

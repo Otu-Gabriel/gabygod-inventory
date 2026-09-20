@@ -24,23 +24,32 @@ export function PieChartLegendLayout({
   legend,
   className,
   legendClassName,
+  variant = "stack",
 }: {
   chart: ReactNode;
   legend: ReactNode;
   className?: string;
   legendClassName?: string;
+  /** `side` keeps a fixed right legend so paired pies stay the same size. */
+  variant?: "stack" | "side";
 }) {
+  const sideLegend = variant === "side";
+
   return (
     <div
       className={cn(
-        "flex flex-col items-stretch gap-4 lg:flex-row lg:items-start",
+        sideLegend
+          ? "flex flex-row items-center gap-3"
+          : "flex flex-col items-stretch gap-4 lg:flex-row lg:items-start",
         className
       )}
     >
-      <div className="w-full min-w-0 lg:min-w-0 lg:flex-1">{chart}</div>
+      <div className="min-w-0 flex-1">{chart}</div>
       <div
         className={cn(
-          "w-full min-w-0 lg:w-[min(100%,17.5rem)] lg:shrink-0",
+          sideLegend
+            ? "w-[10.75rem] shrink-0 sm:w-[11.5rem]"
+            : "w-full min-w-0 lg:w-[min(100%,17.5rem)] lg:shrink-0",
           legendClassName
         )}
       >
@@ -68,7 +77,7 @@ export function ScrollablePieLegend({
         className="min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain pr-1 [scrollbar-width:thin]"
         style={{ maxHeight }}
       >
-        <div className="space-y-3">{children}</div>
+        <div className="space-y-2">{children}</div>
       </div>
     </div>
   );
@@ -100,16 +109,18 @@ export function PieCategoryLegendList({
           total > 0 ? Math.round((entry.value / total) * 100) : 0;
 
         return (
-          <div key={entry.label} className="flex items-center gap-3">
+          <div key={entry.label} className="flex items-start gap-2">
             <div
-              className="h-4 w-4 shrink-0 rounded-full"
+              className="mt-0.5 h-3 w-3 shrink-0 rounded-full"
               style={{
                 backgroundColor: colors[index % colors.length],
               }}
             />
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">{entry.label}</div>
-              <div className="text-xs text-muted-foreground">
+              <div className="truncate text-xs font-medium leading-tight">
+                {entry.label}
+              </div>
+              <div className="text-[0.7rem] leading-snug text-muted-foreground">
                 {formatValue(entry.value)} ({percentage}%)
                 {showProductCount && entry.count != null
                   ? ` · ${entry.count.toLocaleString()} product${entry.count === 1 ? "" : "s"}`

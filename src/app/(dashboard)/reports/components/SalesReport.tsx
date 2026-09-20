@@ -13,8 +13,6 @@ import {
 import {
   BarChart,
   Bar,
-  LineChart,
-  Line,
   PieChart,
   Pie,
   Cell,
@@ -22,7 +20,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
 } from "recharts";
 import { formatDate } from "@/lib/utils";
@@ -32,11 +29,11 @@ import {
   REPORT_CHART_ANGLED_XAXIS_HEIGHT,
   REPORT_PIE_OUTER_RADIUS,
   REPORT_PIE_INNER_RADIUS,
-  reportMetricGridClass,
+  reportSalesMetricGridClass,
 } from "@/lib/reports-chart";
 import { ReportPageSkeleton } from "@/components/ui/table-skeletons";
 import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
-import { DollarSign, ShoppingCart, BadgePercent } from "lucide-react";
+import { BadgePercent, Banknote, CreditCard, DollarSign, ShoppingCart } from "lucide-react";
 import { fetchReportData, EMPTY_SALES_SUMMARY } from "./report-fetch";
 import { ReportLoadError } from "./ReportLoadError";
 import {
@@ -63,6 +60,19 @@ const CHART_TOOLTIP_STYLE = {
 };
 
 // Custom Pie chart tooltip so text is always visible (Recharts default content can ignore contentStyle in dark mode)
+const REVENUE_MIX_COLORS = ["hsl(142, 65%, 42%)", "hsl(25, 95%, 53%)"];
+
+function formatRevenueShare(part: number, total: number): string {
+  if (total <= 0) return "0% of revenue";
+  const pct = Math.round((part / total) * 1000) / 10;
+  return `${pct}% of revenue`;
+}
+
+function reportPiePeriodLabel(startDate: string, endDate: string): string {
+  if (!startDate && !endDate) return "All time";
+  return `${startDate ? formatDate(startDate) : "Start"} – ${endDate ? formatDate(endDate) : "End"}`;
+}
+
 function PieChartTooltipContent(props: {
   active?: boolean;
   payload?: Array<{
@@ -118,8 +128,8 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
   if (loading) {
     return (
       <ReportPageSkeleton
-        summaryCards={3}
-        summaryGridClassName="grid-cols-2 lg:grid-cols-4"
+        summaryCards={5}
+        summaryGridClassName="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
         chartCards={2}
         tables={[{ columns: 3, rows: 8 }]}
       />
@@ -141,19 +151,30 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
   }
 
   const summary = data.summary ?? EMPTY_SALES_SUMMARY;
-  const dailySales = data.dailySales ?? [];
   const categorySales = data.categorySales ?? [];
   const topProducts = data.topProducts ?? [];
   const paymentMethods = data.paymentMethods ?? [];
+  const totalRevenue = Number(summary.totalRevenue ?? 0);
+  const fullPaymentRevenue = Number(summary.fullPaymentRevenue ?? 0);
+  const installmentRevenue = Number(summary.installmentRevenue ?? 0);
+  const fullPaymentOrders = Number(summary.fullPaymentOrders ?? 0);
+  const installmentOrders = Number(summary.installmentOrders ?? 0);
+  const revenueMix = [
+    { category: "Full payment", value: fullPaymentRevenue },
+    { category: "Installment", value: installmentRevenue },
+  ];
+  const hasRevenueMix = totalRevenue > 0;
+  const piePeriodLabel = reportPiePeriodLabel(startDate, endDate);
 
   return (
     <div className="space-y-4">
       {/* Summary Cards */}
-      <div className={reportMetricGridClass}>
+      <div className={reportSalesMetricGridClass}>
         <ReportMetricCard
           title="Total Revenue"
           icon={DollarSign}
           iconClassName="bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+          description="Full payment + "
         >
           <div className={reportMetricValueClass}>
             {formatCurrency(summary.totalRevenue)}
@@ -167,6 +188,10 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
           <div className={reportMetricValueClass}>
             {summary.totalOrders}
           </div>
+          <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
+            Full payment {fullPaymentOrders.toLocaleString()} · Installment{" "}
+            {installmentOrders.toLocaleString()}
+          </p>
         </ReportMetricCard>
         <ReportMetricCard
           title="Average Order Value"
@@ -177,59 +202,106 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
             {formatCurrency(summary.averageOrderValue)}
           </div>
         </ReportMetricCard>
+        <ReportMetricCard
+          title="Full payment"
+          icon={Banknote}
+          iconClassName="bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+        >
+          <div className={reportMetricValueClass}>
+            {formatCurrency(fullPaymentRevenue)}
+          </div>
+          <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
+            {formatRevenueShare(fullPaymentRevenue, totalRevenue)}
+          </p>
+        </ReportMetricCard>
+        <ReportMetricCard
+          title="Installment"
+          icon={CreditCard}
+          iconClassName="bg-amber-500/15 text-amber-800 dark:bg-amber-500/25 dark:text-amber-200"
+        >
+          <div className={reportMetricValueClass}>
+            {formatCurrency(installmentRevenue)}
+          </div>
+          <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
+            {formatRevenueShare(installmentRevenue, totalRevenue)}
+          </p>
+        </ReportMetricCard>
       </div>
 
       {/* Charts */}
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="bg-card">
-          <CardHeader>
-            <CardTitle>Daily Sales</CardTitle>
+          <CardHeader className="space-y-1">
+            <CardTitle>Share of revenue</CardTitle>
+            <p className="text-[0.65rem] font-normal leading-none text-muted-foreground">
+              {piePeriodLabel}
+            </p>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
-              <LineChart data={dailySales}>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="hsl(var(--muted))"
-                />
-                <XAxis
-                  dataKey="date"
-                  stroke="hsl(var(--muted-foreground))"
-                  style={{ fontSize: "0.75rem" }}
-                />
-                <YAxis
-                  stroke="hsl(var(--muted-foreground))"
-                  style={{ fontSize: "0.75rem" }}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--popover))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "8px",
-                    color: "hsl(var(--popover-foreground))",
-                  }}
-                  labelStyle={{ color: "hsl(var(--popover-foreground))" }}
-                  formatter={(value: number) => formatCurrency(value)}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="revenue"
-                  stroke="hsl(25, 95%, 53%)"
-                  strokeWidth={2}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            {!hasRevenueMix ? (
+              <div
+                className="flex items-center justify-center text-muted-foreground"
+                style={{ height: REPORT_CHART_HEIGHT }}
+              >
+                No sales data for selected period
+              </div>
+            ) : (
+              <PieChartLegendLayout
+                variant="side"
+                chart={
+                  <ResponsiveContainer
+                    width="100%"
+                    height={REPORT_CHART_HEIGHT}
+                  >
+                    <PieChart>
+                      <Pie
+                        data={revenueMix}
+                        cx="50%"
+                        cy="50%"
+                        labelLine={false}
+                        outerRadius={REPORT_PIE_OUTER_RADIUS}
+                        innerRadius={REPORT_PIE_INNER_RADIUS}
+                        fill="hsl(25, 95%, 53%)"
+                        dataKey="value"
+                        paddingAngle={2}
+                      >
+                        {revenueMix.map((entry, index) => (
+                          <Cell
+                            key={entry.category}
+                            fill={
+                              REVENUE_MIX_COLORS[
+                                index % REVENUE_MIX_COLORS.length
+                              ]
+                            }
+                          />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        content={
+                          <PieChartTooltipContent formatter={formatCurrency} />
+                        }
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                }
+                legend={
+                  <ReportPieCategoryLegend
+                    items={revenueMix}
+                    formatValue={formatCurrency}
+                    colors={REVENUE_MIX_COLORS}
+                  />
+                }
+              />
+            )}
           </CardContent>
         </Card>
 
         <Card className="bg-card">
-          <CardHeader>
-            <CardTitle>
-              Sales by Category
-              {startDate || endDate
-                ? ` (${startDate ? formatDate(startDate) : "Start"} - ${endDate ? formatDate(endDate) : "End"})`
-                : " (All Time)"}
-            </CardTitle>
+          <CardHeader className="space-y-1">
+            <CardTitle>Sales by Category</CardTitle>
+            <p className="text-[0.65rem] font-normal leading-none text-muted-foreground">
+              {piePeriodLabel}
+            </p>
           </CardHeader>
           <CardContent>
             {!categorySales || categorySales.length === 0 ? (
@@ -241,6 +313,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
               </div>
             ) : (
               <PieChartLegendLayout
+                variant="side"
                 chart={
                   <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
                     <PieChart>
@@ -249,17 +322,6 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
                         cx="50%"
                         cy="50%"
                         labelLine={false}
-                        label={(entry: any) => {
-                          const total = categorySales.reduce(
-                            (sum: number, item: any) => sum + item.value,
-                            0,
-                          );
-                          const percentage =
-                            total > 0
-                              ? Math.round((entry.value / total) * 100)
-                              : 0;
-                          return percentage > 5 ? `${percentage}%` : "";
-                        }}
                         outerRadius={REPORT_PIE_OUTER_RADIUS}
                         innerRadius={REPORT_PIE_INNER_RADIUS}
                         fill="hsl(25, 95%, 53%)"

@@ -121,10 +121,10 @@ export const INSTALLMENT_PRICING_OPTIONS: Array<{
   value: InstallmentPricingAdjustmentType;
   label: string;
 }> = [
-  { value: "NONE", label: "Same as catalog" },
-  { value: "MARKUP_PERCENT", label: "Add markup (%)" },
-  { value: "MARKUP_FIXED", label: "Add markup (fixed amount)" },
-  { value: "DISCOUNT_PERCENT", label: "Apply discount (%)" },
-  { value: "DISCOUNT_FIXED", label: "Apply discount (fixed amount)" },
+  { value: "NONE", label: "Maintain product price" },
+  { value: "MARKUP_PERCENT", label: "Add increment in (%)" },
+  { value: "MARKUP_FIXED", label: "Add increment in (amount)" },
+  { value: "DISCOUNT_PERCENT", label: "Apply discount in (%)" },
+  { value: "DISCOUNT_FIXED", label: "Apply discount (amount)" },
   { value: "CUSTOM", label: "Custom total" },
 ];

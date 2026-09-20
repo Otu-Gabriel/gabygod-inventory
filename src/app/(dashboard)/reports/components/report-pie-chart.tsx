@@ -87,12 +87,14 @@ export function ReportPieCategoryLegend(props: {
   formatValue: (value: number) => string;
   title?: string;
   showProductCount?: boolean;
+  colors?: string[];
 }) {
   const {
     items,
     formatValue,
-    title = "Categories",
+    title,
     showProductCount = false,
+    colors = REPORT_PIE_COLORS,
   } = props;
 
   return (
@@ -105,7 +107,7 @@ export function ReportPieCategoryLegend(props: {
         }))}
         formatValue={formatValue}
         showProductCount={showProductCount}
-        colors={REPORT_PIE_COLORS}
+        colors={colors}
       />
     </ScrollablePieLegend>
   );

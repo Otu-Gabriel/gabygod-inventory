@@ -814,7 +814,7 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
           {isInstallment && (
             <SaleFormSection icon={CalendarClock} title="Installment Plan">
               <div className="space-y-3 rounded-md border bg-muted/30 p-3">
-                <div className="text-sm font-medium">Pricing</div>
+                {/* <div className="text-sm font-medium">Pricing</div> */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="pricingAdjustment">Pricing rule</Label>
@@ -874,7 +874,7 @@ export function AddSaleModal({ children, onSaleCreated }: AddSaleModalProps) {
                 </div>
                 <div className="space-y-1 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Catalog total</span>
+                    <span className="text-muted-foreground">Product price</span>
                     <span>{formatCurrency(catalogTotal)}</span>
                   </div>
                   {installmentPricing.adjustmentAmount !== 0 && (

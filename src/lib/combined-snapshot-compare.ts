@@ -98,6 +98,30 @@ export function compareCombinedSnapshots(
       to.salesSummary.averageOrderValue,
       { isCurrency: true }
     ),
+    metricDelta(
+      "sales",
+      "fullPaymentRevenue",
+      "Full Payment Revenue",
+      from.salesSummary.fullPaymentRevenue,
+      to.salesSummary.fullPaymentRevenue,
+      { isCurrency: true }
+    ),
+    metricDelta(
+      "sales",
+      "installmentRevenue",
+      "Installment Revenue",
+      from.salesSummary.installmentRevenue,
+      to.salesSummary.installmentRevenue,
+      { isCurrency: true }
+    ),
+    metricDelta(
+      "sales",
+      "installmentCollected",
+      "Installment Collected",
+      from.salesSummary.installmentCollected,
+      to.salesSummary.installmentCollected,
+      { isCurrency: true }
+    ),
   ];
 
   const financialDeltas: CombinedMetricDelta[] = [
@@ -107,6 +131,30 @@ export function compareCombinedSnapshots(
       "Total Revenue",
       from.financialSummary.totalRevenue,
       to.financialSummary.totalRevenue,
+      { isCurrency: true }
+    ),
+    metricDelta(
+      "financial",
+      "installmentContractValue",
+      "Installment Contract Value",
+      from.financialSummary.installmentStats?.totalInstallmentAmount,
+      to.financialSummary.installmentStats?.totalInstallmentAmount,
+      { isCurrency: true }
+    ),
+    metricDelta(
+      "financial",
+      "installmentCollected",
+      "Installment Collected",
+      from.financialSummary.installmentStats?.totalInstallmentPaid,
+      to.financialSummary.installmentStats?.totalInstallmentPaid,
+      { isCurrency: true }
+    ),
+    metricDelta(
+      "financial",
+      "installmentOutstanding",
+      "Installment Outstanding",
+      from.financialSummary.installmentStats?.totalInstallmentOutstanding,
+      to.financialSummary.installmentStats?.totalInstallmentOutstanding,
       { isCurrency: true }
     ),
   ];

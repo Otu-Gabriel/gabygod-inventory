@@ -42,4 +42,9 @@ export const EMPTY_SALES_SUMMARY = {
   totalRevenue: 0,
   totalOrders: 0,
   averageOrderValue: 0,
+  fullPaymentRevenue: 0,
+  installmentRevenue: 0,
+  fullPaymentOrders: 0,
+  installmentOrders: 0,
+  installmentCollected: 0,
 };
