@@ -31,6 +31,7 @@ interface StatCardProps {
   icon: ReactNode;
   iconClassName: string;
   compact?: boolean;
+  className?: string;
 }
 
 export function StatCard({
@@ -41,6 +42,7 @@ export function StatCard({
   icon,
   iconClassName,
   compact = true,
+  className,
 }: StatCardProps) {
   const formatCurrency = useCurrency();
   const isPositive = change >= 0;
@@ -48,7 +50,7 @@ export function StatCard({
   const trendSize = compact ? "h-2.5 w-2.5" : "h-3 w-3";
 
   return (
-    <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
+    <Card className={cn(dashboardKpiCardClass, "min-w-0", className)}>
       <CardHeader
         className={cn(
           dashboardKpiCardHeaderClass,

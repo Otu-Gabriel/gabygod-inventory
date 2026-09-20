@@ -5,9 +5,17 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
 import { roundMoney, installmentDue } from "@/lib/utils";
+import {
+  isSalePaymentMethod,
+  parseSalePaymentsInput,
+  salePaymentsMatchDue,
+  salePaymentsTotal,
+  summarizeSalePaymentMethod,
+} from "@/lib/sale-payments";
+import { collectionLinesForSave } from "@/lib/installment-collections";
 
-export const dynamic = 'force-dynamic';
-export const runtime = 'nodejs';
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function GET(
   request: NextRequest,
@@ -28,7 +36,10 @@ export async function GET(
       where: { id, sale: { organizationId: orgId } },
     });
     if (!plan) {
-      return NextResponse.json({ error: "Installment plan not found" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Installment plan not found" },
+        { status: 404 }
+      );
     }
 
     const payments = await prisma.installmentPayment.findMany({
@@ -63,9 +74,8 @@ export async function POST(
     }
 
     const orgId = ctx.organizationId;
-
     const body = await request.json();
-    const { paymentIds, amount, paymentMethod, notes } = body;
+    const { paymentIds, amount, paymentMethod, payments, notes } = body;
 
     if (!paymentIds || !Array.isArray(paymentIds) || paymentIds.length === 0) {
       return NextResponse.json(
@@ -74,15 +84,42 @@ export async function POST(
       );
     }
 
-    if (!amount || amount <= 0) {
+    const parsedPayments =
+      parseSalePaymentsInput(payments) ??
+      (typeof paymentMethod === "string" &&
+      isSalePaymentMethod(paymentMethod) &&
+      Number(amount) > 0
+        ? [{ method: paymentMethod, amount: roundMoney(Number(amount)) }]
+        : null);
+
+    if (!parsedPayments || parsedPayments.length === 0) {
+      return NextResponse.json(
+        { error: "Valid payment methods and amounts are required" },
+        { status: 400 }
+      );
+    }
+
+    const paymentAmountRounded = salePaymentsTotal(parsedPayments);
+    if (paymentAmountRounded <= 0) {
       return NextResponse.json(
         { error: "Valid payment amount is required" },
         { status: 400 }
       );
     }
 
-    // Get the installment plan
-    const plan = await prisma.installmentPlan.findFirst({ where: { id: id, sale: { organizationId: orgId } },
+    if (
+      amount != null &&
+      Number.isFinite(Number(amount)) &&
+      !salePaymentsMatchDue(parsedPayments, Number(amount))
+    ) {
+      return NextResponse.json(
+        { error: "Payment methods must add up to the amount received" },
+        { status: 400 }
+      );
+    }
+
+    const plan = await prisma.installmentPlan.findFirst({
+      where: { id, sale: { organizationId: orgId } },
       include: {
         payments: {
           orderBy: { installmentNumber: "asc" },
@@ -97,7 +134,6 @@ export async function POST(
       );
     }
 
-    // Get the payments to update
     const paymentsToUpdate = await prisma.installmentPayment.findMany({
       where: {
         id: { in: paymentIds },
@@ -113,7 +149,6 @@ export async function POST(
       );
     }
 
-    // Calculate total due for selected payments
     const totalDue = roundMoney(
       paymentsToUpdate.reduce(
         (sum, payment) =>
@@ -122,8 +157,6 @@ export async function POST(
       )
     );
 
-    const paymentAmountRounded = roundMoney(amount);
-
     if (paymentAmountRounded > totalDue) {
       return NextResponse.json(
         { error: `Payment amount exceeds total due (${totalDue})` },
@@ -131,102 +164,104 @@ export async function POST(
       );
     }
 
-    // Distribute payment across selected installments
-    let remainingAmount = paymentAmountRounded;
-    const updatedPayments = [];
+    const storedMethod = summarizeSalePaymentMethod(parsedPayments);
+    const collectionLines = collectionLinesForSave(parsedPayments);
+    const now = new Date();
 
-    for (const payment of paymentsToUpdate) {
-      if (remainingAmount <= 0) break;
+    const result = await prisma.$transaction(async (tx) => {
+      let remainingAmount = paymentAmountRounded;
+      const updatedPayments = [];
 
-      const remainingDue = installmentDue(payment.amount, payment.paidAmount);
-      if (remainingDue <= 0) continue;
+      for (const payment of paymentsToUpdate) {
+        if (remainingAmount <= 0) break;
 
-      const paymentAmount = Math.min(remainingAmount, remainingDue);
-      const newPaidAmount = roundMoney(payment.paidAmount + paymentAmount);
-      const isFullyPaid =
-        newPaidAmount >= roundMoney(payment.amount) ||
-        installmentDue(payment.amount, newPaidAmount) <= 0;
-      const isPartial = newPaidAmount > 0 && !isFullyPaid;
+        const remainingDue = installmentDue(payment.amount, payment.paidAmount);
+        if (remainingDue <= 0) continue;
 
-      // Determine status
-      let status = payment.status;
-      if (isFullyPaid) {
-        status = "paid";
-      } else if (isPartial) {
-        status = "partial";
+        const applied = Math.min(remainingAmount, remainingDue);
+        const newPaidAmount = roundMoney(payment.paidAmount + applied);
+        const isFullyPaid =
+          newPaidAmount >= roundMoney(payment.amount) ||
+          installmentDue(payment.amount, newPaidAmount) <= 0;
+        const status = isFullyPaid
+          ? "paid"
+          : newPaidAmount > 0
+            ? "partial"
+            : payment.status;
+
+        const updatedPayment = await tx.installmentPayment.update({
+          where: { id: payment.id },
+          data: {
+            paidAmount: newPaidAmount,
+            status,
+            paymentDate: now,
+            paymentMethod: storedMethod,
+            notes: notes || payment.notes,
+          },
+        });
+
+        updatedPayments.push({
+          payment: updatedPayment,
+          applied,
+        });
+        remainingAmount = roundMoney(remainingAmount - applied);
       }
 
-      const updatedPayment = await prisma.installmentPayment.update({
-        where: { id: payment.id },
+      await tx.installmentCollection.create({
         data: {
-          paidAmount: newPaidAmount,
-          status,
-          paymentDate: new Date(),
-          paymentMethod: paymentMethod || payment.paymentMethod,
-          notes: notes || payment.notes,
+          installmentPlanId: id,
+          recordedById: ctx.userId,
+          totalAmount: paymentAmountRounded,
+          notes: typeof notes === "string" && notes.trim() ? notes.trim() : null,
+          paidAt: now,
+          lines: {
+            create: collectionLines,
+          },
         },
       });
 
-      updatedPayments.push(updatedPayment);
-      remainingAmount = roundMoney(remainingAmount - paymentAmount);
-    }
-
-    // Recalculate total paid correctly
-    const allPayments = await prisma.installmentPayment.findMany({
-      where: { installmentPlanId: id },
-    });
-    const actualTotalPaid = allPayments.reduce((sum, p) => sum + p.paidAmount, 0);
-
-    let planStatus = plan.status;
-    if (actualTotalPaid >= plan.remainingAmount) {
-      planStatus = "completed";
-    } else {
-      // Check for overdue payments
-      const now = new Date();
-      const hasOverdue = allPayments.some(
-        (p) => (p.status === "pending" || p.status === "partial") && new Date(p.dueDate) < now
+      const allPayments = await tx.installmentPayment.findMany({
+        where: { installmentPlanId: id },
+      });
+      const actualTotalPaid = allPayments.reduce(
+        (sum, payment) => sum + payment.paidAmount,
+        0
       );
-      if (hasOverdue && planStatus === "active") {
-        // Keep as active, individual payments will show overdue status
+
+      let planStatus = plan.status;
+      if (actualTotalPaid >= plan.remainingAmount) {
+        planStatus = "completed";
       }
-    }
 
-    await prisma.installmentPlan.update({ where: { id: id },
-      data: { status: planStatus },
+      await tx.installmentPlan.update({
+        where: { id },
+        data: { status: planStatus },
+      });
+
+      await tx.installmentPayment.updateMany({
+        where: {
+          installmentPlanId: id,
+          status: "pending",
+          dueDate: { lt: now },
+        },
+        data: { status: "overdue" },
+      });
+
+      return updatedPayments;
     });
 
-    // Update overdue status for pending payments
-    const now = new Date();
-    await prisma.installmentPayment.updateMany({
-      where: {
-        installmentPlanId: id,
-        status: "pending",
-        dueDate: { lt: now },
-      },
-      data: { status: "overdue" },
-    });
-
-    // Log audit for each payment recorded
     const metadata = getRequestMetadata(request);
-
-    for (const payment of updatedPayments) {
-      const oldPayment = paymentsToUpdate.find((p) => p.id === payment.id);
-      const paymentAmount = payment.paidAmount - (oldPayment?.paidAmount || 0);
-      
-      if (paymentAmount > 0) {
-        await auditLogger.paymentRecorded(
-          ctx.userId,
-          payment.id,
-          id,
-          paymentAmount,
-          metadata
-        );
-      }
-    }
+    await auditLogger.paymentRecorded(
+      ctx.userId,
+      id,
+      id,
+      paymentAmountRounded,
+      metadata
+    );
 
     return NextResponse.json({
       message: "Payment recorded successfully",
-      payments: updatedPayments,
+      payments: result.map((row) => row.payment),
     });
   } catch (error) {
     if (error instanceof TenantAccessError) {
@@ -239,4 +274,3 @@ export async function POST(
     );
   }
 }
-

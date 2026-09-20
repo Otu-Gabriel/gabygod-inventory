@@ -487,6 +487,7 @@ export async function getDayGrossProfit(
   return Number(result[0]?.profit ?? 0);
 }
 
+/** Cash mix for full-payment sales dated today. Installment downs belong on installment cash. */
 export async function getTodayPaymentMix(
   organizationId: string,
   dayStart: Date,
@@ -494,12 +495,15 @@ export async function getTodayPaymentMix(
 ) {
   const rows = await prisma.$queryRaw<Array<{ method: string; amount: number }>>`
     WITH today_sales AS (
-      SELECT s.id, s."totalAmount", s."paymentMethod"
+      SELECT s.id, s."totalAmount", s."paymentMethod", s.status
       FROM "Sale" s
       WHERE s."organizationId" = ${organizationId}
-        AND s.status IN ('completed', 'installment')
+        AND s.status = 'completed'
         AND s."saleDate" >= ${dayStart}
         AND s."saleDate" <= ${dayEnd}
+        AND NOT EXISTS (
+          SELECT 1 FROM "InstallmentPlan" ip WHERE ip."saleId" = s.id
+        )
     ),
     pay AS (
       SELECT sp."saleId", sp.method, SUM(sp.amount) AS amount
@@ -520,6 +524,7 @@ export async function getTodayPaymentMix(
       FROM today_sales ts
       LEFT JOIN has_pay hp ON hp."saleId" = ts.id
       WHERE hp."saleId" IS NULL
+        AND ts.status = 'completed'
         AND ts."paymentMethod" IS NOT NULL
         AND ts."paymentMethod" <> 'split'
     ) mixed

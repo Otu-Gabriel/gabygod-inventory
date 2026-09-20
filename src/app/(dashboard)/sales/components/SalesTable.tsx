@@ -185,7 +185,15 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
         });
 
         if (response.ok) {
-          toast.success("Sale deleted");
+          const data = (await response.json().catch(() => null)) as {
+            stockRestored?: boolean;
+            message?: string;
+          } | null;
+          toast.success(
+            data?.stockRestored
+              ? "Sale deleted. Stock returned to inventory."
+              : data?.message || "Sale deleted"
+          );
           fetchSales();
           onSaleChanged?.();
         } else {

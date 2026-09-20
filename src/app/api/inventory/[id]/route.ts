@@ -14,6 +14,10 @@ import {
 } from "@/lib/product-variations";
 import { Prisma } from "@prisma/client";
 import { withLiveProductCategory } from "@/lib/product-category";
+import {
+  isProductSaleRelationError,
+  productSoldDeleteMessage,
+} from "@/lib/inventory-product-errors";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -328,8 +332,21 @@ export async function DELETE(
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
-    await prisma.product.delete({ where: { id: id },
+    const saleCount = await prisma.sale.count({
+      where: {
+        organizationId: orgId,
+        items: { some: { productId: id } },
+      },
     });
+
+    if (saleCount > 0) {
+      return NextResponse.json(
+        { error: productSoldDeleteMessage(product.name, saleCount) },
+        { status: 409 }
+      );
+    }
+
+    await prisma.product.delete({ where: { id: id } });
 
     // Log audit
     const metadata = getRequestMetadata(request);
@@ -346,6 +363,15 @@ export async function DELETE(
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
     console.error("Error deleting product:", error);
+    if (isProductSaleRelationError(error)) {
+      return NextResponse.json(
+        {
+          error:
+            "This product cannot be deleted because it is recorded on existing sales. Sales history keeps this product on file.",
+        },
+        { status: 409 }
+      );
+    }
     return NextResponse.json(
       { error: "Failed to delete product" },
       { status: 500 }

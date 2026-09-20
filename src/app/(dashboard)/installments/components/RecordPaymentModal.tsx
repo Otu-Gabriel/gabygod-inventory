@@ -12,13 +12,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatDate, roundMoney, installmentDue } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -32,6 +25,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { SalePaymentsEditor } from "@/app/(dashboard)/sales/components/SalePaymentsEditor";
+import {
+  createSalePaymentDraft,
+  salePaymentsForSave,
+  salePaymentsMatchDue,
+  type SalePaymentDraft,
+} from "@/lib/sale-payments";
 
 interface InstallmentPayment {
   id: string;
@@ -72,7 +72,9 @@ export function RecordPaymentModal({
   const [payments, setPayments] = useState<InstallmentPayment[]>([]);
   const [selectedPayments, setSelectedPayments] = useState<string[]>([]);
   const [paymentAmount, setPaymentAmount] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [methodPayments, setMethodPayments] = useState<SalePaymentDraft[]>(() => [
+    createSalePaymentDraft("cash", 0),
+  ]);
   const [notes, setNotes] = useState("");
 
   useEffect(() => {
@@ -80,7 +82,7 @@ export function RecordPaymentModal({
       fetchPayments();
       setSelectedPayments([]);
       setPaymentAmount("");
-      setPaymentMethod("cash");
+      setMethodPayments([createSalePaymentDraft("cash", 0)]);
       setNotes("");
     }
   }, [open, plan]);
@@ -101,6 +103,7 @@ export function RecordPaymentModal({
     );
     if (due > 0) {
       setPaymentAmount(due.toFixed(2));
+      setMethodPayments([createSalePaymentDraft("cash", due)]);
     }
   }, [selectedPayments, payments]);
 
@@ -164,6 +167,12 @@ export function RecordPaymentModal({
         return;
       }
 
+      if (!salePaymentsMatchDue(methodPayments, amount)) {
+        alert("Payment methods must add up to the amount received");
+        setLoading(false);
+        return;
+      }
+
       const response = await fetch(`/api/installments/${plan.id}/payments`, {
         method: "POST",
         headers: {
@@ -172,7 +181,7 @@ export function RecordPaymentModal({
         body: JSON.stringify({
           paymentIds: selectedPayments,
           amount,
-          paymentMethod,
+          payments: salePaymentsForSave(methodPayments),
           notes,
         }),
       });
@@ -181,7 +190,7 @@ export function RecordPaymentModal({
         onOpenChange(false);
         setSelectedPayments([]);
         setPaymentAmount("");
-        setPaymentMethod("cash");
+        setMethodPayments([createSalePaymentDraft("cash", 0)]);
         setNotes("");
         onPaymentRecorded();
       } else {
@@ -292,40 +301,32 @@ export function RecordPaymentModal({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="paymentAmount">Payment Amount *</Label>
-                  <Input
-                    id="paymentAmount"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={paymentAmount}
-                    onChange={(e) => setPaymentAmount(e.target.value)}
-                    required
-                    placeholder={
-                      totalDue > 0
-                        ? `Max: ${formatCurrency(totalDue)}`
-                        : "Select installments"
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="paymentMethod">Payment Method *</Label>
-                  <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="cash">Cash</SelectItem>
-                      <SelectItem value="card">Card</SelectItem>
-                      <SelectItem value="bank_transfer">Bank Transfer</SelectItem>
-                      <SelectItem value="mobile_money">Mobile Money</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+              <div className="space-y-2">
+                <Label htmlFor="paymentAmount">Amount received *</Label>
+                <Input
+                  id="paymentAmount"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={paymentAmount}
+                  onChange={(e) => setPaymentAmount(e.target.value)}
+                  required
+                  placeholder={
+                    totalDue > 0
+                      ? `Max: ${formatCurrency(totalDue)}`
+                      : "Select installments"
+                  }
+                />
               </div>
+
+              {roundMoney(parseFloat(paymentAmount) || 0) > 0 ? (
+                <SalePaymentsEditor
+                  amountDue={roundMoney(parseFloat(paymentAmount) || 0)}
+                  payments={methodPayments}
+                  onChange={setMethodPayments}
+                  formatCurrency={formatCurrency}
+                />
+              ) : null}
 
               <div className="space-y-2">
                 <Label htmlFor="notes">Notes</Label>
@@ -347,7 +348,17 @@ export function RecordPaymentModal({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={loading || selectedPayments.length === 0}>
+            <Button
+              type="submit"
+              disabled={
+                loading ||
+                selectedPayments.length === 0 ||
+                !salePaymentsMatchDue(
+                  methodPayments,
+                  roundMoney(parseFloat(paymentAmount) || 0)
+                )
+              }
+            >
               {loading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />

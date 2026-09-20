@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { formatDate } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
-import { Loader2, Clock } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -359,16 +359,15 @@ export function InstallmentDetailsModal({
 }
 
 interface PaymentHistoryItem {
-  paymentId: string;
-  installmentNumber: number;
+  id: string;
+  kind: "collection" | "down_payment";
   amount: number;
-  paymentDate: string;
-  paymentMethod: string | null;
+  paidAt: string;
   notes: string | null;
+  methods: Array<{ method: string; label: string; amount: number }>;
   recordedBy: {
     name: string;
     email: string;
-    recordedAt: string;
   } | null;
 }
 
@@ -443,30 +442,43 @@ function PaymentHistorySection({ planId }: PaymentHistorySectionProps) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Installment #</TableHead>
+              <TableHead>When</TableHead>
+              <TableHead>Type</TableHead>
               <TableHead>Amount</TableHead>
-              <TableHead>Payment Method</TableHead>
-              <TableHead>Payment Date</TableHead>
+              <TableHead>Methods</TableHead>
               <TableHead>Recorded By</TableHead>
-              <TableHead>Recorded At</TableHead>
               <TableHead>Notes</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {paymentHistory.map((item) => (
-              <TableRow key={item.paymentId}>
-                <TableCell className="font-medium">
-                  #{item.installmentNumber}
+              <TableRow key={item.id}>
+                <TableCell>{formatDate(item.paidAt)}</TableCell>
+                <TableCell>
+                  <Badge variant="outline">
+                    {item.kind === "down_payment" ? "Down payment" : "Collection"}
+                  </Badge>
                 </TableCell>
                 <TableCell className="font-semibold text-green-600">
                   {formatCurrency(item.amount)}
                 </TableCell>
                 <TableCell>
-                  <Badge variant="outline" className="capitalize">
-                    {item.paymentMethod || "N/A"}
-                  </Badge>
+                  <div className="space-y-0.5">
+                    {item.methods.map((method) => (
+                      <div
+                        key={`${item.id}-${method.method}`}
+                        className="flex items-baseline justify-between gap-2 text-xs"
+                      >
+                        <span className="text-muted-foreground">
+                          {method.label}
+                        </span>
+                        <span className="tabular-nums">
+                          {formatCurrency(method.amount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </TableCell>
-                <TableCell>{formatDate(item.paymentDate)}</TableCell>
                 <TableCell>
                   {item.recordedBy ? (
                     <div>
@@ -477,16 +489,6 @@ function PaymentHistorySection({ planId }: PaymentHistorySectionProps) {
                     </div>
                   ) : (
                     <span className="text-muted-foreground">Unknown</span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  {item.recordedBy ? (
-                    <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                      <Clock className="h-3 w-3" />
-                      {formatDate(item.recordedBy.recordedAt)}
-                    </div>
-                  ) : (
-                    <span className="text-muted-foreground">-</span>
                   )}
                 </TableCell>
                 <TableCell className="max-w-xs">

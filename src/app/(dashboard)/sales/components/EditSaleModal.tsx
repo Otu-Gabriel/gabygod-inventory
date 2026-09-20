@@ -456,36 +456,27 @@ export function EditSaleModal({
             icon={Package}
             title="Products"
             actions={
-              <div className="flex items-center gap-2">
-                {categories.length > 0 && (
-                  <Select
-                    value={selectedCategory}
-                    onValueChange={setSelectedCategory}
-                  >
-                    <SelectTrigger className="w-40">
-                      <SelectValue placeholder="Filter by category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Categories</SelectItem>
-                      {categories.map((category) => (
-                        <SelectItem key={category} value={category}>
-                          {category}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={addItem}
+              categories.length > 0 ? (
+                <Select
+                  value={selectedCategory}
+                  onValueChange={setSelectedCategory}
                 >
-                  Add product
-                </Button>
-              </div>
+                  <SelectTrigger className="w-40">
+                    <SelectValue placeholder="Filter by category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {categories.map((category) => (
+                      <SelectItem key={category} value={category}>
+                        {category}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null
             }
           >
+            <div className="space-y-3">
             {items.map((item, index) => {
               const selectedProduct = products.find(
                 (p) => p.id === item.productId
@@ -557,6 +548,12 @@ export function EditSaleModal({
                 </div>
               );
             })}
+            </div>
+            <div className="flex justify-end">
+              <Button type="button" size="sm" onClick={addItem}>
+                Buy More
+              </Button>
+            </div>
           </SaleFormSection>
           <SaleFormSection icon={Wallet} title="Payment Information">
             <div className="space-y-2">

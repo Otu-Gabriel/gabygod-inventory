@@ -251,6 +251,7 @@ model User {
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   sales               Sale[]
+  installmentCollections InstallmentCollection[]
   createdBy           Employee[]           @relation("CreatedBy")
   updatedBy           Employee[]           @relation("UpdatedBy")
   auditLogs           AuditLog[]
@@ -483,6 +484,7 @@ model InstallmentPlan {
   createdAt            DateTime                      @default(now())
   updatedAt            DateTime                      @updatedAt
   payments             InstallmentPayment[]
+  collections          InstallmentCollection[]
 
   @@index([status])
   @@index([saleId])
@@ -506,6 +508,35 @@ model InstallmentPayment {
   @@index([installmentPlanId])
   @@index([status])
   @@index([dueDate])
+}
+
+/// One cash-in visit on an installment plan (may split across methods).
+model InstallmentCollection {
+  id                String                       @id @default(cuid())
+  installmentPlanId String
+  installmentPlan   InstallmentPlan              @relation(fields: [installmentPlanId], references: [id], onDelete: Cascade)
+  recordedById      String?
+  recordedBy        User?                        @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  totalAmount       Float
+  notes             String?
+  paidAt            DateTime                     @default(now())
+  createdAt         DateTime                     @default(now())
+  lines             InstallmentCollectionLine[]
+
+  @@index([installmentPlanId])
+  @@index([paidAt])
+  @@index([recordedById])
+}
+
+model InstallmentCollectionLine {
+  id           String                 @id @default(cuid())
+  collectionId String
+  collection   InstallmentCollection  @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  method       String
+  amount       Float
+  sortOrder    Int                    @default(0)
+
+  @@index([collectionId])
 }
 
 enum AuditAction {

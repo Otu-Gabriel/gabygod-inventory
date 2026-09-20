@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Permission, AuditAction, AuditEntity } from "@prisma/client";
+import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { formatPaymentMethodLabel } from "@/lib/sale-payments";
 
-export const dynamic = 'force-dynamic';
-export const runtime = 'nodejs';
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function GET(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -24,7 +25,22 @@ export async function GET(
 
     const plan = await prisma.installmentPlan.findFirst({
       where: { id, sale: { organizationId: orgId } },
-      select: { id: true },
+      select: {
+        id: true,
+        downPayment: true,
+        createdAt: true,
+        sale: {
+          select: {
+            payments: {
+              where: { amount: { gt: 0 } },
+              orderBy: { sortOrder: "asc" },
+              select: { method: true, amount: true },
+            },
+            paymentMethod: true,
+            user: { select: { name: true, email: true } },
+          },
+        },
+      },
     });
     if (!plan) {
       return NextResponse.json(
@@ -33,61 +49,73 @@ export async function GET(
       );
     }
 
-    const payments = await prisma.installmentPayment.findMany({
+    const collections = await prisma.installmentCollection.findMany({
       where: { installmentPlanId: id },
-      orderBy: { paymentDate: "desc" },
-    });
-
-    // Get audit logs for these payments
-    const paymentIds = payments
-      .filter((p) => p.paymentDate !== null)
-      .map((p) => p.id);
-
-    const auditLogs = await prisma.auditLog.findMany({
-      where: {
-        organizationId: orgId,
-        entity: AuditEntity.INSTALLMENT_PAYMENT,
-        entityId: { in: paymentIds },
-        action: AuditAction.CREATE,
-      },
       include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
+        lines: { orderBy: { sortOrder: "asc" } },
+        recordedBy: { select: { name: true, email: true } },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: { paidAt: "desc" },
     });
 
-    // Combine payment data with audit log data
-    const paymentHistory = payments
-      .filter((p) => p.paymentDate !== null)
-      .map((payment) => {
-        const auditLog = auditLogs.find((log) => log.entityId === payment.id);
-        return {
-          paymentId: payment.id,
-          installmentNumber: payment.installmentNumber,
-          amount: payment.paidAmount,
-          paymentDate: payment.paymentDate,
-          paymentMethod: payment.paymentMethod,
-          notes: payment.notes,
-          recordedBy: auditLog
-            ? {
-                name: auditLog.user.name,
-                email: auditLog.user.email,
-                recordedAt: auditLog.createdAt,
-              }
-            : null,
-        };
-      })
-      .sort(
-        (a, b) =>
-          new Date(b.paymentDate!).getTime() -
-          new Date(a.paymentDate!).getTime()
-      );
+    const collectionHistory = collections.map((collection) => ({
+      id: collection.id,
+      kind: "collection" as const,
+      amount: collection.totalAmount,
+      paidAt: collection.paidAt,
+      notes: collection.notes,
+      methods: collection.lines.map((line) => ({
+        method: line.method,
+        label: formatPaymentMethodLabel(line.method),
+        amount: line.amount,
+      })),
+      recordedBy: collection.recordedBy
+        ? {
+            name: collection.recordedBy.name,
+            email: collection.recordedBy.email,
+          }
+        : null,
+    }));
+
+    const downHistory =
+      plan.downPayment > 0
+        ? [
+            {
+              id: `${id}-down`,
+              kind: "down_payment" as const,
+              amount: plan.downPayment,
+              paidAt: plan.createdAt,
+              notes: "Down payment at sale",
+              methods: (
+                plan.sale.payments.length > 0
+                  ? plan.sale.payments
+                  : plan.sale.paymentMethod &&
+                      plan.sale.paymentMethod !== "split"
+                    ? [
+                        {
+                          method: plan.sale.paymentMethod,
+                          amount: plan.downPayment,
+                        },
+                      ]
+                    : [{ method: "cash", amount: plan.downPayment }]
+              ).map((line) => ({
+                method: line.method,
+                label: formatPaymentMethodLabel(line.method),
+                amount: line.amount,
+              })),
+              recordedBy: plan.sale.user
+                ? {
+                    name: plan.sale.user.name,
+                    email: plan.sale.user.email,
+                  }
+                : null,
+            },
+          ]
+        : [];
+
+    const paymentHistory = [...collectionHistory, ...downHistory].sort(
+      (a, b) => new Date(b.paidAt).getTime() - new Date(a.paidAt).getTime()
+    );
 
     return NextResponse.json({ paymentHistory });
   } catch (error) {
@@ -101,4 +129,3 @@ export async function GET(
     );
   }
 }
-

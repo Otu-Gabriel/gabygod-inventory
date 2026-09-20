@@ -1,4 +1,4 @@
-import { StatsCards } from "./components/StatsCards";
+import { DashboardOverview } from "./components/DashboardOverview";
 import {
   SalesOverview,
   SalesByCategory,
@@ -21,7 +21,10 @@ import { getDefaultTenantRoute } from "@/lib/tenant-navigation";
 import {
   getDayGrossProfit,
   getTodayCategorySales,
+  getTodayPaymentMix,
 } from "@/lib/report-live-queries";
+import { getInstallmentCashReceived } from "@/lib/installment-collections";
+import { formatPaymentMethodLabel } from "@/lib/sale-payments";
 
 async function getDashboardStats(organizationId: string) {
   const now = new Date();
@@ -199,6 +202,11 @@ export default async function DashboardPage() {
     Permission.VIEW_PRODUCT_COST
   );
 
+  const canSeeInstallmentCash = hasPermission(
+    session.user.permissions,
+    Permission.VIEW_INSTALLMENTS
+  );
+
   const profitPromise = canSeeProfit
     ? Promise.all([
         getDayGrossProfit(organizationId, todayStart, todayEnd),
@@ -216,13 +224,17 @@ export default async function DashboardPage() {
       })
     : Promise.resolve(undefined);
 
-  const [stats, salesOverview, categorySales, topProductsToday, adminProfit] =
+  const [stats, salesOverview, categorySales, topProductsToday, adminProfit, salesMix, installmentCash] =
     await Promise.all([
       getDashboardStats(organizationId),
       getSalesOverview(organizationId),
       getCategorySales(organizationId),
       getTopProductsSoldToday(organizationId),
       profitPromise,
+      getTodayPaymentMix(organizationId, todayStart, todayEnd),
+      canSeeInstallmentCash
+        ? getInstallmentCashReceived(organizationId, todayStart, todayEnd)
+        : Promise.resolve(null),
     ]);
 
   return (
@@ -234,7 +246,16 @@ export default async function DashboardPage() {
         </p>
       </div>
 
-      <StatsCards stats={stats} adminProfit={adminProfit} />
+      <DashboardOverview
+        stats={stats}
+        adminProfit={adminProfit}
+        salesMix={salesMix.map((row) => ({
+          method: row.method,
+          label: formatPaymentMethodLabel(row.method),
+          amount: row.amount,
+        }))}
+        installmentCash={installmentCash}
+      />
 
       <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-3">
         <SalesOverview data={salesOverview} />

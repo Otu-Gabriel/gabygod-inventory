@@ -493,18 +493,34 @@ export async function DELETE(
 
     const orgId = ctx.organizationId;
 
-    // Get sale data before deletion for audit
-    const sale = await prisma.sale.findFirst({ where: { id: id, organizationId: orgId },
+    const sale = await prisma.sale.findFirst({
+      where: { id: id, organizationId: orgId },
+      include: { items: true },
     });
 
     if (!sale) {
       return NextResponse.json({ error: "Sale not found" }, { status: 404 });
     }
 
-    await prisma.sale.delete({ where: { id: id },
+    const stockRestored = saleStatusDeductsStock(sale.status);
+
+    await prisma.$transaction(async (tx) => {
+      if (stockRestored) {
+        for (const item of sale.items) {
+          const qty = item.baseQuantity || item.quantity;
+          if (qty <= 0) continue;
+          await tx.product.update({
+            where: { id: item.productId },
+            data: {
+              stock: { increment: qty },
+            },
+          });
+        }
+      }
+
+      await tx.sale.delete({ where: { id: id } });
     });
 
-    // Log audit
     const metadata = getRequestMetadata(request);
     await auditLogger.saleDeleted(
       ctx.userId,
@@ -513,7 +529,12 @@ export async function DELETE(
       metadata
     );
 
-    return NextResponse.json({ message: "Sale deleted successfully" });
+    return NextResponse.json({
+      message: stockRestored
+        ? "Sale deleted successfully. Stock returned to inventory."
+        : "Sale deleted successfully",
+      stockRestored,
+    });
   } catch (error) {
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
