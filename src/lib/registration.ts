@@ -46,16 +46,46 @@ export interface RegisterResult {
   trialEndsAt: Date | null;
   plan: Plan | null;
   limits: OrganizationLimits;
+  coupon: Coupon | null;
 }
 
-async function resolveCoupon(code?: string): Promise<Coupon | null> {
+export class CouponValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CouponValidationError";
+  }
+}
+
+export async function lookupRegistrationCoupon(
+  code?: string
+): Promise<Coupon | null> {
   if (!code?.trim()) return null;
+
   const coupon = await prisma.coupon.findUnique({
     where: { code: code.trim().toUpperCase() },
   });
-  if (!coupon || !coupon.isActive) return null;
-  if (coupon.expiresAt && coupon.expiresAt < new Date()) return null;
-  if (coupon.maxUses != null && coupon.usedCount >= coupon.maxUses) return null;
+
+  if (!coupon) {
+    throw new CouponValidationError(
+      "This coupon code is not valid. Remove it to continue without a coupon, or enter a correct code."
+    );
+  }
+  if (!coupon.isActive) {
+    throw new CouponValidationError(
+      "This coupon is no longer active. Remove it to continue without a coupon, or enter a correct code."
+    );
+  }
+  if (coupon.expiresAt && coupon.expiresAt < new Date()) {
+    throw new CouponValidationError(
+      "This coupon has expired. Remove it to continue without a coupon, or enter a correct code."
+    );
+  }
+  if (coupon.maxUses != null && coupon.usedCount >= coupon.maxUses) {
+    throw new CouponValidationError(
+      "This coupon has reached its usage limit. Remove it to continue without a coupon, or enter a correct code."
+    );
+  }
+
   return coupon;
 }
 
@@ -81,7 +111,7 @@ export async function registerOrganization(
     throw new Error("An account with this email already exists");
   }
 
-  const coupon = await resolveCoupon(input.couponCode);
+  const coupon = await lookupRegistrationCoupon(input.couponCode);
   const mode = resolveRegistrationChoice(platform, input.registrationChoice);
   const plan =
     mode === "FREE_TIER" ? null : await resolvePlan(input.planId);
@@ -180,5 +210,6 @@ export async function registerOrganization(
     trialEndsAt,
     plan,
     limits,
+    coupon,
   };
 }

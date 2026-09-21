@@ -190,25 +190,10 @@ export async function POST(request: NextRequest) {
       const verifyToken = generateSubscriptionVerifyToken();
 
       let amount = result.plan.amount;
-
-      if (couponCode) {
-
-        const coupon = await prisma.coupon.findUnique({
-
-          where: { code: couponCode.trim().toUpperCase() },
-
-        });
-
-        if (coupon?.discountPercent) {
-
-          amount = Math.round(amount * (1 - coupon.discountPercent / 100));
-
-        } else if (coupon?.discountAmount) {
-
-          amount = Math.max(0, amount - coupon.discountAmount);
-
-        }
-
+      if (result.coupon?.discountPercent) {
+        amount = Math.round(amount * (1 - result.coupon.discountPercent / 100));
+      } else if (result.coupon?.discountAmount) {
+        amount = Math.max(0, amount - result.coupon.discountAmount);
       }
 
 
@@ -291,13 +276,9 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
-
     const message =
-
       error instanceof Error ? error.message : "Registration failed";
-
     return NextResponse.json({ error: message }, { status: 400 });
-
   }
 
 }

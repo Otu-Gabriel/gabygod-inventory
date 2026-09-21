@@ -103,7 +103,8 @@ type FieldErrors = Partial<
     | "ownerName"
     | "email"
     | "password"
-    | "confirmPassword",
+    | "confirmPassword"
+    | "coupon",
     string
   >
 >;
@@ -149,6 +150,7 @@ export default function RegisterPage() {
     useState<PasswordValidationResult | null>(null);
   const [couponCode, setCouponCode] = useState("");
   const [showCouponField, setShowCouponField] = useState(false);
+  const [couponChecking, setCouponChecking] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [registrationChoice, setRegistrationChoice] = useState<
     RegistrationModeValue | ""
@@ -230,6 +232,28 @@ export default function RegisterPage() {
     return errors;
   };
 
+  const checkCoupon = async (code: string): Promise<string | null> => {
+    if (!code.trim()) return null;
+    setCouponChecking(true);
+    try {
+      const res = await fetch(
+        `/api/register/coupon?code=${encodeURIComponent(code.trim())}`
+      );
+      const data = await res.json();
+      if (!res.ok || data.valid === false) {
+        return (
+          data.error ||
+          "This coupon code is not valid. Remove it to continue without a coupon, or enter a correct code."
+        );
+      }
+      return null;
+    } catch {
+      return "Unable to check this coupon right now.";
+    } finally {
+      setCouponChecking(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -243,6 +267,16 @@ export default function RegisterPage() {
       }
       setError("Please fix the highlighted fields above.");
       return;
+    }
+
+    if (showCouponField && couponCode.trim()) {
+      const couponMessage = await checkCoupon(couponCode);
+      if (couponMessage) {
+        setFieldErrors({ coupon: couponMessage });
+        setShowCouponField(true);
+        setError("Please fix the highlighted fields above.");
+        return;
+      }
     }
 
     setLoading(true);
@@ -270,6 +304,7 @@ export default function RegisterPage() {
         setError(message);
         if (data.error?.toLowerCase().includes("coupon")) {
           setShowCouponField(true);
+          setFieldErrors((prev) => ({ ...prev, coupon: message }));
         }
         return;
       }
@@ -651,6 +686,7 @@ export default function RegisterPage() {
                           onClick={() => {
                             setShowCouponField(false);
                             setCouponCode("");
+                            clearFieldError("coupon");
                           }}
                         >
                           Remove
@@ -661,10 +697,34 @@ export default function RegisterPage() {
                         className="h-9 text-sm uppercase tracking-wide"
                         placeholder="SAVE20"
                         value={couponCode}
-                        onChange={(e) =>
-                          setCouponCode(e.target.value.toUpperCase())
-                        }
+                        aria-invalid={Boolean(fieldErrors.coupon)}
+                        onChange={(e) => {
+                          setCouponCode(e.target.value.toUpperCase());
+                          clearFieldError("coupon");
+                        }}
+                        onBlur={async () => {
+                          if (!couponCode.trim()) {
+                            clearFieldError("coupon");
+                            return;
+                          }
+                          const couponMessage = await checkCoupon(couponCode);
+                          if (couponMessage) {
+                            setFieldErrors((prev) => ({
+                              ...prev,
+                              coupon: couponMessage,
+                            }));
+                          }
+                        }}
                       />
+                      {couponChecking ? (
+                        <p className="text-[0.65rem] text-muted-foreground">
+                          Checking coupon…
+                        </p>
+                      ) : fieldErrors.coupon ? (
+                        <p className="text-xs text-destructive" role="alert">
+                          {fieldErrors.coupon}
+                        </p>
+                      ) : null}
                     </div>
                   )}
                 </div>
@@ -681,7 +741,12 @@ export default function RegisterPage() {
               type="submit"
               size="sm"
               className="h-10 w-full bg-gradient-to-r from-primary to-violet-600 text-sm font-medium shadow-md shadow-primary/20 hover:from-primary/90 hover:to-violet-600/90"
-              disabled={loading || enabledModes.length === 0}
+              disabled={
+                loading ||
+                enabledModes.length === 0 ||
+                couponChecking ||
+                Boolean(fieldErrors.coupon)
+              }
             >
               {loading ? (
                 <>

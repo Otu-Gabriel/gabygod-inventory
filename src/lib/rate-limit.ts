@@ -23,6 +23,7 @@ export const RATE_LIMITS = {
   verifyEmail: { windowMs: 60 * 60 * 1000, max: 5 },
   resetPassword: { windowMs: 60 * 60 * 1000, max: 10 },
   register: { windowMs: 60 * 60 * 1000, max: 5 },
+  couponCheck: { windowMs: 15 * 60 * 1000, max: 30 },
   billingVerify: { windowMs: 60 * 60 * 1000, max: 20 },
 } as const satisfies Record<string, RateLimitConfig>;
 
