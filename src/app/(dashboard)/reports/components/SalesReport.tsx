@@ -174,7 +174,7 @@ export function SalesReport({ startDate, endDate }: SalesReportProps) {
           title="Total Revenue"
           icon={DollarSign}
           iconClassName="bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
-          description="Full payment + "
+          description="Full payment + Installment"
         >
           <div className={reportMetricValueClass}>
             {formatCurrency(summary.totalRevenue)}
