@@ -84,7 +84,7 @@ export function DashboardOverview({
   return (
     <div
       className={cn(
-        "grid min-w-0 grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4 md:grid-rows-2",
+        "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2",
         hasProfit && hasInstallment
           ? "[grid-template-areas:'rev_orders'_'aov_profit'_'sales_sales'_'inst_inst'] md:[grid-template-areas:'rev_orders_sales_inst'_'aov_profit_sales_inst']"
           : !hasProfit && hasInstallment

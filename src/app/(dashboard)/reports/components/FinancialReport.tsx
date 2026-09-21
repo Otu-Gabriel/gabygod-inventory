@@ -26,9 +26,23 @@ import {
 import { useCurrency } from "@/hooks/useCurrency";
 import { ReportPageSkeleton } from "@/components/ui/table-skeletons";
 import { REPORT_CHART_HEIGHT } from "@/lib/reports-chart";
+import {
+  dashboardSectionCardClass,
+  dashboardSectionCardHeaderClass,
+  dashboardSectionCardHeaderPadding,
+  dashboardSectionCardTitleClass,
+  dashboardSectionChartContentClass,
+  dashboardSectionTableContentClass,
+} from "@/lib/dashboard-card";
 import { fetchReportData } from "./report-fetch";
 import { ReportLoadError } from "./ReportLoadError";
-import { FinancialOverviewCards } from "./FinancialOverviewCards";
+import {
+  FinancialOverviewCards,
+  FinancialOverviewSkeleton,
+} from "./FinancialOverviewCards";
+import { useSession } from "next-auth/react";
+import { Permission } from "@prisma/client";
+import { hasPermission } from "@/lib/permissions";
 
 interface FinancialReportProps {
   startDate: string;
@@ -42,9 +56,16 @@ function formatPercent(value: number | null | undefined): string {
 
 export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
   const formatCurrency = useCurrency();
+  const { data: session, status: sessionStatus } = useSession();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const canViewCost = Boolean(
+    session?.user?.permissions &&
+      hasPermission(session.user.permissions, Permission.VIEW_PRODUCT_COST)
+  );
+  const skeletonShowCost =
+    sessionStatus === "loading" ? true : canViewCost;
 
   useEffect(() => {
     fetchData();
@@ -65,12 +86,14 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
 
   if (loading) {
     return (
-      <ReportPageSkeleton
-        summaryCards={6}
-        summaryGridClassName="grid-cols-2 md:grid-cols-4"
-        chartCards={2}
-        tables={[{ columns: 5, rows: 8 }]}
-      />
+      <div className="space-y-4">
+        <FinancialOverviewSkeleton showCostMetrics={skeletonShowCost} />
+        <ReportPageSkeleton
+          summaryCards={0}
+          chartCards={skeletonShowCost ? 2 : 1}
+          tables={[{ columns: skeletonShowCost ? 5 : 2, rows: 8 }]}
+        />
+      </div>
     );
   }
 
@@ -111,13 +134,13 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
 
       {/* Charts */}
       <div className="grid gap-4 md:grid-cols-2">
-        <Card className="bg-card">
-          <CardHeader>
-            <CardTitle>
+        <Card className={dashboardSectionCardClass}>
+          <CardHeader className={dashboardSectionCardHeaderClass}>
+            <CardTitle className={dashboardSectionCardTitleClass}>
               {showCostMetrics ? "Monthly Revenue & Cost" : "Monthly Revenue"}
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className={dashboardSectionChartContentClass}>
             <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
               <LineChart data={monthlyBreakdown}>
                 <CartesianGrid
@@ -164,11 +187,13 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
         </Card>
 
         {showCostMetrics && (
-          <Card className="bg-card">
-            <CardHeader>
-              <CardTitle>Monthly Profit</CardTitle>
+          <Card className={dashboardSectionCardClass}>
+            <CardHeader className={dashboardSectionCardHeaderClass}>
+              <CardTitle className={dashboardSectionCardTitleClass}>
+                Monthly Profit
+              </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className={dashboardSectionChartContentClass}>
               <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
                 <BarChart data={monthlyBreakdown}>
                   <CartesianGrid
@@ -212,11 +237,13 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
       </div>
 
       {/* Monthly Breakdown Table */}
-      <Card className="bg-card">
-        <CardHeader>
-          <CardTitle>Monthly Financial Breakdown</CardTitle>
+      <Card className={dashboardSectionCardClass}>
+        <CardHeader className={dashboardSectionCardHeaderPadding}>
+          <CardTitle className={dashboardSectionCardTitleClass}>
+            Monthly Financial Breakdown
+          </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className={dashboardSectionTableContentClass}>
           <Table>
             <TableHeader>
               <TableRow>

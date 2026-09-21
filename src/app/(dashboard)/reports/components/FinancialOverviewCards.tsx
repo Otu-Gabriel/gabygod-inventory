@@ -8,10 +8,21 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import { MixDonutCard } from "@/components/charts/mix-donut-card";
+import {
+  MixDonutCard,
+  mixDonutChartBoxClass,
+  mixDonutMinHeightClass,
+} from "@/components/charts/mix-donut-card";
 import { cn } from "@/lib/utils";
 import type { FinancialSnapshotSummary } from "@/lib/report-snapshot";
 import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  dashboardKpiCardClass,
+  dashboardKpiCardContentClass,
+  dashboardKpiCardHeaderClass,
+} from "@/lib/dashboard-card";
 
 const SALES_SLICE_COLOR = "hsl(25, 95%, 53%)";
 const INSTALLMENT_SLICE_COLOR = "hsl(199, 55%, 38%)";
@@ -27,6 +38,89 @@ interface FinancialOverviewCardsProps {
 function formatPercent(value: number | null | undefined): string {
   if (value == null || Number.isNaN(value)) return "—";
   return `${value.toFixed(2)}%`;
+}
+
+function financialOverviewGridClass(showCostMetrics: boolean) {
+  return showCostMetrics
+    ? "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_rev'_'cost_orders'_'profit_margin'_'inst_inst'] md:[grid-template-areas:'rev_cost_orders_inst'_'rev_profit_margin_inst']"
+    : "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_rev'_'orders_orders'_'inst_inst'] md:[grid-template-areas:'rev_orders_orders_inst'_'rev_orders_orders_inst']";
+}
+
+function MixDonutSkeleton({ className }: { className?: string }) {
+  return (
+    <Card
+      className={cn(
+        dashboardKpiCardClass,
+        mixDonutMinHeightClass,
+        "h-full justify-between overflow-hidden",
+        className
+      )}
+    >
+      <CardHeader className={dashboardKpiCardHeaderClass}>
+        <Skeleton className="h-3 w-24" />
+      </CardHeader>
+      <CardContent
+        className={cn(
+          dashboardKpiCardContentClass,
+          "flex min-h-0 flex-1 flex-col"
+        )}
+      >
+        <Skeleton className="h-5 w-28 sm:h-6" />
+        <Skeleton className="mt-0.5 h-3 w-36" />
+        <div className="mt-auto flex min-h-0 flex-1 items-center gap-2 pt-1">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="space-y-0.5">
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-3 w-16" />
+            </div>
+            <div className="space-y-0.5">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-3 w-14" />
+            </div>
+          </div>
+          <Skeleton className={cn(mixDonutChartBoxClass, "rounded-full")} />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function MetricSkeleton({ className }: { className?: string }) {
+  return (
+    <Card className={cn("flex h-full min-w-0 flex-col bg-card", className)}>
+      <CardHeader className={cn(dashboardKpiCardHeaderClass, "gap-1")}>
+        <Skeleton className="h-3 w-20" />
+        <Skeleton className="h-6 w-6 shrink-0 rounded-md" />
+      </CardHeader>
+      <CardContent className="px-2.5 pb-2 pt-0">
+        <Skeleton className="h-4 w-24 sm:h-5" />
+        <Skeleton className="mt-1 h-3 w-28" />
+      </CardContent>
+    </Card>
+  );
+}
+
+export function FinancialOverviewSkeleton({
+  showCostMetrics = true,
+}: {
+  showCostMetrics?: boolean;
+}) {
+  return (
+    <div className={financialOverviewGridClass(showCostMetrics)} aria-hidden>
+      <MixDonutSkeleton className="[grid-area:rev]" />
+      {showCostMetrics ? (
+        <MetricSkeleton className="[grid-area:cost]" />
+      ) : null}
+      <MetricSkeleton className="[grid-area:orders]" />
+      {showCostMetrics ? (
+        <>
+          <MetricSkeleton className="[grid-area:profit]" />
+          <MetricSkeleton className="[grid-area:margin]" />
+        </>
+      ) : null}
+      <MixDonutSkeleton className="[grid-area:inst]" />
+    </div>
+  );
 }
 
 export function FinancialOverviewCards({
@@ -59,13 +153,7 @@ export function FinancialOverviewCards({
   const receivable = Number(installmentStats.totalInstallmentOutstanding ?? 0);
 
   return (
-    <div
-      className={
-        showCostMetrics
-          ? "grid min-w-0 grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_rev'_'cost_orders'_'profit_margin'_'inst_inst'] md:[grid-template-areas:'rev_cost_orders_inst'_'rev_profit_margin_inst']"
-          : "grid min-w-0 grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_rev'_'orders_orders'_'inst_inst'] md:[grid-template-areas:'rev_orders_orders_inst'_'rev_orders_orders_inst']"
-      }
-    >
+    <div className={financialOverviewGridClass(showCostMetrics)}>
       <MixDonutCard
         className="[grid-area:rev]"
         title="Total Revenue"
@@ -139,7 +227,7 @@ export function FinancialOverviewCards({
             >
               {formatCurrency(grossProfit)}
             </div>
-            <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+            <p className="mt-0.5 flex items-center gap-1 text-[0.6rem] text-muted-foreground sm:text-[0.65rem]">
               {isProfit ? (
                 <TrendingUp
                   className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"

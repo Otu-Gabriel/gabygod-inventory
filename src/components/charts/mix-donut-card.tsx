@@ -20,6 +20,11 @@ export type MixDonutSlice = {
   color?: string;
 };
 
+/** Shared so the finance loading skeleton matches the live pie cards. */
+export const mixDonutMinHeightClass = "min-h-[12rem]";
+export const mixDonutChartBoxClass =
+  "relative h-[7rem] w-[7rem] shrink-0 sm:h-[8rem] sm:w-[8rem]";
+
 const FALLBACK_COLORS = [
   "hsl(38, 92%, 50%)",
   "hsl(211, 90%, 48%)",
@@ -59,7 +64,8 @@ export function MixDonutCard({
     <Card
       className={cn(
         dashboardKpiCardClass,
-        "h-full min-h-[13rem] justify-between overflow-hidden",
+        mixDonutMinHeightClass,
+        "h-full justify-between overflow-hidden",
         className
       )}
     >
@@ -76,33 +82,33 @@ export function MixDonutCard({
       <CardContent
         className={cn(
           dashboardKpiCardContentClass,
-          "flex min-h-0 flex-1 flex-col gap-1"
+          "flex min-h-0 flex-1 flex-col"
         )}
       >
-        <div className={cn(dashboardKpiValueClass, "text-base sm:text-lg")}>
+        <div className={dashboardKpiValueClass}>
           {format(total)}
         </div>
         <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
           {subtitle}
         </p>
-        <div className="mt-auto flex min-h-0 flex-1 items-center gap-3 pt-2">
+        <div className="mt-auto flex min-h-0 flex-1 items-center gap-2 pt-1">
           {hasSlices ? (
-            <ul className="min-w-0 flex-1 space-y-1.5">
+            <ul className="min-w-0 flex-1 space-y-1">
               {chartData.map((row, index) => {
                 const pct = Math.round((row.amount / sum) * 100);
                 return (
                   <li key={row.key} className="flex items-start gap-1.5">
                     <span
-                      className="mt-0.5 h-2 w-2 shrink-0 rounded-full"
+                      className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full"
                       style={{ backgroundColor: sliceColor(row, index) }}
                     />
-                    <div className="min-w-0 leading-tight">
-                      <div className="text-[0.65rem] font-semibold tabular-nums text-foreground">
+                    <div className="flex min-w-0 flex-col leading-tight">
+                      <span className="truncate text-[0.6rem] font-semibold tabular-nums text-foreground sm:text-[0.65rem]">
                         {pct}% {row.label}
-                      </div>
-                      <div className="truncate text-[0.6rem] text-muted-foreground">
+                      </span>
+                      <span className="truncate text-[0.6rem] text-muted-foreground">
                         {format(row.amount)}
-                      </div>
+                      </span>
                     </div>
                   </li>
                 );
@@ -118,7 +124,7 @@ export function MixDonutCard({
               {emptyLabel}
             </p>
           )}
-          <div className="relative h-[7.5rem] w-[7.5rem] shrink-0 sm:h-[8.25rem] sm:w-[8.25rem]">
+          <div className={mixDonutChartBoxClass}>
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -135,7 +141,7 @@ export function MixDonutCard({
                   outerRadius="92%"
                   paddingAngle={hasSlices ? 3 : 0}
                   stroke="hsl(var(--card))"
-                  strokeWidth={3}
+                  strokeWidth={2}
                   startAngle={90}
                   endAngle={-270}
                 >

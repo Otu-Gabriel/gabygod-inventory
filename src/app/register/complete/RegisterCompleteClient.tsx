@@ -28,7 +28,7 @@ export function RegisterCompleteClient() {
         if (data.success) {
           setStatus("success");
           setMessage(
-            "Payment confirmed. Check your email to verify your account, then sign in."
+            "Payment confirmed. An email has been sent to verify your account, then sign in."
           );
         } else {
           setStatus("error");
@@ -58,7 +58,7 @@ export function RegisterCompleteClient() {
               className="w-full"
               onClick={() => router.push("/verify-email")}
             >
-              Verify email
+              Resend verification email
             </Button>
           )}
           {status === "success" && (

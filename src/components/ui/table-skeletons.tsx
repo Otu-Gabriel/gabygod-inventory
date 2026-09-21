@@ -271,7 +271,8 @@ export function ReportPageSkeleton({
   tables?: Array<{ columns: number; rows?: number }>;
 }) {
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Loading report">
+    <div className="space-y-4" aria-busy="true" aria-label="Loading report">
+      {summaryCards > 0 ? (
       <div className={cn("grid gap-4", summaryGridClassName)}>
         {Array.from({ length: summaryCards }).map((_, i) => (
           <Card key={i} className={dashboardKpiCardClass}>
@@ -285,6 +286,7 @@ export function ReportPageSkeleton({
           </Card>
         ))}
       </div>
+      ) : null}
       <div className="grid gap-4 md:grid-cols-2">
         {Array.from({ length: chartCards }).map((_, i) => (
           <Card key={i} className={dashboardSectionCardClass}>

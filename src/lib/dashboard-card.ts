@@ -35,15 +35,15 @@ export const dashboardChartHeight = 168;
 
 /** KPI / metric tiles — aligns with dashboard `StatCard` footprint. */
 export const dashboardKpiCardClass =
-  "flex min-h-[96px] flex-col bg-card border-border/80 shadow-sm";
+  "flex min-h-[80px] flex-col bg-card border-border/80 shadow-sm";
 
 export const dashboardKpiCardHeaderClass =
-  "flex flex-row items-center justify-between space-y-0 px-2.5 pb-0.5 pt-2.5";
+  "flex flex-row items-center justify-between space-y-0 px-2.5 pb-0 pt-2";
 
 export const dashboardKpiCardTitleClass =
   "font-medium leading-tight text-muted-foreground text-[0.6rem] sm:text-[0.65rem]";
 
-export const dashboardKpiCardContentClass = "px-2.5 pb-2.5 pt-0";
+export const dashboardKpiCardContentClass = "px-2.5 pb-2 pt-0";
 
 export const dashboardKpiValueClass =
   "text-sm font-bold tabular-nums tracking-tight text-foreground sm:text-base";
