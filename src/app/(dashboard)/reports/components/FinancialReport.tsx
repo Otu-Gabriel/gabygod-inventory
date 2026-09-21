@@ -24,24 +24,11 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { useCurrency } from "@/hooks/useCurrency";
-import { cn } from "@/lib/utils";
 import { ReportPageSkeleton } from "@/components/ui/table-skeletons";
-import { REPORT_CHART_HEIGHT, reportMetricGridClass } from "@/lib/reports-chart";
-import {
-  Banknote,
-  CircleDollarSign,
-  DollarSign,
-  Hourglass,
-  Percent,
-  Receipt,
-  ShoppingCart,
-  TrendingDown,
-  TrendingUp,
-  Wallet,
-} from "lucide-react";
-import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
+import { REPORT_CHART_HEIGHT } from "@/lib/reports-chart";
 import { fetchReportData } from "./report-fetch";
 import { ReportLoadError } from "./ReportLoadError";
+import { FinancialOverviewCards } from "./FinancialOverviewCards";
 
 interface FinancialReportProps {
   startDate: string;
@@ -79,8 +66,8 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
   if (loading) {
     return (
       <ReportPageSkeleton
-        summaryCards={8}
-        summaryGridClassName="grid-cols-2 lg:grid-cols-4"
+        summaryCards={6}
+        summaryGridClassName="grid-cols-2 md:grid-cols-4"
         chartCards={2}
         tables={[{ columns: 5, rows: 8 }]}
       />
@@ -104,27 +91,6 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
   const summary = data.summary;
   const monthlyBreakdown = data.monthlyBreakdown ?? [];
   const showCostMetrics = data.canViewProductCost === true;
-  const grossProfit = summary.grossProfit ?? 0;
-  const profitMargin = summary.profitMargin ?? 0;
-  const isProfit = showCostMetrics && grossProfit >= 0;
-  const installmentStats = summary.installmentStats ?? {
-    totalInstallmentAmount: 0,
-    totalInstallmentPaid: 0,
-    totalInstallmentOutstanding: 0,
-    installmentCount: 0,
-  };
-  const installmentOrders = Number(installmentStats.installmentCount ?? 0);
-  const installmentRevenue = Number(
-    installmentStats.totalInstallmentAmount ?? 0
-  );
-  const fullPaymentOrders = Number(
-    summary.fullPaymentOrders ??
-      Math.max(0, (summary.totalOrders ?? 0) - installmentOrders)
-  );
-  const fullPaymentRevenue = Number(
-    summary.fullPaymentRevenue ??
-      Math.max(0, (summary.totalRevenue ?? 0) - installmentRevenue)
-  );
 
   return (
     <div className="space-y-4">
@@ -137,133 +103,11 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
           contracts, not a second revenue figure.
         </p>
       )}
-      {/* Summary Cards */}
-      <div className={reportMetricGridClass}>
-        <ReportMetricCard
-          title="Total Revenue"
-          icon={DollarSign}
-          iconClassName="bg-amber-500/15 text-amber-800 dark:bg-amber-500/25 dark:text-amber-200"
-          // description="Contract totals including installments"
-        >
-          <div className={reportMetricValueClass}>
-            {formatCurrency(summary.totalRevenue)}
-          </div>
-          <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
-            Sales {formatCurrency(fullPaymentRevenue)} · Installment{" "}
-            {formatCurrency(installmentRevenue)}
-          </p>
-        </ReportMetricCard>
-        {showCostMetrics && (
-          <>
-            <ReportMetricCard
-              title="Total Cost"
-              icon={Receipt}
-              iconClassName="bg-rose-500/15 text-rose-700 dark:bg-rose-500/25 dark:text-rose-300"
-            >
-              <div className={reportMetricValueClass}>
-                {formatCurrency(summary.totalCost)}
-              </div>
-            </ReportMetricCard>
-            <ReportMetricCard
-              title="Gross Profit"
-              icon={Wallet}
-              iconClassName={
-                isProfit
-                  ? "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
-                  : "bg-red-500/15 text-red-700 dark:bg-red-500/25 dark:text-red-300"
-              }
-            >
-              <div
-                className={cn(
-                  reportMetricValueClass,
-                  isProfit
-                    ? "text-green-600 dark:text-green-400"
-                    : "text-red-600 dark:text-red-400",
-                )}
-              >
-                {formatCurrency(grossProfit)}
-              </div>
-              <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                {isProfit ? (
-                  <TrendingUp
-                    className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                    aria-hidden
-                  />
-                ) : (
-                  <TrendingDown
-                    className="h-3.5 w-3.5 shrink-0 text-red-500 dark:text-red-400"
-                    aria-hidden
-                  />
-                )}
-                {isProfit ? "Above cost line" : "Below cost line"}
-              </p>
-            </ReportMetricCard>
-            <ReportMetricCard
-              title="Profit Margin"
-              icon={Percent}
-              iconClassName={
-                isProfit
-                  ? "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
-                  : "bg-red-500/15 text-red-700 dark:bg-red-500/25 dark:text-red-300"
-              }
-            >
-              <div
-                className={cn(
-                  reportMetricValueClass,
-                  isProfit
-                    ? "text-green-600 dark:text-green-400"
-                    : "text-red-600 dark:text-red-400",
-                )}
-              >
-                {formatPercent(profitMargin)}
-              </div>
-            </ReportMetricCard>
-          </>
-        )}
-        <ReportMetricCard
-          title="Total Orders"
-          icon={ShoppingCart}
-          iconClassName="bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"
-        >
-          <div className={reportMetricValueClass}>
-            {(summary.totalOrders ?? 0).toLocaleString()}
-          </div>
-          <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
-            Sales {fullPaymentOrders.toLocaleString()} · Installment{" "}
-            {installmentOrders.toLocaleString()}
-          </p>
-        </ReportMetricCard>
-        <ReportMetricCard
-          title="Installment Amount"
-          icon={CircleDollarSign}
-          iconClassName="bg-orange-500/15 text-orange-800 dark:bg-orange-500/25 dark:text-orange-200"
-          description="Installment amount out of total revenue"
-        >
-          <div className={reportMetricValueClass}>
-            {formatCurrency(installmentRevenue)}
-          </div>
-        </ReportMetricCard>
-        <ReportMetricCard
-          title="Amount receivable"
-          icon={Hourglass}
-          iconClassName="bg-rose-500/15 text-rose-700 dark:bg-rose-500/25 dark:text-rose-300"
-          description="Outstanding on installment sales"
-        >
-          <div className={reportMetricValueClass}>
-            {formatCurrency(installmentStats.totalInstallmentOutstanding)}
-          </div>
-        </ReportMetricCard>
-        <ReportMetricCard
-          title="Amount collected"
-          icon={Banknote}
-          iconClassName="bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
-          description="Down payments and later collections"
-        >
-          <div className={reportMetricValueClass}>
-            {formatCurrency(installmentStats.totalInstallmentPaid)}
-          </div>
-        </ReportMetricCard>
-      </div>
+      <FinancialOverviewCards
+        summary={summary}
+        showCostMetrics={showCostMetrics}
+        formatCurrency={formatCurrency}
+      />
 
       {/* Charts */}
       <div className="grid gap-4 md:grid-cols-2">

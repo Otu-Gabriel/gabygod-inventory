@@ -124,6 +124,17 @@ export function compareCombinedSnapshots(
     ),
   ];
 
+  const fromInstallmentAmount =
+    from.financialSummary.installmentStats?.totalInstallmentAmount ?? 0;
+  const toInstallmentAmount =
+    to.financialSummary.installmentStats?.totalInstallmentAmount ?? 0;
+  const fromSalesRevenue =
+    from.financialSummary.fullPaymentRevenue ??
+    from.financialSummary.totalRevenue - fromInstallmentAmount;
+  const toSalesRevenue =
+    to.financialSummary.fullPaymentRevenue ??
+    to.financialSummary.totalRevenue - toInstallmentAmount;
+
   const financialDeltas: CombinedMetricDelta[] = [
     metricDelta(
       "financial",
@@ -135,26 +146,18 @@ export function compareCombinedSnapshots(
     ),
     metricDelta(
       "financial",
+      "fullPaymentRevenue",
+      "Sales Revenue",
+      fromSalesRevenue,
+      toSalesRevenue,
+      { isCurrency: true }
+    ),
+    metricDelta(
+      "financial",
       "installmentContractValue",
-      "Installment Contract Value",
+      "Total Installment",
       from.financialSummary.installmentStats?.totalInstallmentAmount,
       to.financialSummary.installmentStats?.totalInstallmentAmount,
-      { isCurrency: true }
-    ),
-    metricDelta(
-      "financial",
-      "installmentCollected",
-      "Installment Collected",
-      from.financialSummary.installmentStats?.totalInstallmentPaid,
-      to.financialSummary.installmentStats?.totalInstallmentPaid,
-      { isCurrency: true }
-    ),
-    metricDelta(
-      "financial",
-      "installmentOutstanding",
-      "Installment Outstanding",
-      from.financialSummary.installmentStats?.totalInstallmentOutstanding,
-      to.financialSummary.installmentStats?.totalInstallmentOutstanding,
       { isCurrency: true }
     ),
   ];
@@ -168,7 +171,22 @@ export function compareCombinedSnapshots(
         from.financialSummary.totalCost,
         to.financialSummary.totalCost,
         { isCurrency: true }
-      ),
+      )
+    );
+  }
+
+  financialDeltas.push(
+    metricDelta(
+      "financial",
+      "totalOrders",
+      "Total Orders",
+      from.financialSummary.totalOrders ?? from.salesSummary.totalOrders,
+      to.financialSummary.totalOrders ?? to.salesSummary.totalOrders
+    )
+  );
+
+  if (from.includeCost && to.includeCost) {
+    financialDeltas.push(
       metricDelta(
         "financial",
         "grossProfit",
@@ -187,6 +205,25 @@ export function compareCombinedSnapshots(
       )
     );
   }
+
+  financialDeltas.push(
+    metricDelta(
+      "financial",
+      "installmentCollected",
+      "Amount Collected",
+      from.financialSummary.installmentStats?.totalInstallmentPaid,
+      to.financialSummary.installmentStats?.totalInstallmentPaid,
+      { isCurrency: true }
+    ),
+    metricDelta(
+      "financial",
+      "installmentOutstanding",
+      "Amount Receivable",
+      from.financialSummary.installmentStats?.totalInstallmentOutstanding,
+      to.financialSummary.installmentStats?.totalInstallmentOutstanding,
+      { isCurrency: true }
+    )
+  );
 
   const inventoryLabels: Record<keyof InventorySnapshotSummary, string> = {
     totalProducts: "Total Products",

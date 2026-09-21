@@ -58,6 +58,16 @@ function buildCombinedExportCsv(snapshot: {
       "Total Revenue",
       financial.totalRevenue,
     ].map(csvEscape).join(","),
+    [
+      "Financial",
+      "Sales Revenue",
+      financial.fullPaymentRevenue ?? "",
+    ].map(csvEscape).join(","),
+    [
+      "Financial",
+      "Total Orders",
+      financial.totalOrders ?? sales.totalOrders,
+    ].map(csvEscape).join(","),
   ];
 
   if (snapshot.includeCost && financial.totalCost != null) {
@@ -90,12 +100,12 @@ function buildCombinedExportCsv(snapshot: {
       ].map(csvEscape).join(","),
       [
         "Financial",
-        "Installment Collected",
+        "Amount Collected",
         financial.installmentStats.totalInstallmentPaid,
       ].map(csvEscape).join(","),
       [
         "Financial",
-        "Installment Outstanding",
+        "Amount Receivable",
         financial.installmentStats.totalInstallmentOutstanding,
       ].map(csvEscape).join(",")
     );

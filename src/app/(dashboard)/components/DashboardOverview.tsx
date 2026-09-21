@@ -6,18 +6,9 @@ import {
   ShoppingCart,
   Wallet,
 } from "lucide-react";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MixDonutCard } from "@/components/charts/mix-donut-card";
 import { useCurrency } from "@/hooks/useCurrency";
 import { cn } from "@/lib/utils";
-import {
-  dashboardKpiCardClass,
-  dashboardKpiCardContentClass,
-  dashboardKpiCardHeaderClass,
-  dashboardKpiCardTitleClass,
-  dashboardKpiSubtextClass,
-  dashboardKpiValueClass,
-} from "@/lib/dashboard-card";
 import { StatCard } from "./StatsCards";
 
 export type DashboardPaymentMixRow = {
@@ -70,146 +61,13 @@ function methodColor(method: string, index: number) {
   return METHOD_COLORS[method] ?? FALLBACK_COLORS[index % FALLBACK_COLORS.length];
 }
 
-function MixDonutCard({
-  title,
-  total,
-  subtitle,
-  methods,
-  emptyLabel,
-  className,
-}: {
-  title: string;
-  total: number;
-  subtitle: string;
-  methods: DashboardPaymentMixRow[];
-  emptyLabel: string;
-  className?: string;
-}) {
-  const formatCurrency = useCurrency();
-  const chartData = methods.filter((row) => row.amount > 0);
-  const sum = chartData.reduce((acc, row) => acc + row.amount, 0);
-  const hasSlices = chartData.length > 0 && sum > 0;
-
-  return (
-    <Card
-      className={cn(
-        dashboardKpiCardClass,
-        "h-full min-h-[13rem] justify-between overflow-hidden",
-        className
-      )}
-    >
-      <CardHeader className={dashboardKpiCardHeaderClass}>
-        <CardTitle
-          className={cn(
-            dashboardKpiCardTitleClass,
-            "min-w-0 flex-1 line-clamp-2 leading-tight"
-          )}
-        >
-          {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent
-        className={cn(
-          dashboardKpiCardContentClass,
-          "flex min-h-0 flex-1 flex-col gap-1"
-        )}
-      >
-        <div className={cn(dashboardKpiValueClass, "text-base sm:text-lg")}>
-          {formatCurrency(total)}
-        </div>
-        <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
-          {subtitle}
-        </p>
-        <div className="mt-auto flex min-h-0 flex-1 items-center gap-3 pt-2">
-          {hasSlices ? (
-            <ul className="min-w-0 flex-1 space-y-1.5">
-              {chartData.map((row, index) => {
-                const pct = Math.round((row.amount / sum) * 100);
-                return (
-                  <li key={row.method} className="flex items-start gap-1.5">
-                    <span
-                      className="mt-0.5 h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: methodColor(row.method, index) }}
-                    />
-                    <div className="min-w-0 leading-tight">
-                      <div className="text-[0.65rem] font-semibold tabular-nums text-foreground">
-                        {pct}% {row.label}
-                      </div>
-                      <div className="truncate text-[0.6rem] text-muted-foreground">
-                        {formatCurrency(row.amount)}
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p
-              className={cn(
-                dashboardKpiSubtextClass,
-                "min-w-0 flex-1 text-muted-foreground"
-              )}
-            >
-              {emptyLabel}
-            </p>
-          )}
-          <div className="relative h-[7.5rem] w-[7.5rem] shrink-0 sm:h-[8.25rem] sm:w-[8.25rem]">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={
-                    hasSlices
-                      ? chartData
-                      : [{ method: "empty", label: emptyLabel, amount: 1 }]
-                  }
-                  dataKey="amount"
-                  nameKey="label"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius="58%"
-                  outerRadius="92%"
-                  paddingAngle={hasSlices ? 3 : 0}
-                  stroke="hsl(var(--card))"
-                  strokeWidth={3}
-                  startAngle={90}
-                  endAngle={-270}
-                >
-                  {(hasSlices
-                    ? chartData
-                    : [{ method: "empty", label: emptyLabel, amount: 1 }]
-                  ).map((row, index) => (
-                    <Cell
-                      key={row.method}
-                      fill={
-                        hasSlices
-                          ? methodColor(row.method, index)
-                          : "hsl(var(--muted))"
-                      }
-                    />
-                  ))}
-                </Pie>
-                {hasSlices ? (
-                  <Tooltip
-                    formatter={(value: number, name: string) => [
-                      formatCurrency(value),
-                      name,
-                    ]}
-                    contentStyle={{
-                      backgroundColor: "hsl(var(--popover))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: "8px",
-                      color: "hsl(var(--popover-foreground))",
-                      fontSize: "0.7rem",
-                    }}
-                  />
-                ) : null}
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
+function mixSlices(rows: DashboardPaymentMixRow[]) {
+  return rows.map((row, index) => ({
+    key: row.method,
+    label: row.label,
+    amount: row.amount,
+    color: methodColor(row.method, index),
+  }));
 }
 
 export function DashboardOverview({
@@ -258,7 +116,7 @@ export function DashboardOverview({
         title="Today's sales by method"
         total={salesTotal}
         subtitle="Cash from full-payment sales today"
-        methods={salesMix}
+        slices={mixSlices(salesMix)}
         emptyLabel="No full-payment collections today"
       />
       {installmentCash ? (
@@ -267,7 +125,7 @@ export function DashboardOverview({
           title="Installment received today"
           total={installmentCash.total}
           subtitle={`Down ${formatCurrency(installmentCash.downPayments)} · Later ${formatCurrency(installmentCash.collections)}`}
-          methods={installmentCash.methods}
+          slices={mixSlices(installmentCash.methods)}
           emptyLabel="No installment cash today"
         />
       ) : null}

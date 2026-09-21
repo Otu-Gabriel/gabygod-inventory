@@ -39,7 +39,7 @@ export function ReportMetricCard({
   children,
 }: ReportMetricCardProps) {
   return (
-    <Card className={cn("min-w-0 bg-card", className)}>
+    <Card className={cn("flex h-full min-w-0 flex-col bg-card", className)}>
       <CardHeader className={cn(dashboardKpiCardHeaderClass, "gap-1 pb-1")}>
         <CardTitle
           className={cn(
