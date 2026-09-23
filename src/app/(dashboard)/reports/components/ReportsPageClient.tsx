@@ -31,11 +31,21 @@ function localYmdToday() {
   return `${year}-${month}-${day}`;
 }
 
-export function ReportsPageClient() {
+export function ReportsPageClient({
+  initialSalesReport,
+  initialStartDate,
+  initialEndDate,
+}: {
+  initialSalesReport?: unknown | null;
+  initialStartDate?: string;
+  initialEndDate?: string;
+} = {}) {
   const { data: session } = useSession();
   const [activeTab, setActiveTab] = useState<ReportType>("sales");
-  const [startDate, setStartDate] = useState(localYmdToday);
-  const [endDate, setEndDate] = useState(localYmdToday);
+  const [startDate, setStartDate] = useState(
+    initialStartDate ?? localYmdToday()
+  );
+  const [endDate, setEndDate] = useState(initialEndDate ?? localYmdToday());
   const [loading, setLoading] = useState(false);
 
   const canExport = session?.user?.permissions &&
@@ -154,7 +164,11 @@ export function ReportsPageClient() {
         </TabsList>
 
         <TabsContent value="sales" className="mt-6">
-          <SalesReport startDate={startDate} endDate={endDate} />
+          <SalesReport
+            startDate={startDate}
+            endDate={endDate}
+            initialData={initialSalesReport}
+          />
         </TabsContent>
 
         <TabsContent value="financial" className="mt-6">

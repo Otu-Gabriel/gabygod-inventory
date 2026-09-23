@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -45,6 +45,7 @@ import {
 interface SalesReportProps {
   startDate: string;
   endDate: string;
+  initialData?: unknown;
 }
 
 // Tooltip styles that work in light and dark mode (Recharts injects defaults that hide text in dark mode)
@@ -102,13 +103,22 @@ function PieChartTooltipContent(props: {
   );
 }
 
-export function SalesReport({ startDate, endDate }: SalesReportProps) {
+export function SalesReport({
+  startDate,
+  endDate,
+  initialData,
+}: SalesReportProps) {
   const formatCurrency = useCurrency();
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<any>(initialData ?? null);
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState<string | null>(null);
+  const skipSeededFetch = useRef(Boolean(initialData));
 
   useEffect(() => {
+    if (skipSeededFetch.current) {
+      skipSeededFetch.current = false;
+      return;
+    }
     fetchData();
   }, [startDate, endDate]);
 

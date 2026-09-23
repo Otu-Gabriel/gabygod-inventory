@@ -10,6 +10,13 @@ import {
   type InventorySnapshotLineData,
   type InventorySnapshotSummary,
 } from "@/lib/inventory-snapshot";
+import {
+  redactFinancialSnapshotSummary,
+  redactInventorySnapshotCategory,
+  redactInventorySnapshotLine,
+  redactInventorySnapshotSummary,
+  viewerMaySeeSnapshotCost,
+} from "@/lib/snapshot-cost-access";
 import { compareInventorySnapshots } from "@/lib/inventory-snapshot-compare";
 import { compareCombinedSnapshots } from "@/lib/combined-snapshot-compare";
 import type {
@@ -45,6 +52,36 @@ type CombinedSide = {
 };
 
 type LoadedSide = InventorySide | CombinedSide | null;
+
+function redactLoadedSide(side: LoadedSide, canViewCost: boolean): LoadedSide {
+  if (!side) return side;
+  if (side.kind === "combined") {
+    const includeCost = viewerMaySeeSnapshotCost(side.includeCost, canViewCost);
+    return {
+      ...side,
+      includeCost,
+      inventorySummary: redactInventorySnapshotSummary(
+        side.inventorySummary,
+        includeCost
+      ),
+      financialSummary:
+        redactFinancialSnapshotSummary(side.financialSummary, includeCost) ??
+        side.financialSummary,
+    };
+  }
+  const includeCost = viewerMaySeeSnapshotCost(side.includeCost, canViewCost);
+  return {
+    ...side,
+    includeCost,
+    summary: redactInventorySnapshotSummary(side.summary, includeCost),
+    categoryBreakdown: side.categoryBreakdown.map((row) =>
+      redactInventorySnapshotCategory(row, includeCost)
+    ),
+    lines: side.lines.map((line) =>
+      redactInventorySnapshotLine(line, includeCost)
+    ),
+  };
+}
 
 async function loadSnapshotSide(
   organizationId: string,
@@ -156,10 +193,20 @@ export async function GET(request: NextRequest) {
       Permission.VIEW_PRODUCT_COST
     );
 
-    const [from, to] = await Promise.all([
+    const [fromRaw, toRaw] = await Promise.all([
       loadSnapshotSide(ctx.organizationId, fromId, includeCostForLive),
       loadSnapshotSide(ctx.organizationId, toId, includeCostForLive),
     ]);
+
+    if (!fromRaw || !toRaw) {
+      return NextResponse.json(
+        { error: "One or both snapshots were not found" },
+        { status: 404 }
+      );
+    }
+
+    const from = redactLoadedSide(fromRaw, includeCostForLive);
+    const to = redactLoadedSide(toRaw, includeCostForLive);
 
     if (!from || !to) {
       return NextResponse.json(
@@ -186,6 +233,19 @@ export async function GET(request: NextRequest) {
         );
       }
       const comparison = compareCombinedSnapshots(from, to);
+      if (!includeCostForLive) {
+        comparison.sections = comparison.sections.map((section) => ({
+          ...section,
+          deltas: section.deltas.filter(
+            (delta) =>
+              delta.key !== "totalCost" &&
+              delta.key !== "grossProfit" &&
+              delta.key !== "profitMargin" &&
+              delta.key !== "totalStockCost" &&
+              delta.key !== "totalStockProfit"
+          ),
+        }));
+      }
       return NextResponse.json({
         compareKind: "combined",
         comparison,
@@ -204,6 +264,12 @@ export async function GET(request: NextRequest) {
     }
 
     const comparison = compareInventorySnapshots(from, to);
+    if (!includeCostForLive) {
+      comparison.summaryDeltas = comparison.summaryDeltas.filter(
+        (delta) =>
+          delta.key !== "totalStockCost" && delta.key !== "totalStockProfit"
+      );
+    }
 
     return NextResponse.json({
       compareKind: "inventory",

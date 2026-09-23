@@ -94,18 +94,35 @@ interface Customer {
   };
 }
 
-export function CustomersTable() {
+export function CustomersTable({
+  initialData,
+}: {
+  initialData?: {
+    customers: Customer[];
+    pagination?: {
+      total?: number;
+      totalPages?: number;
+    };
+  } | null;
+} = {}) {
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
   const confirm = useConfirm();
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const isFirstFetch = useRef(true);
-  const [initialLoading, setInitialLoading] = useState(true);
+  const [customers, setCustomers] = useState<Customer[]>(
+    initialData?.customers ?? []
+  );
+  const isFirstFetch = useRef(!initialData);
+  const skipSeededFetch = useRef(Boolean(initialData));
+  const [initialLoading, setInitialLoading] = useState(!initialData);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(
+    initialData?.pagination?.totalPages || 1
+  );
+  const [totalCount, setTotalCount] = useState(
+    initialData?.pagination?.total || 0
+  );
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -150,6 +167,10 @@ export function CustomersTable() {
   }, [searchInput]);
 
   useEffect(() => {
+    if (skipSeededFetch.current) {
+      skipSeededFetch.current = false;
+      return;
+    }
     fetchCustomers();
   }, [page, pageSize, search, status]);
 

@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { isSmtpConfigured, sendSmtpEmail } from "./email/smtp";
 import { getPlatformSettings } from "./platform-settings";
+import { getAppBaseUrl } from "./app-url";
 import {
   generateSecureToken,
   hashSecureToken,
@@ -13,8 +14,7 @@ export function normalizeEmailAddress(email: string): string {
 }
 
 export function buildEmailVerificationUrl(token: string): string {
-  const base = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
-  return `${base.replace(/\/$/, "")}/api/auth/verify-email?token=${encodeURIComponent(token)}`;
+  return `${getAppBaseUrl()}/api/auth/verify-email?token=${encodeURIComponent(token)}`;
 }
 
 export async function isEmailAddressTaken(
@@ -90,10 +90,14 @@ export async function sendPendingEmailChangeVerification(input: {
   `;
 
   if (!isSmtpConfigured()) {
-    console.warn(
-      "[email-change] SMTP not configured. Confirmation URL:",
-      input.verifyUrl
-    );
+    if (process.env.NODE_ENV === "production") {
+      console.error("[email-change] SMTP is not configured; email was not sent");
+    } else {
+      console.warn(
+        "[email-change] SMTP not configured. Confirmation URL:",
+        input.verifyUrl
+      );
+    }
     return false;
   }
 

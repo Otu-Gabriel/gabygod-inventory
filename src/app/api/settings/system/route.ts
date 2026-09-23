@@ -1,17 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions, hasPermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   AutoSnapshotFrequency,
   Permission,
   ReportSnapshotType,
 } from "@prisma/client";
-import { clearSettingsCache, getOrganizationSettings } from "@/lib/settings";
+import {
+  clearSettingsCache,
+  getOrganizationSettings,
+  toPublicSystemSettings,
+} from "@/lib/settings";
 import { getPlatformSettings } from "@/lib/platform-settings";
 import { isMidnightEndWindowTime } from "@/lib/daily-summary-time";
 import { DateTime } from "luxon";
-import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { requireTenantSession, TenantAccessError, getSessionContext } from "@/lib/tenant";
 import { isSafeExternalAssetUrl } from "@/lib/safe-external-url";
 
 const AUTO_SNAPSHOT_FREQUENCIES = new Set<string>(
@@ -22,34 +25,56 @@ const AUTO_SNAPSHOT_TYPES = new Set<string>(Object.values(ReportSnapshotType));
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+async function publicPlatformBranding() {
+  const platform = await getPlatformSettings();
+  return {
+    companyName: platform.platformName,
+    logoUrl: null,
+    faviconUrl: null,
+    currency: "NGN",
+    dateFormat: "MM/DD/YYYY",
+    timeFormat: "12h",
+    language: "en",
+  };
+}
+
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
+    const sessionCtx = await getSessionContext();
 
-    if (session?.user?.organizationId) {
-      const settings = await getOrganizationSettings(session.user.organizationId);
-      const full = await prisma.organizationSettings.findUnique({
-        where: { organizationId: session.user.organizationId },
-      });
-      return NextResponse.json(full ?? settings, {
+    if (!sessionCtx?.session || sessionCtx.isPlatformAdmin) {
+      return NextResponse.json(await publicPlatformBranding(), {
         headers: { "Cache-Control": "no-store, max-age=0" },
       });
     }
 
-    const platform = await getPlatformSettings();
-    return NextResponse.json(
-      {
-        companyName: platform.platformName,
-        logoUrl: null,
-        faviconUrl: null,
-        currency: "NGN",
-        dateFormat: "MM/DD/YYYY",
-        timeFormat: "12h",
-        language: "en",
-      },
-      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    const ctx = await requireTenantSession({
+      allowExpiredSubscription: true,
+    });
+    const settings = await getOrganizationSettings(ctx.organizationId);
+    const canManage = hasPermission(
+      ctx.session.user.permissions,
+      Permission.MANAGE_SYSTEM_SETTINGS
     );
+    const canViewSettings = hasPermission(
+      ctx.session.user.permissions,
+      Permission.VIEW_SETTINGS
+    );
+    const payload =
+      canManage || canViewSettings
+        ? settings
+        : toPublicSystemSettings(settings);
+
+    return NextResponse.json(payload, {
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
   } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status }
+      );
+    }
     console.error("Error fetching system settings:", error);
     return NextResponse.json(
       { error: "Failed to fetch system settings" },

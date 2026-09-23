@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
-import { hasPermission } from "@/lib/auth";
+import { canViewEmployeeCompensation, hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +31,16 @@ export async function GET(
         { error: "Employee not found" },
         { status: 404 }
       );
+    }
+
+    if (
+      !canViewEmployeeCompensation(
+        ctx.session.user.permissions,
+        ctx.userRole
+      )
+    ) {
+      const { salary: _salary, ...rest } = employee;
+      return NextResponse.json(rest);
     }
 
     return NextResponse.json(employee);

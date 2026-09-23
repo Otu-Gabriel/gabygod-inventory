@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useSession } from "next-auth/react";
@@ -36,15 +37,18 @@ const UserPreferencesContext = createContext<UserPreferencesContextValue | null>
 
 export function UserPreferencesProvider({
   children,
+  initialAppearance,
 }: {
   children: React.ReactNode;
+  initialAppearance?: UserAppearancePreferences | null;
 }) {
   const { data: session, status } = useSession();
   const { setTheme } = useTheme();
   const [preferences, setPreferences] = useState<UserAppearancePreferences>(
-    getDefaultAppearancePreferences()
+    initialAppearance ?? getDefaultAppearancePreferences()
   );
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialAppearance);
+  const skipSeededFetch = useRef(Boolean(initialAppearance));
 
   const applyPreferences = useCallback(
     (next: UserAppearancePreferences) => {
@@ -83,6 +87,17 @@ export function UserPreferencesProvider({
   useEffect(() => {
     if (status === "loading") return;
 
+    if (skipSeededFetch.current) {
+      skipSeededFetch.current = false;
+      if (status === "unauthenticated") {
+        applyPreferences(getDefaultAppearancePreferences());
+      } else if (initialAppearance) {
+        applyPreferences(initialAppearance);
+      }
+      setLoading(false);
+      return;
+    }
+
     if (status === "unauthenticated") {
       applyPreferences(getDefaultAppearancePreferences());
       setLoading(false);
@@ -90,7 +105,7 @@ export function UserPreferencesProvider({
     }
 
     void refreshPreferences();
-  }, [applyPreferences, refreshPreferences, status]);
+  }, [applyPreferences, initialAppearance, refreshPreferences, status]);
 
   const updatePreferences = useCallback(
     async (patch: Partial<UserAppearancePreferences>) => {

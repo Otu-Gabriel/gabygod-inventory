@@ -28,12 +28,15 @@ export const RATE_LIMITS = {
 } as const satisfies Record<string, RateLimitConfig>;
 
 function pruneStore(now: number) {
-  if (store.size <= 5000) return;
   for (const key of Array.from(store.keys())) {
     const entry = store.get(key);
     if (entry && now >= entry.resetAt) {
       store.delete(key);
     }
+  }
+  if (store.size > 5000) {
+    const extras = Array.from(store.keys()).slice(0, store.size - 5000);
+    for (const key of extras) store.delete(key);
   }
 }
 
@@ -62,6 +65,74 @@ export function checkRateLimit(
   return { allowed: true };
 }
 
+function upstashConfigured() {
+  return Boolean(
+    process.env.UPSTASH_REDIS_REST_URL?.trim() &&
+      process.env.UPSTASH_REDIS_REST_TOKEN?.trim()
+  );
+}
+
+async function checkUpstashRateLimit(
+  key: string,
+  config: RateLimitConfig
+): Promise<RateLimitResult> {
+  const base = process.env.UPSTASH_REDIS_REST_URL!.replace(/\/$/, "");
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN!;
+  const redisKey = `rl:${key}`;
+  const windowSec = Math.max(1, Math.ceil(config.windowMs / 1000));
+
+  const response = await fetch(`${base}/pipeline`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify([
+      ["INCR", redisKey],
+      ["EXPIRE", redisKey, windowSec, "NX"],
+    ]),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error(`Upstash rate limit HTTP ${response.status}`);
+  }
+
+  const payload = (await response.json()) as Array<{ result?: unknown }> | {
+    result?: Array<{ result?: unknown }>;
+  };
+  const rows = Array.isArray(payload) ? payload : payload.result;
+  const count = Number(rows?.[0]?.result ?? 0);
+
+  if (!Number.isFinite(count) || count <= 0) {
+    throw new Error("Upstash rate limit returned an invalid count");
+  }
+
+  if (count > config.max) {
+    return {
+      allowed: false,
+      retryAfterSeconds: windowSec,
+    };
+  }
+
+  return { allowed: true };
+}
+
+export async function checkRateLimitAsync(
+  key: string,
+  config: RateLimitConfig
+): Promise<RateLimitResult> {
+  if (upstashConfigured()) {
+    try {
+      return await checkUpstashRateLimit(key, config);
+    } catch {
+      console.error("Upstash rate limit unavailable; using in-memory fallback");
+    }
+  }
+
+  return checkRateLimit(key, config);
+}
+
 export function getClientIp(request: NextRequest): string {
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
@@ -85,15 +156,15 @@ export function rateLimitResponse(retryAfterSeconds: number) {
   );
 }
 
-export function enforceRateLimit(
+export async function enforceRateLimit(
   request: NextRequest,
   bucket: string,
   config: RateLimitConfig,
   suffix?: string
-): NextResponse | null {
+): Promise<NextResponse | null> {
   const ip = getClientIp(request);
   const key = suffix ? `${bucket}:${ip}:${suffix}` : `${bucket}:${ip}`;
-  const result = checkRateLimit(key, config);
+  const result = await checkRateLimitAsync(key, config);
   if (!result.allowed) {
     return rateLimitResponse(result.retryAfterSeconds ?? 60);
   }

@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   DEFAULT_THEME_PREFERENCE,
@@ -12,6 +10,7 @@ import {
   UI_FONT_SCALE_MIN,
   type UserAppearancePreferences,
 } from "@/lib/user-preferences";
+import { getSessionContext } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,13 +27,13 @@ function toAppearanceResponse(user: {
 
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
+    const ctx = await getSessionContext();
+    if (!ctx?.session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const user = await prisma.user.findUnique({
-      where: { id: session.user.id },
+      where: { id: ctx.userId },
       select: { uiFontScale: true, themePreference: true },
     });
 
@@ -56,8 +55,8 @@ export async function GET() {
 
 export async function PUT(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
+    const ctx = await getSessionContext();
+    if (!ctx?.session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -84,7 +83,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const user = await prisma.user.update({
-      where: { id: session.user.id },
+      where: { id: ctx.userId },
       data: {
         ...(uiFontScale !== undefined && { uiFontScale: Number(uiFontScale) }),
         ...(themePreference !== undefined && { themePreference }),

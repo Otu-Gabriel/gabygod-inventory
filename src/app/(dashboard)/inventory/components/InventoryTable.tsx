@@ -114,6 +114,14 @@ type StockBreakdown =
 interface InventoryTableProps {
   canViewProductCost: boolean;
   canEditProductCost: boolean;
+  initialData?: {
+    products: Product[];
+    pagination?: {
+      total?: number;
+      totalPages?: number;
+    };
+    categories?: string[];
+  } | null;
 }
 
 const STOCK_PART_CHIP = [
@@ -199,6 +207,7 @@ function StockDisplayCell({ product }: { product: Product }) {
 export function InventoryTable({
   canViewProductCost,
   canEditProductCost,
+  initialData,
 }: InventoryTableProps) {
   const getBaseVariationPrice = (product: Product) => {
     if (!Array.isArray(product.variations) || product.variations.length === 0) {
@@ -211,21 +220,31 @@ export function InventoryTable({
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
   const confirm = useConfirm();
-  const [products, setProducts] = useState<Product[]>([]);
-  const isFirstFetch = useRef(true);
-  const [initialLoading, setInitialLoading] = useState(true);
+  const [products, setProducts] = useState<Product[]>(
+    initialData?.products ?? []
+  );
+  const isFirstFetch = useRef(!initialData);
+  const skipSeededProducts = useRef(Boolean(initialData));
+  const skipSeededCategories = useRef(Array.isArray(initialData?.categories));
+  const [initialLoading, setInitialLoading] = useState(!initialData);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(
+    initialData?.pagination?.totalPages || 1
+  );
+  const [totalCount, setTotalCount] = useState(
+    initialData?.pagination?.total || 0
+  );
   /** What the user types (instant). */
   const [searchInput, setSearchInput] = useState("");
   /** Debounced value used for API & export. */
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
   const [stockStatus, setStockStatus] = useState("all");
-  const [categories, setCategories] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[]>(
+    initialData?.categories ?? []
+  );
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -316,10 +335,18 @@ export function InventoryTable({
   }, []);
 
   useEffect(() => {
+    if (skipSeededProducts.current) {
+      skipSeededProducts.current = false;
+      return;
+    }
     fetchProducts();
   }, [fetchProducts]);
 
   useEffect(() => {
+    if (skipSeededCategories.current) {
+      skipSeededCategories.current = false;
+      return;
+    }
     fetchCategories();
   }, [fetchCategories]);
 

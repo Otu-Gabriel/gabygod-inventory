@@ -13,12 +13,21 @@ interface InventoryTableWithAddButtonProps {
   canCreate: boolean;
   canViewProductCost: boolean;
   canEditProductCost: boolean;
+  initialData?: {
+    products: unknown[];
+    pagination?: {
+      total?: number;
+      totalPages?: number;
+    };
+    categories?: string[];
+  } | null;
 }
 
 export function InventoryTableWithAddButton({
   canCreate,
   canViewProductCost,
   canEditProductCost,
+  initialData,
 }: InventoryTableWithAddButtonProps) {
   const refreshTable = () => {
     (
@@ -52,6 +61,7 @@ export function InventoryTableWithAddButton({
       <InventoryTable
         canViewProductCost={canViewProductCost}
         canEditProductCost={canEditProductCost}
+        initialData={initialData as never}
       />
     </>
   );

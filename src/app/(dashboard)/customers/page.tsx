@@ -5,6 +5,16 @@ import { hasPermission } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { CustomersTable } from "./components/CustomersTable";
 import { CustomerStatisticsCards } from "./components/CustomerStatisticsCards";
+import { DEFAULT_PAGE_SIZE } from "@/lib/api-pagination";
+import { fetchWithSessionCookies } from "@/lib/rsc-session-fetch";
+
+type CustomersListPayload = {
+  customers: unknown[];
+  pagination?: {
+    total?: number;
+    totalPages?: number;
+  };
+};
 
 export default async function CustomersPage() {
   const session = await getServerSession(authOptions);
@@ -15,6 +25,10 @@ export default async function CustomersPage() {
   ) {
     redirect("/");
   }
+
+  const initialCustomers = await fetchWithSessionCookies<CustomersListPayload>(
+    `/api/customers?page=1&limit=${DEFAULT_PAGE_SIZE}`
+  );
 
   return (
     <div className="space-y-4">
@@ -27,8 +41,7 @@ export default async function CustomersPage() {
         </p>
       </div>
       <CustomerStatisticsCards />
-      <CustomersTable />
+      <CustomersTable initialData={initialCustomers as never} />
     </div>
   );
 }
-

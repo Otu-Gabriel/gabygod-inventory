@@ -5,18 +5,27 @@ import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/sonner";
 import { UserPreferencesProvider } from "@/contexts/UserPreferencesContext";
 import { SystemSettingsProvider } from "@/contexts/SystemSettingsContext";
+import type { UserAppearancePreferences } from "@/lib/user-preferences";
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({
+  children,
+  initialSettings,
+  initialAppearance,
+}: {
+  children: React.ReactNode;
+  initialSettings?: Record<string, unknown> | null;
+  initialAppearance?: UserAppearancePreferences | null;
+}) {
   return (
     <ThemeProvider
       attribute="class"
-      defaultTheme="light"
+      defaultTheme={initialAppearance?.themePreference ?? "system"}
       enableSystem
       disableTransitionOnChange
     >
       <SessionProvider>
-        <SystemSettingsProvider>
-          <UserPreferencesProvider>
+        <SystemSettingsProvider initialSettings={initialSettings}>
+          <UserPreferencesProvider initialAppearance={initialAppearance}>
             {children}
             <Toaster />
           </UserPreferencesProvider>
@@ -25,4 +34,3 @@ export function Providers({ children }: { children: React.ReactNode }) {
     </ThemeProvider>
   );
 }
-

@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { registerOrganization } from "@/lib/registration";
-
+import { registerOrganization, CouponValidationError } from "@/lib/registration";
 import { validatePassword } from "@/lib/password-policy";
-
 import { getPlatformSettings } from "@/lib/platform-settings";
-
 import { prisma } from "@/lib/prisma";
-
 import { RegistrationMode } from "@prisma/client";
 import {
   generatePaymentReference,
@@ -18,6 +14,10 @@ import { getEnabledRegistrationModes } from "@/lib/registration-modes";
 import { sendUserVerificationEmail } from "@/lib/email-verification";
 import { generateSubscriptionVerifyToken } from "@/lib/subscription-verify-token";
 import { enforceRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { getAppBaseUrl } from "@/lib/app-url";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function GET() {
 
@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
 
   try {
 
-    const limited = enforceRateLimit(request, "auth:register", RATE_LIMITS.register);
+    const limited = await enforceRateLimit(request, "auth:register", RATE_LIMITS.register);
     if (limited) return limited;
 
     const body = await request.json();
@@ -198,7 +198,7 @@ export async function POST(request: NextRequest) {
 
 
 
-      const callbackUrl = `${process.env.NEXTAUTH_URL}/register/complete?reference=${encodeURIComponent(reference)}&token=${encodeURIComponent(verifyToken)}`;
+      const callbackUrl = `${getAppBaseUrl()}/register/complete?reference=${encodeURIComponent(reference)}&token=${encodeURIComponent(verifyToken)}`;
 
       const paystack = await initializeTransaction({
 
@@ -259,7 +259,6 @@ export async function POST(request: NextRequest) {
         verificationEmailSent,
         authorizationUrl: paystack.authorization_url,
         reference,
-        organizationId: result.organizationId,
       });
     }
 
@@ -268,7 +267,6 @@ export async function POST(request: NextRequest) {
       requiresPayment: false,
       requiresEmailVerification: true,
       verificationEmailSent,
-      organizationId: result.organizationId,
       subscriptionStatus: result.subscriptionStatus,
       trialEndsAt: result.trialEndsAt,
       message:
@@ -276,9 +274,24 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
+    if (error instanceof CouponValidationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     const message =
       error instanceof Error ? error.message : "Registration failed";
-    return NextResponse.json({ error: message }, { status: 400 });
+    const publicMessages = new Set([
+      "Registration is currently closed",
+      "Please select a subscription plan",
+    ]);
+    console.error("Registration error:", error);
+    return NextResponse.json(
+      {
+        error: publicMessages.has(message)
+          ? message
+          : "Registration could not be completed. Check your details and try again.",
+      },
+      { status: 400 }
+    );
   }
 
 }

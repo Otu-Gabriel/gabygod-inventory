@@ -17,96 +17,79 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
-
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const totalCustomers = await prisma.customer.count({
-      where: { organizationId: orgId },
-    });
-
-    const activeCustomers = await prisma.customer.count({
-      where: { organizationId: orgId, status: "active" },
-    });
-
-    const newCustomersThisMonth = await prisma.customer.count({
-      where: {
-        organizationId: orgId,
-        createdAt: {
-          gte: startOfMonth,
+    const [
+      totalCustomers,
+      activeCustomers,
+      newCustomersThisMonth,
+      topSpend,
+      pendingCustomerSales,
+    ] = await Promise.all([
+      prisma.customer.count({ where: { organizationId: orgId } }),
+      prisma.customer.count({
+        where: { organizationId: orgId, status: "active" },
+      }),
+      prisma.customer.count({
+        where: {
+          organizationId: orgId,
+          createdAt: { gte: startOfMonth },
         },
-      },
-    });
-
-    const topCustomers = await prisma.customer.findMany({
-      where: { organizationId: orgId },
-      include: {
-        sales: {
-          select: {
-            totalAmount: true,
-          },
+      }),
+      prisma.sale.groupBy({
+        by: ["customerId"],
+        where: {
+          organizationId: orgId,
+          customerId: { not: null },
         },
-      },
-      take: 10,
-    });
-
-    const customersWithTotal = topCustomers.map((customer) => ({
-      id: customer.id,
-      name: customer.name,
-      totalSpent: customer.sales.reduce(
-        (sum, sale) => sum + sale.totalAmount,
-        0
-      ),
-      totalSales: customer.sales.length,
-    }));
-
-    customersWithTotal.sort((a, b) => b.totalSpent - a.totalSpent);
-
-    // Get customers with pending payments
-    const customersWithPendingPayments = await prisma.customer.findMany({
-      where: { organizationId: orgId },
-      include: {
-        sales: {
-          include: {
-            installmentPlan: {
-              include: {
-                payments: true,
-              },
+        _sum: { totalAmount: true },
+        _count: { id: true },
+        orderBy: { _sum: { totalAmount: "desc" } },
+        take: 5,
+      }),
+      prisma.sale.findMany({
+        where: {
+          organizationId: orgId,
+          customerId: { not: null },
+          installmentPlan: {
+            payments: {
+              some: { status: { in: ["pending", "overdue"] } },
             },
           },
         },
-      },
-    });
+        select: { customerId: true },
+        distinct: ["customerId"],
+      }),
+    ]);
 
-    const customersWithPayments = customersWithPendingPayments
-      .map((customer) => {
-        const pendingAmount = customer.sales
-          .flatMap((sale) => sale.installmentPlan?.payments || [])
-          .filter(
-            (payment) =>
-              payment.status === "pending" || payment.status === "overdue"
-          )
-          .reduce(
-            (sum, payment) => sum + (payment.amount - payment.paidAmount),
-            0
-          );
+    const topIds = topSpend
+      .map((row) => row.customerId)
+      .filter((id): id is string => Boolean(id));
+    const topPeople =
+      topIds.length === 0
+        ? []
+        : await prisma.customer.findMany({
+            where: { organizationId: orgId, id: { in: topIds } },
+            select: { id: true, name: true },
+          });
+    const nameById = new Map(topPeople.map((c) => [c.id, c.name]));
 
-        return {
-          id: customer.id,
-          name: customer.name,
-          pendingAmount,
-        };
-      })
-      .filter((c) => c.pendingAmount > 0)
-      .sort((a, b) => b.pendingAmount - a.pendingAmount)
-      .slice(0, 10);
+    const topCustomers = topSpend
+      .filter((row) => row.customerId)
+      .map((row) => ({
+        id: row.customerId as string,
+        name: nameById.get(row.customerId as string) ?? "Customer",
+        totalSpent: row._sum.totalAmount ?? 0,
+        totalSales: row._count.id,
+      }));
 
     return NextResponse.json({
       totalCustomers,
       activeCustomers,
       newCustomersThisMonth,
-      topCustomers: customersWithTotal.slice(0, 5),
-      customersWithPendingPayments: customersWithPayments.length,
+      topCustomers,
+      customersWithPendingPayments: pendingCustomerSales.length,
     });
   } catch (error) {
     if (error instanceof TenantAccessError) {
@@ -119,11 +102,3 @@ export async function GET(request: NextRequest) {
     );
   }
 }
-
-
-
-
-
-
-
-

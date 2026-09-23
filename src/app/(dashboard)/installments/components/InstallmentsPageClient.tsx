@@ -18,7 +18,17 @@ import {
 import { Search, X } from "lucide-react";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 
-export function InstallmentsPageClient() {
+export function InstallmentsPageClient({
+  initialPlans,
+}: {
+  initialPlans?: {
+    plans: unknown[];
+    pagination?: {
+      total?: number;
+      totalPages?: number;
+    };
+  } | null;
+} = {}) {
   const statisticsCardsRef = useRef<InstallmentStatisticsCardsRef>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -96,6 +106,7 @@ export function InstallmentsPageClient() {
       <InstallmentsTable
         filters={filters}
         onDataChanged={() => statisticsCardsRef.current?.refresh()}
+        initialData={initialPlans as never}
       />
     </div>
   );

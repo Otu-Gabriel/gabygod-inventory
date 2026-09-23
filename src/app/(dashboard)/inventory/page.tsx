@@ -4,6 +4,20 @@ import { authOptions } from "@/lib/auth";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { DEFAULT_PAGE_SIZE } from "@/lib/api-pagination";
+import { fetchWithSessionCookies } from "@/lib/rsc-session-fetch";
+
+type InventoryListPayload = {
+  products: unknown[];
+  pagination?: {
+    total?: number;
+    totalPages?: number;
+  };
+};
+
+type CategoriesPayload = {
+  categories?: Array<{ name: string }>;
+};
 
 export default async function InventoryPage() {
   const session = await getServerSession(authOptions);
@@ -28,11 +42,28 @@ export default async function InventoryPage() {
     Permission.EDIT_PRODUCT_COST
   );
 
+  const [productsPayload, categoriesPayload] = await Promise.all([
+    fetchWithSessionCookies<InventoryListPayload>(
+      `/api/inventory?page=1&limit=${DEFAULT_PAGE_SIZE}`
+    ),
+    fetchWithSessionCookies<CategoriesPayload>("/api/categories?limit=1000"),
+  ]);
+
+  const initialData = productsPayload
+    ? {
+        ...productsPayload,
+        categories: (categoriesPayload?.categories || []).map(
+          (item) => item.name
+        ),
+      }
+    : null;
+
   return (
     <InventoryTableWithAddButton
       canCreate={canCreate}
       canViewProductCost={canViewProductCost}
       canEditProductCost={canEditProductCost}
+      initialData={initialData}
     />
   );
 }

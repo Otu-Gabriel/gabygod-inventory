@@ -3,10 +3,11 @@ import {
   resendVerificationEmail,
   verifyEmailWithToken,
 } from "@/lib/email-verification";
+import { getAppBaseUrl } from "@/lib/app-url";
 import { enforceRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export async function GET(request: NextRequest) {
-  const limited = enforceRateLimit(
+  const limited = await enforceRateLimit(
     request,
     "auth:verify-email",
     RATE_LIMITS.verifyEmail
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
   if (limited) return limited;
 
   const token = request.nextUrl.searchParams.get("token");
-  const base = process.env.NEXTAUTH_URL ?? request.nextUrl.origin;
+  const base = getAppBaseUrl();
 
   if (!token) {
     return NextResponse.redirect(`${base}/verify-email?error=missing_token`);
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });
     }
 
-    const limited = enforceRateLimit(
+    const limited = await enforceRateLimit(
       request,
       "auth:verify-email-resend",
       RATE_LIMITS.verifyEmail,

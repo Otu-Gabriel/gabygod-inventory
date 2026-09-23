@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Permission } from "@prisma/client";
-import { hasPermission } from "@/lib/auth";
+import { canViewEmployeeCompensation, hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { requireLimit } from "@/lib/entitlements";
@@ -152,8 +152,12 @@ export async function GET(request: NextRequest) {
           ? employeeSales.sort((a, b) => b.totalRevenue - a.totalRevenue)[0]
           : null;
 
+        const canViewSalary = canViewEmployeeCompensation(
+          ctx.session.user.permissions,
+          ctx.userRole
+        );
+
         const mappedEmployees = employees.map((e) => {
-          // Ensure all fields are properly mapped
           return {
             id: e.id,
             name: e.name || "",
@@ -161,7 +165,7 @@ export async function GET(request: NextRequest) {
             phone: e.phone || null,
             position: e.position || "",
             department: e.department || null,
-            salary: e.salary || null,
+            salary: canViewSalary ? e.salary || null : null,
             status: e.status || "active",
             hireDate: e.hireDate,
             address: e.address || null,

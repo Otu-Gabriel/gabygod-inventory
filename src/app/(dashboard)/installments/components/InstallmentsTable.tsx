@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Table,
   TableBody,
@@ -77,17 +77,35 @@ interface InstallmentsTableProps {
     status: string;
   };
   onDataChanged?: () => void;
+  initialData?: {
+    plans: InstallmentPlan[];
+    pagination?: {
+      total?: number;
+      totalPages?: number;
+    };
+  } | null;
 }
 
-export function InstallmentsTable({ filters, onDataChanged }: InstallmentsTableProps) {
+export function InstallmentsTable({
+  filters,
+  onDataChanged,
+  initialData,
+}: InstallmentsTableProps) {
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
-  const [plans, setPlans] = useState<InstallmentPlan[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [plans, setPlans] = useState<InstallmentPlan[]>(
+    initialData?.plans ?? []
+  );
+  const [loading, setLoading] = useState(!initialData);
+  const skipSeededFetch = useRef(Boolean(initialData));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(
+    initialData?.pagination?.totalPages || 1
+  );
+  const [totalCount, setTotalCount] = useState(
+    initialData?.pagination?.total || 0
+  );
   const [selectedPlan, setSelectedPlan] = useState<InstallmentPlan | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
@@ -98,6 +116,10 @@ export function InstallmentsTable({ filters, onDataChanged }: InstallmentsTableP
     hasPermission(session.user.permissions, Permission.RECORD_PAYMENTS);
 
   useEffect(() => {
+    if (skipSeededFetch.current) {
+      skipSeededFetch.current = false;
+      return;
+    }
     fetchPlans();
   }, [page, pageSize, filters]);
 

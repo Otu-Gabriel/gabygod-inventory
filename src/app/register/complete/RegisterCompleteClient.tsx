@@ -21,8 +21,11 @@ export function RegisterCompleteClient() {
       return;
     }
 
-    const params = new URLSearchParams({ reference, token });
-    fetch(`/api/billing/verify?${params.toString()}`)
+    fetch("/api/billing/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reference, token }),
+    })
       .then((r) => r.json())
       .then((data) => {
         if (data.success) {

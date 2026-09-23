@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
-  const limited = enforceRateLimit(
+  const limited = await enforceRateLimit(
     request,
     "auth:reset-password",
     RATE_LIMITS.resetPassword
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const limited = enforceRateLimit(
+    const limited = await enforceRateLimit(
       request,
       "auth:reset-password",
       RATE_LIMITS.resetPassword

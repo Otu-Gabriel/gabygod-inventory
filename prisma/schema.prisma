@@ -6,8 +6,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum Permission {
@@ -223,6 +224,7 @@ model SubscriptionPayment {
   updatedAt          DateTime     @updatedAt
 
   @@index([organizationId])
+  @@index([organizationId, createdAt])
   @@index([status])
   @@index([verifyToken])
 }
@@ -326,6 +328,7 @@ model Customer {
   sales          Sale[]
 
   @@index([organizationId])
+  @@index([organizationId, createdAt])
   @@index([email])
   @@index([phone])
   @@index([name])
@@ -357,6 +360,7 @@ model Sale {
 
   @@unique([organizationId, saleNumber])
   @@index([organizationId])
+  @@index([organizationId, saleDate])
   @@index([customerId])
   @@index([userId])
   @@index([saleDate])
@@ -584,6 +588,7 @@ model AuditLog {
   createdAt      DateTime     @default(now())
 
   @@index([organizationId])
+  @@index([organizationId, createdAt])
   @@index([userId])
   @@index([action])
   @@index([entity])

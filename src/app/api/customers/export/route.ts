@@ -37,33 +37,44 @@ export async function GET(request: NextRequest) {
       where.status = status;
     }
 
-    const customers = await prisma.customer.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      include: {
-        _count: {
-          select: { sales: true },
+    const EXPORT_ROW_CAP = 5000;
+    const [customers, spendRows] = await Promise.all([
+      prisma.customer.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        take: EXPORT_ROW_CAP,
+        include: {
+          _count: {
+            select: { sales: true },
+          },
         },
-      },
-    });
+      }),
+      prisma.sale.groupBy({
+        by: ["customerId"],
+        where: { organizationId: orgId, customerId: { not: null } },
+        _sum: { totalAmount: true },
+        _count: { id: true },
+      }),
+    ]);
 
-    // Calculate statistics for each customer
-    const customersWithStats = await Promise.all(
-      customers.map(async (customer) => {
-        const sales = await prisma.sale.findMany({
-          where: { customerId: customer.id, organizationId: orgId },
-          select: { totalAmount: true },
-        });
-
-        const totalSpent = sales.reduce((sum, sale) => sum + sale.totalAmount, 0);
-
-        return {
-          ...customer,
-          totalSales: sales.length,
-          totalSpent,
-        };
-      })
+    const spendByCustomer = new Map(
+      spendRows
+        .filter((row) => row.customerId)
+        .map((row) => [
+          row.customerId as string,
+          {
+            totalSpent: row._sum.totalAmount ?? 0,
+            totalSales: row._count.id,
+          },
+        ])
     );
+
+    const customersWithStats = customers.map((customer) => ({
+      ...customer,
+      totalSales:
+        spendByCustomer.get(customer.id)?.totalSales ?? customer._count.sales,
+      totalSpent: spendByCustomer.get(customer.id)?.totalSpent ?? 0,
+    }));
 
     // Generate CSV
     const headers = [

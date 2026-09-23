@@ -81,10 +81,10 @@ export async function sendUserVerificationEmail(input: {
     return { sent: true, verifyUrl };
   }
 
-  console.warn(
-    "[email-verification] SMTP not configured. Verification URL:",
-    verifyUrl
-  );
+  console.warn("[email-verification] SMTP not configured. Email was not sent.");
+  if (process.env.NODE_ENV !== "production") {
+    console.warn("[email-verification] Verification URL:", verifyUrl);
+  }
   return { sent: false, verifyUrl };
 }
 

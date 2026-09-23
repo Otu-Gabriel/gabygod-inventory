@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { timingSafeStringEqual } from "@/lib/timing-safe";
 
 const PAYSTACK_BASE = "https://api.paystack.co";
 
@@ -111,7 +112,7 @@ export function verifyPaystackWebhookSignature(
   const secret = getSecretKey();
   if (!signature) return false;
   const hash = crypto.createHmac("sha512", secret).update(rawBody).digest("hex");
-  return hash === signature;
+  return timingSafeStringEqual(hash, signature);
 }
 
 export function generatePaymentReference(prefix = "gabygod"): string {

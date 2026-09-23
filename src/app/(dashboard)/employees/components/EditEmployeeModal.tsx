@@ -102,7 +102,11 @@ export function EditEmployeeModal({
           phone: formData.phone || null,
           position: formData.position,
           department: formData.department || null,
-          salary: formData.salary ? parseFloat(formData.salary) : null,
+          ...(employee.salary !== undefined
+            ? {
+                salary: formData.salary ? parseFloat(formData.salary) : null,
+              }
+            : {}),
           address: formData.address || null,
           status: formData.status,
         }),

@@ -16,12 +16,19 @@ export function BillingCompleteClient() {
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
 
   useEffect(() => {
-    if (!reference || !token) {
+    if (!reference) {
       setStatus("error");
       return;
     }
-    const params = new URLSearchParams({ reference, token });
-    fetch(`/api/billing/verify?${params.toString()}`)
+
+    fetch("/api/billing/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        reference,
+        ...(token ? { token } : {}),
+      }),
+    })
       .then((r) => r.json())
       .then(async (data) => {
         if (data.success) {

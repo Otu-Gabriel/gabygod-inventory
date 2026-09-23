@@ -7,6 +7,7 @@ import {
   platformSettingsDefaults,
 } from "@/lib/platform-settings";
 import { SYSTEM_NAME } from "@/lib/branding";
+import { loadClientBootstrap } from "@/lib/client-bootstrap";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -24,21 +25,26 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const fontPercent = 90;
+  const bootstrap = await loadClientBootstrap();
 
   return (
     <html
       lang="en"
       suppressHydrationWarning
-      style={{ fontSize: `${fontPercent}%` }}
+      style={{ fontSize: `${bootstrap.appearance.uiFontScale}%` }}
     >
       <body className={inter.className}>
-        <Providers>{children}</Providers>
+        <Providers
+          initialSettings={bootstrap.settings}
+          initialAppearance={bootstrap.appearance}
+        >
+          {children}
+        </Providers>
       </body>
     </html>
   );

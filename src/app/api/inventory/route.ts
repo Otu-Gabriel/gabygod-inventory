@@ -20,6 +20,7 @@ import {
   productCategoryInclude,
   withLiveProductCategory,
 } from "@/lib/product-category";
+import { parsePageLimit } from "@/lib/api-pagination";
 
 function mapRawInventoryRow(p: {
   id: string;
@@ -84,13 +85,11 @@ export async function GET(request: NextRequest) {
     );
 
     const searchParams = request.nextUrl.searchParams;
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "10");
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePageLimit(searchParams);
     const fields = searchParams.get("fields") || "";
 
     if (fields === "lite") {
-      const liteLimit = Math.min(Math.max(limit || 1000, 1), 2000);
+      const liteLimit = Math.min(Math.max(limit || 200, 1), 500);
       const liteProducts = await prisma.product.findMany({
         where: { organizationId: orgId },
         select: { id: true, name: true },

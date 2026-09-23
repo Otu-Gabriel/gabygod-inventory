@@ -4,18 +4,14 @@ import { verifyTransaction } from "@/lib/paystack";
 import { applySuccessfulSubscriptionPayment } from "@/lib/subscription-payment";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { timingSafeEqual } from "crypto";
+import { timingSafeStringEqual } from "@/lib/timing-safe";
 import { enforceRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 function tokensMatch(provided: string, expected: string): boolean {
-  try {
-    const a = Buffer.from(provided);
-    const b = Buffer.from(expected);
-    if (a.length !== b.length) return false;
-    return timingSafeEqual(a, b);
-  } catch {
-    return false;
-  }
+  return timingSafeStringEqual(provided, expected);
 }
 
 async function assertCanVerifyPayment(
@@ -42,8 +38,45 @@ async function assertCanVerifyPayment(
   );
 }
 
+async function verifyPayment(reference: string, token: string | null) {
+  const payment = await prisma.subscriptionPayment.findUnique({
+    where: { paystackReference: reference },
+    include: { organization: true },
+  });
+
+  if (!payment) {
+    return NextResponse.json({ error: "Payment not found" }, { status: 404 });
+  }
+
+  const authError = await assertCanVerifyPayment(
+    payment.organizationId,
+    payment.verifyToken,
+    token
+  );
+  if (authError) return authError;
+
+  if (payment.status === "success") {
+    return NextResponse.json({ success: true, status: "success" });
+  }
+
+  const verified = await verifyTransaction(reference);
+  if (verified.status !== "success") {
+    return NextResponse.json(
+      { success: false, status: verified.status },
+      { status: 400 }
+    );
+  }
+
+  await applySuccessfulSubscriptionPayment(payment, {
+    paystackCustomerCode: verified.customer?.customer_code,
+    paidAt: verified.paid_at ? new Date(verified.paid_at) : new Date(),
+  });
+
+  return NextResponse.json({ success: true, status: "success" });
+}
+
 export async function GET(request: NextRequest) {
-  const limited = enforceRateLimit(
+  const limited = await enforceRateLimit(
     request,
     "billing:verify",
     RATE_LIMITS.billingVerify
@@ -58,42 +91,46 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const payment = await prisma.subscriptionPayment.findUnique({
-      where: { paystackReference: reference },
-      include: { organization: true },
-    });
-
-    if (!payment) {
-      return NextResponse.json({ error: "Payment not found" }, { status: 404 });
-    }
-
-    const authError = await assertCanVerifyPayment(
-      payment.organizationId,
-      payment.verifyToken,
-      token
-    );
-    if (authError) return authError;
-
-    if (payment.status === "success") {
-      return NextResponse.json({ success: true, status: "success" });
-    }
-
-    const verified = await verifyTransaction(reference);
-    if (verified.status !== "success") {
-      return NextResponse.json(
-        { success: false, status: verified.status },
-        { status: 400 }
-      );
-    }
-
-    await applySuccessfulSubscriptionPayment(payment, {
-      paystackCustomerCode: verified.customer?.customer_code,
-      paidAt: verified.paid_at ? new Date(verified.paid_at) : new Date(),
-    });
-
-    return NextResponse.json({ success: true, status: "success" });
+    return await verifyPayment(reference, token);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Verification failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("Billing verification error:", error);
+    return NextResponse.json(
+      { error: "Verification failed" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const limited = await enforceRateLimit(
+    request,
+    "billing:verify",
+    RATE_LIMITS.billingVerify
+  );
+  if (limited) return limited;
+
+  try {
+    const body = (await request.json().catch(() => null)) as {
+      reference?: unknown;
+      token?: unknown;
+    } | null;
+    const reference =
+      typeof body?.reference === "string" ? body.reference.trim() : "";
+    const token =
+      typeof body?.token === "string" && body.token.trim()
+        ? body.token.trim()
+        : null;
+
+    if (!reference) {
+      return NextResponse.json({ error: "Reference required" }, { status: 400 });
+    }
+
+    return await verifyPayment(reference, token);
+  } catch (error) {
+    console.error("Billing verification error:", error);
+    return NextResponse.json(
+      { error: "Verification failed" },
+      { status: 500 }
+    );
   }
 }

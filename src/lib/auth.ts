@@ -20,6 +20,7 @@ export {
   hasPermission,
   hasAnyPermission,
   hasPlatformPermission,
+  canViewEmployeeCompensation,
 } from "./permissions";
 
 export const authOptions: NextAuthOptions = {
@@ -119,25 +120,41 @@ export const authOptions: NextAuthOptions = {
         token.emailVerified = Boolean(user.emailVerified);
       }
 
-      if (
-        token.organizationId &&
-        token.userKind === UserKind.TENANT_USER &&
-        (trigger === "update" || !user)
-      ) {
-        const org = await prisma.organization.findUnique({
-          where: { id: token.organizationId as string },
+      if (token.id && (trigger === "update" || !user)) {
+        const fresh = await prisma.user.findUnique({
+          where: { id: token.id as string },
           select: {
-            subscriptionStatus: true,
-            subscriptionEndsAt: true,
-            trialEndsAt: true,
-            name: true,
+            role: true,
+            permissions: true,
+            platformPermissions: true,
+            emailVerifiedAt: true,
+            organizationId: true,
+            userKind: true,
+            organization: {
+              select: {
+                subscriptionStatus: true,
+                subscriptionEndsAt: true,
+                trialEndsAt: true,
+                name: true,
+              },
+            },
           },
         });
-        if (org) {
-          token.subscriptionStatus = org.subscriptionStatus;
-          token.subscriptionEndsAt = org.subscriptionEndsAt?.toISOString() ?? null;
-          token.trialEndsAt = org.trialEndsAt?.toISOString() ?? null;
-          token.organizationName = org.name;
+        if (fresh) {
+          token.role = fresh.role;
+          token.permissions = fresh.permissions;
+          token.platformPermissions = fresh.platformPermissions;
+          token.userKind = fresh.userKind;
+          token.organizationId = fresh.organizationId ?? null;
+          token.emailVerified = isEmailVerified(fresh);
+          if (fresh.organization) {
+            token.subscriptionStatus = fresh.organization.subscriptionStatus;
+            token.subscriptionEndsAt =
+              fresh.organization.subscriptionEndsAt?.toISOString() ?? null;
+            token.trialEndsAt =
+              fresh.organization.trialEndsAt?.toISOString() ?? null;
+            token.organizationName = fresh.organization.name;
+          }
         }
       }
 
@@ -167,8 +184,25 @@ export const authOptions: NextAuthOptions = {
   pages: {
     signIn: "/login",
   },
+  useSecureCookies: process.env.NODE_ENV === "production",
   session: {
     strategy: "jwt",
+    maxAge: 7 * 24 * 60 * 60,
+    updateAge: 24 * 60 * 60,
+  },
+  cookies: {
+    sessionToken: {
+      name:
+        process.env.NODE_ENV === "production"
+          ? "__Secure-next-auth.session-token"
+          : "next-auth.session-token",
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: process.env.NODE_ENV === "production",
+      },
+    },
   },
   secret: process.env.NEXTAUTH_SECRET,
 };

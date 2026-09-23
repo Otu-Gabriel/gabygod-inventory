@@ -20,7 +20,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
 
 export async function POST(req: NextRequest, context: RouteContext) {
   if (isCredentialsSignIn(req.nextUrl.pathname)) {
-    const limited = enforceRateLimit(req, "auth:login", RATE_LIMITS.login);
+    const limited = await enforceRateLimit(req, "auth:login", RATE_LIMITS.login);
     if (limited) return limited;
   }
 

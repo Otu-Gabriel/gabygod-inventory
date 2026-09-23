@@ -7,7 +7,12 @@ import {
   createInventorySnapshot,
   userCanCreateSnapshot,
   userCanViewSnapshots,
+  type InventorySnapshotSummary,
 } from "@/lib/inventory-snapshot";
+import {
+  redactInventorySnapshotSummary,
+  viewerMaySeeSnapshotCost,
+} from "@/lib/snapshot-cost-access";
 import { createCombinedSnapshot } from "@/lib/report-snapshot";
 import {
   defaultCombinedSnapshotName,
@@ -41,14 +46,32 @@ export async function GET() {
         summary: true,
         salesSummary: true,
         createdBy: {
-          select: { id: true, name: true, email: true },
+          select: { id: true, name: true },
         },
         _count: { select: { lines: true } },
       },
     });
 
+    const canViewCost = hasPermission(
+      permissions,
+      Permission.VIEW_PRODUCT_COST
+    );
+
     return NextResponse.json({
-      snapshots,
+      snapshots: snapshots.map((snapshot) => {
+        const includeCost = viewerMaySeeSnapshotCost(
+          snapshot.includeCost,
+          canViewCost
+        );
+        return {
+          ...snapshot,
+          includeCost,
+          summary: redactInventorySnapshotSummary(
+            snapshot.summary as unknown as InventorySnapshotSummary,
+            includeCost
+          ),
+        };
+      }),
       canCreate: userCanCreateSnapshot(permissions),
       canDelete:
         permissions.includes(Permission.FULL_ACCESS) ||

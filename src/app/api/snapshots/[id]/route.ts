@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ReportSnapshotType } from "@prisma/client";
+import { Permission, ReportSnapshotType } from "@prisma/client";
+import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import {
@@ -14,6 +15,13 @@ import type {
   SalesSnapshotSummary,
 } from "@/lib/report-snapshot";
 import { parseSnapshotPaginationParams } from "@/lib/snapshot-pagination";
+import {
+  redactFinancialSnapshotSummary,
+  redactInventorySnapshotCategory,
+  redactInventorySnapshotLine,
+  redactInventorySnapshotSummary,
+  viewerMaySeeSnapshotCost,
+} from "@/lib/snapshot-cost-access";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -75,8 +83,13 @@ function serializeSnapshot(
     lines: InventorySnapshotLineData[];
     categoryBreakdownTotal: number;
     linesTotal: number;
+    canViewCost: boolean;
   }
 ) {
+  const canViewCost = viewerMaySeeSnapshotCost(
+    snapshot.includeCost,
+    options.canViewCost
+  );
   return {
     id: snapshot.id,
     name: snapshot.name,
@@ -87,16 +100,28 @@ function serializeSnapshot(
     periodStart: snapshot.periodStart?.toISOString() ?? null,
     periodEnd: snapshot.periodEnd?.toISOString() ?? null,
     periodLabel: snapshot.periodLabel,
-    includeCost: snapshot.includeCost,
-    summary: snapshot.summary as unknown as InventorySnapshotSummary,
-    categoryBreakdown: options.categoryBreakdown,
+    includeCost: canViewCost,
+    summary: redactInventorySnapshotSummary(
+      snapshot.summary as InventorySnapshotSummary,
+      canViewCost
+    ),
+    categoryBreakdown: options.categoryBreakdown.map((row) =>
+      redactInventorySnapshotCategory(row, canViewCost)
+    ),
     categoryBreakdownTotal: options.categoryBreakdownTotal,
-    lines: options.lines,
+    lines: options.lines.map((line) =>
+      redactInventorySnapshotLine(line, canViewCost)
+    ),
     linesTotal: options.linesTotal,
     salesSummary: snapshot.salesSummary as SalesSnapshotSummary | null,
-    financialSummary:
+    financialSummary: redactFinancialSnapshotSummary(
       snapshot.financialSummary as FinancialSnapshotSummary | null,
-    createdBy: snapshot.createdBy,
+      canViewCost
+    ),
+    createdBy: {
+      id: snapshot.createdBy.id,
+      name: snapshot.createdBy.name,
+    },
   };
 }
 
@@ -151,12 +176,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
           })
         : [];
 
+    const canViewCost = hasPermission(
+      permissions,
+      Permission.VIEW_PRODUCT_COST
+    );
+
     return NextResponse.json({
       snapshot: serializeSnapshot(snapshot, {
         categoryBreakdown,
         lines: lineRows.map(serializeLine),
         categoryBreakdownTotal,
         linesTotal,
+        canViewCost,
       }),
       canDelete: userCanDeleteSnapshot(permissions),
     });

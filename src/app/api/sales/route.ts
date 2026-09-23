@@ -17,6 +17,7 @@ import {
   summarizeSalePaymentMethod,
 } from "@/lib/sale-payments";
 import { saleStatusDeductsStock } from "@/lib/installment-plan-sync";
+import { parsePageLimit } from "@/lib/api-pagination";
 import { redactSaleForClient } from "@/lib/product-cost-access";
 import { checkLimit } from "@/lib/entitlements";
 import { allocateNextSaleNumber } from "@/lib/sale-number";
@@ -47,9 +48,7 @@ export async function GET(request: NextRequest) {
     );
 
     const searchParams = request.nextUrl.searchParams;
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = Math.max(1, parseInt(searchParams.get("limit") || "10"));
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePageLimit(searchParams);
     const search = searchParams.get("search") || "";
     const status = searchParams.get("status") || "";
     const productId = searchParams.get("productId") || "";
@@ -142,7 +141,6 @@ export async function GET(request: NextRequest) {
           user: {
             select: {
               name: true,
-              email: true,
             },
           },
           installmentPlan: {

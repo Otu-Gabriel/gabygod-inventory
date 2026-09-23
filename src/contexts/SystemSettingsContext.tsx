@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useSession } from "next-auth/react";
@@ -87,12 +88,17 @@ const SystemSettingsContext = createContext<SystemSettingsContextValue | null>(
 
 export function SystemSettingsProvider({
   children,
+  initialSettings,
 }: {
   children: React.ReactNode;
+  initialSettings?: Record<string, unknown> | null;
 }) {
   const { data: session, status } = useSession();
-  const [settings, setSettings] = useState<SystemSettings | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [settings, setSettings] = useState<SystemSettings | null>(
+    initialSettings ? normalizeSystemSettings(initialSettings) : null
+  );
+  const [loading, setLoading] = useState(!initialSettings);
+  const skipSeededFetch = useRef(Boolean(initialSettings));
 
   const fetchSettings = useCallback(async () => {
     try {
@@ -110,6 +116,11 @@ export function SystemSettingsProvider({
 
   useEffect(() => {
     if (status === "loading") return;
+    if (skipSeededFetch.current) {
+      skipSeededFetch.current = false;
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     void fetchSettings();
   }, [status, session?.user?.organizationId, fetchSettings]);

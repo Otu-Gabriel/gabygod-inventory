@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 import { isSmtpConfigured, sendSmtpEmail } from "./email/smtp";
 import { getPlatformSettings } from "./platform-settings";
+import { getAppBaseUrl } from "./app-url";
 import { validatePassword } from "./password-policy";
 import { auditLogger } from "./audit";
 import {
@@ -13,8 +14,7 @@ import {
 const RESET_TTL_MS = 60 * 60 * 1000;
 
 function buildResetUrl(token: string): string {
-  const base = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
-  return `${base.replace(/\/$/, "")}/reset-password?token=${encodeURIComponent(token)}`;
+  return `${getAppBaseUrl()}/reset-password?token=${encodeURIComponent(token)}`;
 }
 
 export async function issuePasswordResetToken(userId: string): Promise<string> {
@@ -80,10 +80,10 @@ export async function sendPasswordResetEmail(input: {
     return { sent: true, resetUrl };
   }
 
-  console.warn(
-    "[password-reset] SMTP not configured. Reset URL:",
-    resetUrl
-  );
+  console.warn("[password-reset] SMTP not configured. Email was not sent.");
+  if (process.env.NODE_ENV !== "production") {
+    console.warn("[password-reset] Reset URL:", resetUrl);
+  }
   return { sent: false, resetUrl };
 }
 

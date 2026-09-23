@@ -94,6 +94,29 @@ export async function getOrganizationSettings(organizationId: string) {
   }
 }
 
+const PUBLIC_SETTING_KEYS = [
+  "companyName",
+  "logoUrl",
+  "faviconUrl",
+  "businessAddress",
+  "businessPhone",
+  "currency",
+  "dateFormat",
+  "timeFormat",
+  "language",
+  "showReceiptDiscount",
+] as const;
+
+export function toPublicSystemSettings(
+  settings: Awaited<ReturnType<typeof getOrganizationSettings>>
+) {
+  const out: Record<string, unknown> = {};
+  for (const key of PUBLIC_SETTING_KEYS) {
+    out[key] = settings[key];
+  }
+  return out;
+}
+
 export function clearSettingsCache(organizationId?: string) {
   if (organizationId) {
     cache.delete(organizationId);

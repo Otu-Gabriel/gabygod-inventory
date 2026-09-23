@@ -51,13 +51,28 @@ export async function GET(
       include: {
         items: {
           include: {
-            product: true,
+                product: {
+                  select: {
+                    id: true,
+                    name: true,
+                    sku: true,
+                    cost: true,
+                    stock: true,
+                    minStock: true,
+                    price: true,
+                    unit: true,
+                    variations: true,
+                    category: true,
+                    brandId: true,
+                    imageUrl: true,
+                    baseUnit: true,
+                  },
+                },
           },
         },
         user: {
           select: {
             name: true,
-            email: true,
           },
         },
         installmentPlan: {
@@ -127,7 +142,23 @@ export async function PUT(
       include: {
         items: {
           include: {
-            product: true,
+                product: {
+                  select: {
+                    id: true,
+                    name: true,
+                    sku: true,
+                    cost: true,
+                    stock: true,
+                    minStock: true,
+                    price: true,
+                    unit: true,
+                    variations: true,
+                    category: true,
+                    brandId: true,
+                    imageUrl: true,
+                    baseUnit: true,
+                  },
+                },
           },
         },
         installmentPlan: {

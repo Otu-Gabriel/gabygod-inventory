@@ -1,4 +1,4 @@
-import { Permission, PlatformPermission } from "@prisma/client";
+import { Permission, PlatformPermission, Role } from "@prisma/client";
 
 export function hasPermission(
   userPermissions: Permission[],
@@ -18,6 +18,16 @@ export function hasAnyPermission(
     return true;
   }
   return requiredPermissions.some((perm) => userPermissions.includes(perm));
+}
+
+export function canViewEmployeeCompensation(
+  userPermissions: Permission[],
+  role?: Role
+): boolean {
+  return (
+    hasPermission(userPermissions, Permission.FULL_ACCESS) ||
+    role === Role.ADMIN
+  );
 }
 
 export function hasPlatformPermission(

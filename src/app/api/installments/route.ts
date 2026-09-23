@@ -3,6 +3,8 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { redactSaleForClient } from "@/lib/product-cost-access";
+import { parsePageLimit } from "@/lib/api-pagination";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -17,24 +19,25 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
+    const canViewCost = hasPermission(
+      ctx.session.user.permissions,
+      Permission.VIEW_PRODUCT_COST
+    );
 
     const searchParams = request.nextUrl.searchParams;
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "10");
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePageLimit(searchParams);
     const search = searchParams.get("search") || "";
     const status = searchParams.get("status") || "";
 
-    // Build where clause
-    const where: any = {
+    const where: Record<string, unknown> = {
       sale: {
         organizationId: orgId,
         ...(search && {
           OR: [
-            { customerName: { contains: search, mode: "insensitive" as any } },
-            { saleNumber: { contains: search, mode: "insensitive" as any } },
-            { customerEmail: { contains: search, mode: "insensitive" as any } },
-            { customerPhone: { contains: search, mode: "insensitive" as any } },
+            { customerName: { contains: search, mode: "insensitive" as const } },
+            { saleNumber: { contains: search, mode: "insensitive" as const } },
+            { customerEmail: { contains: search, mode: "insensitive" as const } },
+            { customerPhone: { contains: search, mode: "insensitive" as const } },
           ],
         }),
       },
@@ -52,18 +55,15 @@ export async function GET(request: NextRequest) {
         orderBy: { createdAt: "desc" },
         include: {
           sale: {
-            include: {
-              items: {
-                include: {
-                  product: true,
-                },
-              },
-              user: {
-                select: {
-                  name: true,
-                  email: true,
-                },
-              },
+            select: {
+              id: true,
+              saleNumber: true,
+              customerName: true,
+              customerEmail: true,
+              customerPhone: true,
+              totalAmount: true,
+              saleDate: true,
+              status: true,
             },
           },
           payments: {
@@ -74,7 +74,6 @@ export async function GET(request: NextRequest) {
       prisma.installmentPlan.count({ where }),
     ]);
 
-    // Calculate payment statistics for each plan
     const plansWithStats = plans.map((plan) => {
       const installmentPaid = plan.payments.reduce(
         (sum, payment) => sum + payment.paidAmount,
@@ -91,6 +90,10 @@ export async function GET(request: NextRequest) {
 
       return {
         ...plan,
+        sale: redactSaleForClient(
+          plan.sale as unknown as Record<string, unknown>,
+          canViewCost
+        ),
         statistics: {
           totalPaid,
           remainingAmount: plan.totalAmount - totalPaid,
@@ -122,4 +125,3 @@ export async function GET(request: NextRequest) {
     );
   }
 }
-

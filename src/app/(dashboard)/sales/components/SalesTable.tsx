@@ -101,6 +101,14 @@ interface SalesTableProps {
   /** Show “Add Sale” next to the table title (refreshes list + stats via onSaleCreated). */
   canCreate?: boolean;
   onSaleCreated?: () => void;
+  initialData?: {
+    sales: Sale[];
+    pagination?: {
+      page?: number;
+      total?: number;
+      totalPages?: number;
+    };
+  } | null;
 }
 
 export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
@@ -110,18 +118,23 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
       onSaleChanged,
       canCreate = false,
       onSaleCreated,
+      initialData,
     },
     ref
   ) => {
     const formatCurrency = useCurrency();
     const { data: session } = useSession();
     const confirm = useConfirm();
-    const [sales, setSales] = useState<Sale[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [sales, setSales] = useState<Sale[]>(initialData?.sales ?? []);
+    const [loading, setLoading] = useState(!initialData);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
-    const [totalPages, setTotalPages] = useState(1);
-    const [totalCount, setTotalCount] = useState(0);
+    const [totalPages, setTotalPages] = useState(
+      initialData?.pagination?.totalPages || 1
+    );
+    const [totalCount, setTotalCount] = useState(
+      initialData?.pagination?.total || 0
+    );
     const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [editOpen, setEditOpen] = useState(false);
@@ -141,8 +154,13 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
         hasPermission(session.user.permissions, Permission.FULL_ACCESS));
 
     const highlightClearTimer = useRef<number | null>(null);
+    const skipSeededFetch = useRef(Boolean(initialData));
 
     useEffect(() => {
+      if (skipSeededFetch.current) {
+        skipSeededFetch.current = false;
+        return;
+      }
       fetchSales();
     }, [page, pageSize, filters]);
 

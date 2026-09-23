@@ -6,7 +6,7 @@ import {
 import { enforceRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export async function GET(request: NextRequest) {
-  const limited = enforceRateLimit(request, "auth:coupon", RATE_LIMITS.couponCheck);
+  const limited = await enforceRateLimit(request, "auth:coupon", RATE_LIMITS.couponCheck);
   if (limited) return limited;
 
   const code = request.nextUrl.searchParams.get("code") ?? "";

@@ -173,8 +173,12 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     const safeName = snapshot.name.replace(/[^\w\-]+/g, "-").slice(0, 40);
     const dateStamp = snapshot.capturedAt.toISOString().slice(0, 10);
 
+    const includeCost =
+      snapshot.includeCost &&
+      hasPermission(permissions, Permission.VIEW_PRODUCT_COST);
+
     if (snapshot.snapshotType === ReportSnapshotType.COMBINED) {
-      const csv = buildCombinedExportCsv(snapshot);
+      const csv = buildCombinedExportCsv({ ...snapshot, includeCost });
       const filename = `business-snapshot-${safeName}-${dateStamp}.csv`;
 
       return new NextResponse(csv, {
@@ -184,10 +188,6 @@ export async function GET(_request: NextRequest, context: RouteContext) {
         },
       });
     }
-
-    const includeCost =
-      snapshot.includeCost &&
-      hasPermission(permissions, Permission.VIEW_PRODUCT_COST);
 
     const headers = [
       "Product Name",

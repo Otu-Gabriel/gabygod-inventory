@@ -1,10 +1,20 @@
 import { SalesPageClient } from "./components/SalesPageClient";
-import { Filters } from "./components/Filters";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { DEFAULT_PAGE_SIZE } from "@/lib/api-pagination";
+import { fetchWithSessionCookies } from "@/lib/rsc-session-fetch";
+
+type SalesListPayload = {
+  sales: unknown[];
+  pagination?: {
+    page?: number;
+    total?: number;
+    totalPages?: number;
+  };
+};
 
 export default async function SalesPage() {
   const session = await getServerSession(authOptions);
@@ -21,10 +31,13 @@ export default async function SalesPage() {
     Permission.CREATE_SALES
   );
 
+  const initialSales = await fetchWithSessionCookies<SalesListPayload>(
+    `/api/sales?page=1&limit=${DEFAULT_PAGE_SIZE}`
+  );
+
   return (
     <div className="space-y-4">
-      <SalesPageClient canCreate={canCreate} />
+      <SalesPageClient canCreate={canCreate} initialSales={initialSales} />
     </div>
   );
 }
-

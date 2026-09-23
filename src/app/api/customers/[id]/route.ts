@@ -23,35 +23,8 @@ export async function GET(
 
     const orgId = ctx.organizationId;
 
-    const customer = await prisma.customer.findFirst({ where: { id: id, organizationId: orgId },
-      include: {
-        sales: {
-          include: {
-            items: {
-              include: {
-                product: true,
-              },
-            },
-            user: {
-              select: {
-                name: true,
-                email: true,
-              },
-            },
-            installmentPlan: {
-              include: {
-                payments: true,
-              },
-            },
-          },
-          orderBy: {
-            saleDate: "desc",
-          },
-        },
-        _count: {
-          select: { sales: true },
-        },
-      },
+    const customer = await prisma.customer.findFirst({
+      where: { id, organizationId: orgId },
     });
 
     if (!customer) {
@@ -61,40 +34,73 @@ export async function GET(
       );
     }
 
-    // Calculate comprehensive statistics
-    const sales = customer.sales;
-    const totalSpent = sales.reduce((sum, sale) => sum + sale.totalAmount, 0);
-    const averageOrderValue = sales.length > 0 ? totalSpent / sales.length : 0;
-    const lastPurchaseDate =
-      sales.length > 0
-        ? sales.sort((a, b) => b.saleDate.getTime() - a.saleDate.getTime())[0]
-            .saleDate
-        : null;
-    const firstPurchaseDate =
-      sales.length > 0
-        ? sales.sort((a, b) => a.saleDate.getTime() - b.saleDate.getTime())[0]
-            .saleDate
-        : null;
+    const saleWhere = { customerId: id, organizationId: orgId };
 
-    // Active installments
-    const activeInstallments = sales.filter(
-      (sale) => sale.installmentPlan && sale.installmentPlan.status === "active"
-    ).length;
+    const [sales, salesCount, spentAgg, dateAgg, activeInstallments, pendingRows] =
+      await Promise.all([
+        prisma.sale.findMany({
+          where: saleWhere,
+          orderBy: { saleDate: "desc" },
+          take: 100,
+          include: {
+            items: {
+              include: {
+                product: { select: { id: true, name: true } },
+              },
+            },
+            user: { select: { name: true } },
+            installmentPlan: {
+              include: {
+                payments: {
+                  select: {
+                    id: true,
+                    status: true,
+                    amount: true,
+                    paidAmount: true,
+                    dueDate: true,
+                    installmentNumber: true,
+                  },
+                },
+              },
+            },
+          },
+        }),
+        prisma.sale.count({ where: saleWhere }),
+        prisma.sale.aggregate({
+          where: saleWhere,
+          _sum: { totalAmount: true },
+        }),
+        prisma.sale.aggregate({
+          where: saleWhere,
+          _min: { saleDate: true },
+          _max: { saleDate: true },
+        }),
+        prisma.installmentPlan.count({
+          where: { status: "active", sale: saleWhere },
+        }),
+        prisma.installmentPayment.aggregate({
+          where: {
+            status: { in: ["pending", "overdue"] },
+            installmentPlan: { sale: saleWhere },
+          },
+          _sum: { amount: true, paidAmount: true },
+        }),
+      ]);
 
-    // Total pending payments
-    const pendingPayments = sales
-      .flatMap((sale) => sale.installmentPlan?.payments || [])
-      .filter((payment) => payment.status === "pending" || payment.status === "overdue")
-      .reduce((sum, payment) => sum + (payment.amount - payment.paidAmount), 0);
+    const totalSpent = spentAgg._sum.totalAmount ?? 0;
+    const pendingPayments =
+      (pendingRows._sum.amount ?? 0) - (pendingRows._sum.paidAmount ?? 0);
 
     return NextResponse.json({
       ...customer,
+      sales,
+      _count: { sales: salesCount },
       statistics: {
-        totalSales: sales.length,
+        totalSales: salesCount,
         totalSpent,
-        averageOrderValue,
-        lastPurchaseDate,
-        firstPurchaseDate,
+        averageOrderValue: salesCount > 0 ? totalSpent / salesCount : 0,
+        lastPurchaseDate: dateAgg._max.saleDate,
+        firstPurchaseDate: dateAgg._min.saleDate,
         activeInstallments,
         pendingPayments,
       },

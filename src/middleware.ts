@@ -7,7 +7,6 @@ const IDLE_MS = 2 * 60 * 60 * 1000;
 
 const ACTIVITY_COOKIE = "gabygod-last-active";
 
-/** End NextAuth session without visiting the default /api/auth/signout confirmation page. */
 function clearNextAuthCookies(req: NextRequest, res: NextResponse) {
   for (const { name } of req.cookies.getAll()) {
     if (name.includes("next-auth")) {
@@ -29,7 +28,7 @@ function activityCookieOptions() {
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  if (pathname.startsWith("/api/auth")) {
+  if (pathname.startsWith("/api/auth") || pathname === "/api/health") {
     return NextResponse.next();
   }
 
@@ -43,6 +42,9 @@ export async function middleware(req: NextRequest) {
 
   const secret = process.env.NEXTAUTH_SECRET;
   if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      return new NextResponse("Server misconfigured", { status: 500 });
+    }
     return NextResponse.next();
   }
 
@@ -62,6 +64,15 @@ export async function middleware(req: NextRequest) {
   if (raw) {
     const lastMs = parseInt(raw, 10);
     if (Number.isFinite(lastMs) && now - lastMs > IDLE_MS) {
+    if (pathname.startsWith("/api/")) {
+        const idleRes = NextResponse.json(
+          { error: "Session expired due to inactivity" },
+          { status: 401 }
+        );
+        idleRes.cookies.delete(ACTIVITY_COOKIE);
+        clearNextAuthCookies(req, idleRes);
+        return idleRes;
+      }
       const login = new URL("/login?reason=idle", req.url);
       const redirectRes = NextResponse.redirect(login);
       redirectRes.cookies.delete(ACTIVITY_COOKIE);

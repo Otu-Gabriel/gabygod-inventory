@@ -108,7 +108,7 @@ export async function registerOrganization(
   const email = input.email.toLowerCase().trim();
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
-    throw new Error("An account with this email already exists");
+    throw new Error("Registration could not be completed");
   }
 
   const coupon = await lookupRegistrationCoupon(input.couponCode);

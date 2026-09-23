@@ -1,9 +1,13 @@
+import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { v2 as cloudinary } from "cloudinary";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
-import { validateImageUpload } from "@/lib/file-upload-limits";
+import {
+  validateImageBuffer,
+  validateImageUpload,
+} from "@/lib/file-upload-limits";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -24,8 +28,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const orgId = ctx.organizationId;
-
     const formData = await request.formData();
     const file = formData.get("file") as File;
 
@@ -43,14 +45,29 @@ export async function POST(request: NextRequest) {
 
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
+    const content = validateImageBuffer(buffer);
+    if (!content.ok) {
+      return NextResponse.json({ error: content.error }, { status: 400 });
+    }
+    if (!content.mime) {
+      return NextResponse.json(
+        { error: "Only JPEG, PNG, WebP, and GIF images are allowed" },
+        { status: 400 }
+      );
+    }
+
     const base64 = buffer.toString("base64");
-    const dataURI = `data:${file.type};base64,${base64}`;
+    const dataURI = `data:${content.mime};base64,${base64}`;
 
     const result = await new Promise((resolve, reject) => {
       cloudinary.uploader.upload(
         dataURI,
         {
-          folder: `gabygod-products/${ctx.organizationId}`,
+          folder: "reneset-products",
+          public_id: randomUUID(),
+          use_filename: false,
+          unique_filename: false,
+          overwrite: false,
           resource_type: "image",
           transformation: [
             { width: 2000, height: 2000, crop: "limit" },

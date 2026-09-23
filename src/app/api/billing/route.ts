@@ -1,29 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import {
   generatePaymentReference,
   initializeTransaction,
 } from "@/lib/paystack";
-import { Role } from "@prisma/client";
 import { resolveTargetPlan } from "@/lib/subscription-payment";
 import { generateSubscriptionVerifyToken } from "@/lib/subscription-verify-token";
 import { buildTenantSubscriptionSummary } from "@/lib/subscription-lifecycle";
+import { getAppBaseUrl } from "@/lib/app-url";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.organizationId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const ctx = await requireTenantSession({
+      allowExpiredSubscription: true,
+    });
 
     const body = await request.json().catch(() => ({}));
     const requestedPlanId =
       typeof body.planId === "string" ? body.planId : undefined;
 
     const org = await prisma.organization.findUnique({
-      where: { id: session.user.organizationId },
+      where: { id: ctx.organizationId },
       include: { plan: true },
     });
 
@@ -34,7 +36,7 @@ export async function POST(request: NextRequest) {
     let targetPlan = org.plan;
 
     if (requestedPlanId) {
-      if (session.user.role !== Role.ADMIN) {
+      if (ctx.userRole !== Role.ADMIN) {
         return NextResponse.json(
           { error: "Only organization admins can change the subscription plan" },
           { status: 403 }
@@ -58,10 +60,10 @@ export async function POST(request: NextRequest) {
     const isPlanChange = targetPlan.id !== org.planId;
     const reference = generatePaymentReference("sub");
     const verifyToken = generateSubscriptionVerifyToken();
-    const callbackUrl = `${process.env.NEXTAUTH_URL}/billing/complete?reference=${encodeURIComponent(reference)}&token=${encodeURIComponent(verifyToken)}`;
+    const callbackUrl = `${getAppBaseUrl()}/billing/complete?reference=${encodeURIComponent(reference)}&token=${encodeURIComponent(verifyToken)}`;
 
     const paystack = await initializeTransaction({
-      email: session.user.email,
+      email: ctx.session.user.email,
       amount: targetPlan.amount,
       reference,
       callbackUrl,
@@ -96,70 +98,86 @@ export async function POST(request: NextRequest) {
       isPlanChange,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Billing error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    console.error("Billing initialize error:", error);
+    return NextResponse.json(
+      { error: "Unable to start billing. Please try again." },
+      { status: 500 }
+    );
   }
 }
 
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.organizationId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  try {
+    const ctx = await requireTenantSession({
+      allowExpiredSubscription: true,
+    });
+
+    const org = await prisma.organization.findUnique({
+      where: { id: ctx.organizationId },
+      include: { plan: true },
+    });
+
+    if (!org) {
+      return NextResponse.json({ error: "Organization not found" }, { status: 404 });
+    }
+
+    const plans = await prisma.plan.findMany({
+      where: { isActive: true },
+      orderBy: { amount: "asc" },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        amount: true,
+        currency: true,
+        interval: true,
+        isDefault: true,
+        maxUsers: true,
+        maxProducts: true,
+        maxEmployees: true,
+        allowExports: true,
+        allowReports: true,
+        allowInstallments: true,
+        allowAuditLogs: true,
+      },
+    });
+
+    const summary = await buildTenantSubscriptionSummary(ctx.organizationId);
+    if (!summary) {
+      return NextResponse.json({ error: "Organization not found" }, { status: 404 });
+    }
+
+    const canChangePlan = ctx.userRole === Role.ADMIN;
+    const needsPayment =
+      summary.needsBilling ||
+      summary.subscriptionStatus === "TRIALING";
+
+    return NextResponse.json({
+      subscriptionStatus: summary.subscriptionStatus,
+      trialEndsAt: summary.trialEndsAt,
+      subscriptionEndsAt: summary.subscriptionEndsAt,
+      endLabel: summary.endLabel,
+      daysRemaining: summary.daysRemaining,
+      plan: summary.plan,
+      limits: org.limits,
+      onboardingModeAtSignup: summary.onboardingModeAtSignup,
+      plans,
+      canChangePlan,
+      needsPayment,
+      isFreeTier: summary.isFreeTier,
+      organizationName: ctx.session.user.organizationName,
+    });
+  } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    console.error("Billing status error:", error);
+    return NextResponse.json(
+      { error: "Failed to load billing" },
+      { status: 500 }
+    );
   }
-
-  const org = await prisma.organization.findUnique({
-    where: { id: session.user.organizationId },
-    include: { plan: true },
-  });
-
-  if (!org) {
-    return NextResponse.json({ error: "Organization not found" }, { status: 404 });
-  }
-
-  const plans = await prisma.plan.findMany({
-    where: { isActive: true },
-    orderBy: { amount: "asc" },
-    select: {
-      id: true,
-      name: true,
-      description: true,
-      amount: true,
-      currency: true,
-      interval: true,
-      isDefault: true,
-      maxUsers: true,
-      maxProducts: true,
-      maxEmployees: true,
-      allowExports: true,
-      allowReports: true,
-      allowInstallments: true,
-      allowAuditLogs: true,
-    },
-  });
-
-  const summary = await buildTenantSubscriptionSummary(session.user.organizationId);
-  if (!summary) {
-    return NextResponse.json({ error: "Organization not found" }, { status: 404 });
-  }
-
-  const canChangePlan = session.user.role === Role.ADMIN;
-  const needsPayment =
-    summary.needsBilling ||
-    summary.subscriptionStatus === "TRIALING";
-
-  return NextResponse.json({
-    subscriptionStatus: summary.subscriptionStatus,
-    trialEndsAt: summary.trialEndsAt,
-    subscriptionEndsAt: summary.subscriptionEndsAt,
-    endLabel: summary.endLabel,
-    daysRemaining: summary.daysRemaining,
-    plan: summary.plan,
-    limits: org.limits,
-    onboardingModeAtSignup: summary.onboardingModeAtSignup,
-    plans,
-    canChangePlan,
-    needsPayment,
-    isFreeTier: summary.isFreeTier,
-    organizationName: session.user.organizationName,
-  });
 }

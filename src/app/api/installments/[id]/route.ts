@@ -3,6 +3,7 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { redactSaleForClient } from "@/lib/product-cost-access";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -21,6 +22,10 @@ export async function GET(
     }
 
     const orgId = ctx.organizationId;
+    const canViewCost = hasPermission(
+      ctx.session.user.permissions,
+      Permission.VIEW_PRODUCT_COST
+    );
 
     const plan = await prisma.installmentPlan.findFirst({ where: { id: id, sale: { organizationId: orgId } },
       include: {
@@ -28,13 +33,20 @@ export async function GET(
           include: {
             items: {
               include: {
-                product: true,
+                product: {
+                  select: {
+                    id: true,
+                    name: true,
+                    sku: true,
+                    cost: true,
+                    variations: true,
+                  },
+                },
               },
             },
             user: {
               select: {
                 name: true,
-                email: true,
               },
             },
           },
@@ -67,6 +79,10 @@ export async function GET(
 
     return NextResponse.json({
       ...plan,
+      sale: redactSaleForClient(
+        plan.sale as unknown as Record<string, unknown>,
+        canViewCost
+      ),
       statistics: {
         totalPaid,
         remainingAmount: plan.totalAmount - totalPaid,

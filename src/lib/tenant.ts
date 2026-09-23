@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { getServerSession } from "next-auth";
 import {
   OrganizationStatus,
@@ -24,7 +25,9 @@ export class TenantAccessError extends Error {
   }
 }
 
-async function loadFreshTenantUser(userId: string) {
+const loadFreshTenantUser = cache(async function loadFreshTenantUser(
+  userId: string
+) {
   return prisma.user.findUnique({
     where: { id: userId },
     select: {
@@ -36,9 +39,9 @@ async function loadFreshTenantUser(userId: string) {
       organizationId: true,
     },
   });
-}
+});
 
-export async function getSessionContext() {
+export const getSessionContext = cache(async function getSessionContext() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return null;
   return {
@@ -48,7 +51,7 @@ export async function getSessionContext() {
     organizationId: session.user.organizationId ?? null,
     isPlatformAdmin: session.user.userKind === UserKind.PLATFORM_ADMIN,
   };
-}
+});
 
 export async function requirePlatformAdmin() {
   const ctx = await getSessionContext();
@@ -58,7 +61,9 @@ export async function requirePlatformAdmin() {
   return ctx;
 }
 
-export async function requireTenantSession() {
+export async function requireTenantSession(options?: {
+  allowExpiredSubscription?: boolean;
+}) {
   const ctx = await getSessionContext();
   if (!ctx?.session) {
     throw new TenantAccessError("Unauthorized", 401);
@@ -115,11 +120,13 @@ export async function requireTenantSession() {
     throw new TenantAccessError("Your organization has been suspended", 403);
   }
 
-  const now = new Date();
-  const lastPaidAt = lastSuccessfulPaymentNeededForAccessCheck(org, now)
-    ? await getLastSuccessfulPaymentDate(org.id)
-    : null;
-  assertSubscriptionAccess(org, now, lastPaidAt);
+  if (!options?.allowExpiredSubscription) {
+    const now = new Date();
+    const lastPaidAt = lastSuccessfulPaymentNeededForAccessCheck(org, now)
+      ? await getLastSuccessfulPaymentDate(org.id)
+      : null;
+    assertSubscriptionAccess(org, now, lastPaidAt);
+  }
 
   return {
     ...ctx,

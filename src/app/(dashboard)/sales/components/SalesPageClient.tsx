@@ -14,9 +14,20 @@ import {
 
 interface SalesPageClientProps {
   canCreate: boolean;
+  initialSales?: {
+    sales: unknown[];
+    pagination?: {
+      page?: number;
+      total?: number;
+      totalPages?: number;
+    };
+  } | null;
 }
 
-export function SalesPageClient({ canCreate }: SalesPageClientProps) {
+export function SalesPageClient({
+  canCreate,
+  initialSales,
+}: SalesPageClientProps) {
   const salesTableRef = useRef<SalesTableRef>(null);
   const statisticsCardsRef = useRef<SalesStatisticsCardsRef>(null);
   const [filters, setFilters] = useState({
@@ -75,6 +86,7 @@ export function SalesPageClient({ canCreate }: SalesPageClientProps) {
         onSaleChanged={handleSaleChanged}
         canCreate={canCreate}
         onSaleCreated={handleSaleCreated}
+        initialData={initialSales as never}
       />
     </div>
   );

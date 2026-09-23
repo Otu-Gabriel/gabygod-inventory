@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });
     }
 
-    const limited = enforceRateLimit(
+    const limited = await enforceRateLimit(
       request,
       "auth:forgot-password",
       RATE_LIMITS.forgotPassword,

@@ -4,6 +4,7 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { parsePageLimit } from "@/lib/api-pagination";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -20,9 +21,7 @@ export async function GET(request: NextRequest) {
     const orgId = ctx.organizationId;
 
     const searchParams = request.nextUrl.searchParams;
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "10");
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePageLimit(searchParams);
     const search = searchParams.get("search") || "";
     const status = searchParams.get("status") || "";
 
