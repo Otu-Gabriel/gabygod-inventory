@@ -45,20 +45,23 @@ export function MixDonutCard({
   emptyLabel,
   className,
   formatValue,
+  breakdown,
 }: {
   title: string;
   total: number;
-  subtitle: string;
+  subtitle?: string;
   slices: MixDonutSlice[];
   emptyLabel: string;
   className?: string;
   formatValue?: (value: number) => string;
+  breakdown?: Array<{ key: string; label: string; amount: number }>;
 }) {
   const formatCurrency = useCurrency();
   const format = formatValue ?? formatCurrency;
   const chartData = slices.filter((row) => row.amount > 0);
   const sum = chartData.reduce((acc, row) => acc + row.amount, 0);
   const hasSlices = chartData.length > 0 && sum > 0;
+  const sourceRows = breakdown ?? [];
 
   return (
     <Card
@@ -85,12 +88,27 @@ export function MixDonutCard({
           "flex min-h-0 flex-1 flex-col"
         )}
       >
-        <div className={dashboardKpiValueClass}>
-          {format(total)}
-        </div>
-        <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
-          {subtitle}
-        </p>
+        <div className={dashboardKpiValueClass}>{format(total)}</div>
+        {subtitle ? (
+          <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
+            {subtitle}
+          </p>
+        ) : null}
+        {sourceRows.length > 0 ? (
+          <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+            {sourceRows.map((row) => (
+              <li
+                key={row.key}
+                className="min-w-0 text-[0.6rem] leading-tight text-muted-foreground sm:text-[0.65rem]"
+              >
+                <span>{row.label}</span>{" "}
+                <span className="font-semibold tabular-nums text-foreground">
+                  {format(row.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <div className="mt-auto flex min-h-0 flex-1 items-center gap-2 pt-1">
           {hasSlices ? (
             <ul className="min-w-0 flex-1 space-y-1">

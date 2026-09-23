@@ -317,7 +317,74 @@ export function DashboardHomeSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
       <DashboardPageHeaderSkeleton />
-      <StatCardsSkeleton count={4} />
+      <div
+        className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_orders'_'aov_profit'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'aov_profit_drawer_drawer']"
+        aria-hidden
+      >
+        <Card className={cn(dashboardKpiCardClass, "[grid-area:rev]")}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <Skeleton className="h-4 w-28 max-w-[70%]" />
+            <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <Skeleton className="h-8 w-32" />
+          </CardContent>
+        </Card>
+        <Card className={cn(dashboardKpiCardClass, "[grid-area:orders]")}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <Skeleton className="h-4 w-28 max-w-[70%]" />
+            <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <Skeleton className="h-8 w-32" />
+          </CardContent>
+        </Card>
+        <Card className={cn(dashboardKpiCardClass, "[grid-area:aov]")}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <Skeleton className="h-4 w-28 max-w-[70%]" />
+            <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <Skeleton className="h-8 w-32" />
+          </CardContent>
+        </Card>
+        <Card className={cn(dashboardKpiCardClass, "[grid-area:profit]")}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <Skeleton className="h-4 w-28 max-w-[70%]" />
+            <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <Skeleton className="h-8 w-32" />
+          </CardContent>
+        </Card>
+        <Card
+          className={cn(
+            dashboardKpiCardClass,
+            "min-h-[12rem] h-full justify-between overflow-hidden [grid-area:drawer]"
+          )}
+        >
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <Skeleton className="h-4 w-40" />
+          </CardHeader>
+          <CardContent
+            className={cn(
+              dashboardKpiCardContentClass,
+              "flex min-h-0 flex-1 flex-col"
+            )}
+          >
+            <Skeleton className="h-6 w-32" />
+            <Skeleton className="mt-1 h-3 w-56 max-w-full" />
+            <div className="mt-auto flex min-h-0 flex-1 items-center gap-2 pt-1">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-3 w-28" />
+              </div>
+              <Skeleton className="h-[7rem] w-[7rem] shrink-0 rounded-full sm:h-[8rem] sm:w-[8rem]" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
       <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-3">
         {Array.from({ length: 3 }).map((_, i) => (
           <Card key={i} className={dashboardSectionCardClass}>

@@ -7,8 +7,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { MixDonutCard } from "@/components/charts/mix-donut-card";
-import { useCurrency } from "@/hooks/useCurrency";
-import { cn } from "@/lib/utils";
+import { cn, roundMoney } from "@/lib/utils";
 import { StatCard } from "./StatsCards";
 
 export type DashboardPaymentMixRow = {
@@ -70,28 +69,65 @@ function mixSlices(rows: DashboardPaymentMixRow[]) {
   }));
 }
 
+function combinePaymentMix(groups: DashboardPaymentMixRow[][]) {
+  const combined = new Map<string, DashboardPaymentMixRow>();
+  for (const group of groups) {
+    for (const row of group) {
+      const current = combined.get(row.method);
+      if (current) {
+        current.amount = roundMoney(current.amount + row.amount);
+      } else {
+        combined.set(row.method, {
+          method: row.method,
+          label: row.label,
+          amount: roundMoney(row.amount),
+        });
+      }
+    }
+  }
+  return Array.from(combined.values())
+    .filter((row) => row.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+}
+
 export function DashboardOverview({
   stats,
   adminProfit,
   salesMix,
   installmentCash,
 }: DashboardOverviewProps) {
-  const formatCurrency = useCurrency();
   const hasProfit = Boolean(adminProfit);
-  const hasInstallment = Boolean(installmentCash);
-  const salesTotal = salesMix.reduce((sum, row) => sum + row.amount, 0);
+  const fullPayments = roundMoney(
+    salesMix.reduce((sum, row) => sum + row.amount, 0)
+  );
+  const installmentSales = installmentCash
+    ? roundMoney(installmentCash.downPayments)
+    : 0;
+  const duesCollected = installmentCash
+    ? roundMoney(installmentCash.collections)
+    : 0;
+  const drawerTotal = roundMoney(
+    fullPayments + installmentSales + duesCollected
+  );
+  const drawerMethods = combinePaymentMix([
+    salesMix,
+    installmentCash?.methods ?? [],
+  ]);
+  const drawerBreakdown = installmentCash
+    ? [
+        { key: "full", label: "Full payments", amount: fullPayments },
+        { key: "down", label: "Installment sales", amount: installmentSales },
+        { key: "dues", label: "Dues collected", amount: duesCollected },
+      ]
+    : [{ key: "full", label: "Full payments", amount: fullPayments }];
 
   return (
     <div
       className={cn(
         "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2",
-        hasProfit && hasInstallment
-          ? "[grid-template-areas:'rev_orders'_'aov_profit'_'sales_sales'_'inst_inst'] md:[grid-template-areas:'rev_orders_sales_inst'_'aov_profit_sales_inst']"
-          : !hasProfit && hasInstallment
-            ? "[grid-template-areas:'rev_orders'_'aov_aov'_'sales_sales'_'inst_inst'] md:[grid-template-areas:'rev_orders_sales_inst'_'aov_aov_sales_inst']"
-            : hasProfit && !hasInstallment
-              ? "[grid-template-areas:'rev_orders'_'aov_profit'_'sales_sales'] md:[grid-template-areas:'rev_orders_sales_sales'_'aov_profit_sales_sales']"
-              : "[grid-template-areas:'rev_orders'_'aov_aov'_'sales_sales'] md:[grid-template-areas:'rev_orders_sales_sales'_'aov_aov_sales_sales']"
+        hasProfit
+          ? "[grid-template-areas:'rev_orders'_'aov_profit'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'aov_profit_drawer_drawer']"
+          : "[grid-template-areas:'rev_orders'_'aov_aov'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'aov_aov_drawer_drawer']"
       )}
     >
       <StatCard
@@ -112,23 +148,13 @@ export function DashboardOverview({
         iconClassName="bg-sky-500/15 text-sky-600 dark:bg-sky-500/25 dark:text-sky-300"
       />
       <MixDonutCard
-        className="[grid-area:sales]"
-        title="Today's sales by method"
-        total={salesTotal}
-        subtitle="Cash from full-payment sales today"
-        slices={mixSlices(salesMix)}
-        emptyLabel="No full-payment collections today"
+        className="[grid-area:drawer]"
+        title="Cash in drawer today"
+        total={drawerTotal}
+        breakdown={drawerBreakdown}
+        slices={mixSlices(drawerMethods)}
+        emptyLabel="No collections today"
       />
-      {installmentCash ? (
-        <MixDonutCard
-          className="[grid-area:inst]"
-          title="Installment received today"
-          total={installmentCash.total}
-          subtitle={`Down ${formatCurrency(installmentCash.downPayments)} · Later ${formatCurrency(installmentCash.collections)}`}
-          slices={mixSlices(installmentCash.methods)}
-          emptyLabel="No installment cash today"
-        />
-      ) : null}
       <StatCard
         className="h-full [grid-area:aov]"
         title="Average Order Value"
