@@ -1,10 +1,10 @@
-import { DashboardOverview } from "./components/DashboardOverview";
+import { DashboardOverview } from "../components/DashboardOverview";
 import {
   SalesOverview,
   SalesByCategory,
   TopProductsToday,
-} from "./components/Chart";
-import { DashboardPaginatedTables } from "./components/DashboardPaginatedTables";
+} from "../components/Chart";
+import { DashboardPaginatedTables } from "../components/DashboardPaginatedTables";
 import { prisma } from "@/lib/prisma";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";

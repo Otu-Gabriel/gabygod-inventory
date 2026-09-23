@@ -13,14 +13,19 @@ import {
   dashboardKpiCardClass,
   dashboardKpiCardContentClass,
   dashboardKpiCardHeaderClass,
+  dashboardPageHeaderActionsClass,
+  dashboardPageHeaderClass,
   dashboardSectionCardClass,
   dashboardSectionCardHeaderClass,
   dashboardSectionCardHeaderPadding,
   dashboardSectionChartContentClass,
   dashboardSectionTableContentClass,
+  dashboardSettingsTabContentClass,
   dashboardTableCardHeaderClass,
   dashboardFilteredTableContentClass,
   dashboardKpiGridClass,
+  dashboardTabsListClass,
+  dashboardChartHeight,
 } from "@/lib/dashboard-card";
 import { REPORT_CHART_HEIGHT } from "@/lib/reports-chart";
 
@@ -255,6 +260,128 @@ export function StatCardsSkeleton({
           </CardContent>
         </Card>
       ))}
+    </div>
+  );
+}
+
+export function DashboardPageHeaderSkeleton({
+  showAction = false,
+}: {
+  showAction?: boolean;
+}) {
+  return (
+    <div className={dashboardPageHeaderClass}>
+      <div className="min-w-0 space-y-2">
+        <Skeleton className="h-5 w-28" />
+        <Skeleton className="h-3.5 w-64 max-w-full" />
+      </div>
+      {showAction ? (
+        <div className={dashboardPageHeaderActionsClass}>
+          <Skeleton className="h-10 w-full sm:w-36" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function DashboardListPageSkeleton({
+  summaryCards = 0,
+  showHeaderAction = false,
+  toolbar = "simple",
+  columnCount,
+  columnLabels,
+  rowCount = 10,
+}: {
+  summaryCards?: number;
+  showHeaderAction?: boolean;
+  toolbar?: TablePageToolbarVariant;
+  columnCount: number;
+  columnLabels?: string[];
+  rowCount?: number;
+}) {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading page">
+      <DashboardPageHeaderSkeleton showAction={showHeaderAction} />
+      {summaryCards > 0 ? <StatCardsSkeleton count={summaryCards} /> : null}
+      <TablePageSkeleton
+        columnCount={columnCount}
+        rowCount={rowCount}
+        toolbar={toolbar}
+        columnLabels={columnLabels}
+      />
+    </div>
+  );
+}
+
+export function DashboardHomeSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
+      <DashboardPageHeaderSkeleton />
+      <StatCardsSkeleton count={4} />
+      <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Card key={i} className={dashboardSectionCardClass}>
+            <CardHeader className={dashboardSectionCardHeaderClass}>
+              <Skeleton className="h-5 w-32" />
+            </CardHeader>
+            <CardContent className={dashboardSectionChartContentClass}>
+              <Skeleton
+                className="w-full rounded-lg"
+                style={{ height: dashboardChartHeight }}
+              />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <CardTableSkeleton columnCount={6} rowCount={6} />
+      <CardTableSkeleton columnCount={6} rowCount={6} />
+    </div>
+  );
+}
+
+export function ReportsRouteSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading reports">
+      <DashboardPageHeaderSkeleton showAction />
+      <Skeleton className="h-24 w-full rounded-lg" />
+      <div className={dashboardTabsListClass}>
+        <Skeleton className="h-9 w-16" />
+        <Skeleton className="h-9 w-20" />
+        <Skeleton className="h-9 w-20" />
+        <Skeleton className="h-9 w-24" />
+      </div>
+      <ReportPageSkeleton
+        summaryCards={5}
+        summaryGridClassName="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+        chartCards={2}
+        tables={[{ columns: 3, rows: 8 }]}
+      />
+    </div>
+  );
+}
+
+export function SettingsPageSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading settings">
+      <DashboardPageHeaderSkeleton />
+      <div className={dashboardTabsListClass}>
+        <Skeleton className="h-9 w-20" />
+        <Skeleton className="h-9 w-24" />
+        <Skeleton className="h-9 w-28" />
+      </div>
+      <Card className={cn(dashboardSectionCardClass, dashboardSettingsTabContentClass)}>
+        <CardHeader className={dashboardSectionCardHeaderClass}>
+          <Skeleton className="h-5 w-40" />
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="space-y-2">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
     </div>
   );
 }
