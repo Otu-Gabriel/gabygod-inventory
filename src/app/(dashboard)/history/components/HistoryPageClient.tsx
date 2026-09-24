@@ -71,6 +71,8 @@ const AuditEntity = {
   PROFILE: "PROFILE",
   SETTINGS: "SETTINGS",
   SYSTEM: "SYSTEM",
+  CUSTOMER: "CUSTOMER",
+  EXPENSE: "EXPENSE",
 } as const;
 
 type AuditActionType = typeof AuditAction[keyof typeof AuditAction];
@@ -214,6 +216,8 @@ export function HistoryPageClient() {
       [AuditEntity.PROFILE]: "bg-teal-500/10 text-teal-500",
       [AuditEntity.SETTINGS]: "bg-gray-500/10 text-gray-500",
       [AuditEntity.SYSTEM]: "bg-red-500/10 text-red-500",
+      [AuditEntity.CUSTOMER]: "bg-lime-500/10 text-lime-600",
+      [AuditEntity.EXPENSE]: "bg-amber-500/10 text-amber-600",
     };
     return colors[entity] || "bg-gray-500/10 text-gray-500";
   };
@@ -323,6 +327,8 @@ export function HistoryPageClient() {
                 <SelectItem value={AuditEntity.PROFILE}>Profile</SelectItem>
                 <SelectItem value={AuditEntity.SETTINGS}>Settings</SelectItem>
                 <SelectItem value={AuditEntity.SYSTEM}>System</SelectItem>
+                <SelectItem value={AuditEntity.CUSTOMER}>Customer</SelectItem>
+                <SelectItem value={AuditEntity.EXPENSE}>Expense</SelectItem>
               </SelectContent>
             </Select>
 

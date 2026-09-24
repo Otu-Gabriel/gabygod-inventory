@@ -80,8 +80,23 @@ function buildCombinedExportCsv(snapshot: {
       ].map(csvEscape).join(","),
       [
         "Financial",
-        "Profit Margin %",
+        "Gross Margin %",
         financial.profitMargin ?? "",
+      ].map(csvEscape).join(","),
+      [
+        "Financial",
+        "Expenses",
+        financial.totalExpenses ?? "",
+      ].map(csvEscape).join(","),
+      [
+        "Financial",
+        "Net Profit",
+        financial.netProfit ?? "",
+      ].map(csvEscape).join(","),
+      [
+        "Financial",
+        "Net Margin %",
+        financial.netMargin ?? "",
       ].map(csvEscape).join(",")
     );
   }

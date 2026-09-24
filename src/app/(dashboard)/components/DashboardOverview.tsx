@@ -2,6 +2,8 @@
 
 import {
   BadgePercent,
+  Banknote,
+  CircleDollarSign,
   DollarSign,
   ShoppingCart,
   Wallet,
@@ -28,6 +30,14 @@ interface DashboardOverviewProps {
   adminProfit?: {
     todayProfit: number;
     profitChange: number;
+  };
+  todayExpenses?: {
+    total: number;
+    change: number;
+  };
+  todayNet?: {
+    total: number;
+    change: number;
   };
   salesMix: DashboardPaymentMixRow[];
   installmentCash?: {
@@ -93,10 +103,13 @@ function combinePaymentMix(groups: DashboardPaymentMixRow[][]) {
 export function DashboardOverview({
   stats,
   adminProfit,
+  todayExpenses,
+  todayNet,
   salesMix,
   installmentCash,
 }: DashboardOverviewProps) {
   const hasProfit = Boolean(adminProfit);
+  const hasNet = Boolean(todayNet && todayExpenses);
   const fullPayments = roundMoney(
     salesMix.reduce((sum, row) => sum + row.amount, 0)
   );
@@ -124,10 +137,12 @@ export function DashboardOverview({
   return (
     <div
       className={cn(
-        "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2",
-        hasProfit
-          ? "[grid-template-areas:'rev_orders'_'aov_profit'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'aov_profit_drawer_drawer']"
-          : "[grid-template-areas:'rev_orders'_'aov_aov'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'aov_aov_drawer_drawer']"
+        "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4",
+        hasNet
+          ? "md:grid-rows-3 [grid-template-areas:'rev_orders'_'aov_profit'_'exp_net'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'aov_profit_drawer_drawer'_'exp_net_drawer_drawer']"
+          : hasProfit
+            ? "md:grid-rows-2 [grid-template-areas:'rev_orders'_'aov_profit'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'aov_profit_drawer_drawer']"
+            : "md:grid-rows-2 [grid-template-areas:'rev_orders'_'aov_aov'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'aov_aov_drawer_drawer']"
       )}
     >
       <StatCard
@@ -173,6 +188,28 @@ export function DashboardOverview({
           isCurrency
           icon={<Wallet className={iconSm} aria-hidden />}
           iconClassName="bg-violet-500/15 text-violet-700 dark:text-violet-400 dark:bg-violet-500/25"
+        />
+      ) : null}
+      {todayExpenses ? (
+        <StatCard
+          className="h-full [grid-area:exp]"
+          title="Today's expenses"
+          value={todayExpenses.total}
+          change={todayExpenses.change}
+          isCurrency
+          icon={<Banknote className={iconSm} aria-hidden />}
+          iconClassName="bg-amber-500/15 text-amber-700 dark:text-amber-400 dark:bg-amber-500/25"
+        />
+      ) : null}
+      {todayNet ? (
+        <StatCard
+          className="h-full [grid-area:net]"
+          title="Today's net profit"
+          value={todayNet.total}
+          change={todayNet.change}
+          isCurrency
+          icon={<CircleDollarSign className={iconSm} aria-hidden />}
+          iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 dark:bg-emerald-500/25"
         />
       ) : null}
     </div>

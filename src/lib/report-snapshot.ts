@@ -11,6 +11,11 @@ import {
   type ResolvedSnapshotPeriod,
   type SnapshotPeriodInput,
 } from "@/lib/snapshot-period";
+import {
+  getPeriodExpenseTotal,
+  withOperatingExpenseMetrics,
+} from "@/lib/expenses";
+import { roundMoney } from "@/lib/utils";
 
 export {
   defaultCombinedSnapshotName,
@@ -45,6 +50,9 @@ export interface FinancialSnapshotSummary {
   totalCost: number | null;
   grossProfit: number | null;
   profitMargin: number | null;
+  totalExpenses?: number | null;
+  netProfit?: number | null;
+  netMargin?: number | null;
   totalOrders?: number;
   fullPaymentRevenue?: number;
   fullPaymentOrders?: number;
@@ -251,16 +259,22 @@ export function buildSalesReportBreakdown(sales: ReportSale[]) {
 
 export function buildFinancialMonthlyBreakdown(
   sales: ReportSale[],
-  includeCost: boolean
+  includeCost: boolean,
+  monthlyExpenses: Array<{ month: string; expenses: number }> = []
 ) {
   const monthlyMap = new Map<
     string,
-    { revenue: number; cost: number; profit: number }
+    { revenue: number; cost: number; profit: number; expenses: number }
   >();
 
   sales.forEach((sale) => {
     const monthKey = `${sale.saleDate.getFullYear()}-${String(sale.saleDate.getMonth() + 1).padStart(2, "0")}`;
-    const existing = monthlyMap.get(monthKey) || { revenue: 0, cost: 0, profit: 0 };
+    const existing = monthlyMap.get(monthKey) || {
+      revenue: 0,
+      cost: 0,
+      profit: 0,
+      expenses: 0,
+    };
     const saleRevenue = sale.totalAmount;
     const saleCost = includeCost
       ? sale.items.reduce((sum, item) => sum + saleItemLineCogs(item), 0)
@@ -269,23 +283,49 @@ export function buildFinancialMonthlyBreakdown(
     monthlyMap.set(monthKey, {
       revenue: existing.revenue + saleRevenue,
       cost: existing.cost + saleCost,
-      profit: existing.profit + (saleCost ? saleRevenue - saleCost : 0),
+      profit: existing.profit + (includeCost ? saleRevenue - saleCost : 0),
+      expenses: existing.expenses,
     });
   });
 
+  for (const row of monthlyExpenses) {
+    const existing = monthlyMap.get(row.month) || {
+      revenue: 0,
+      cost: 0,
+      profit: 0,
+      expenses: 0,
+    };
+    monthlyMap.set(row.month, {
+      ...existing,
+      expenses: existing.expenses + row.expenses,
+    });
+  }
+
   return Array.from(monthlyMap.entries())
-    .map(([month, data]) => ({
-      month,
-      revenue: data.revenue,
-      cost: includeCost ? data.cost : null,
-      profit: includeCost ? data.profit : null,
-      margin:
-        includeCost
-          ? data.revenue > 0
-            ? Math.round((data.profit / data.revenue) * 10000) / 100
-            : 0
-          : null,
-    }))
+    .map(([month, data]) => {
+      const expenses = roundMoney(data.expenses);
+      const netProfit = includeCost ? roundMoney(data.profit - expenses) : null;
+      return {
+        month,
+        revenue: data.revenue,
+        cost: includeCost ? data.cost : null,
+        profit: includeCost ? data.profit : null,
+        margin:
+          includeCost
+            ? data.revenue > 0
+              ? Math.round((data.profit / data.revenue) * 10000) / 100
+              : 0
+            : null,
+        expenses: includeCost ? expenses : null,
+        netProfit,
+        netMargin:
+          includeCost && netProfit != null
+            ? data.revenue > 0
+              ? Math.round((netProfit / data.revenue) * 10000) / 100
+              : 0
+            : null,
+      };
+    })
     .sort((a, b) => a.month.localeCompare(b.month));
 }
 
@@ -387,15 +427,22 @@ export async function buildCombinedSnapshotPayload(
   capturedAt: Date = new Date()
 ): Promise<CombinedSnapshotPayload> {
   const period = resolveSnapshotPeriod(periodInput, capturedAt);
-  const [inventoryPayload, sales] = await Promise.all([
+  const range = { start: period.start ?? undefined, end: period.end };
+  const [inventoryPayload, sales, totalExpenses] = await Promise.all([
     buildLiveInventorySnapshot(organizationId, includeCost),
     fetchSalesForPeriod(organizationId, period),
+    getPeriodExpenseTotal(organizationId, range),
   ]);
+
+  const financialSummary = withOperatingExpenseMetrics(
+    buildFinancialSnapshotSummary(sales, includeCost),
+    totalExpenses
+  );
 
   return {
     inventorySummary: inventoryPayload.summary,
     salesSummary: buildSalesSnapshotSummary(sales),
-    financialSummary: buildFinancialSnapshotSummary(sales, includeCost),
+    financialSummary,
     period,
     includeCost,
   };

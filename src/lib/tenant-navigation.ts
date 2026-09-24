@@ -13,6 +13,7 @@ export const TENANT_NAV_ROUTES: ReadonlyArray<{
   { href: "/categories", permission: Permission.VIEW_CATEGORIES },
   { href: "/brands", permission: Permission.VIEW_BRANDS },
   { href: "/customers", permission: Permission.VIEW_CUSTOMERS },
+  { href: "/expenses", permission: Permission.VIEW_EXPENSES },
   { href: "/reports", permission: Permission.VIEW_REPORTS },
   { href: "/snapshots", permission: Permission.VIEW_INVENTORY_SNAPSHOTS },
   { href: "/history", permission: Permission.VIEW_AUDIT_LOGS },

@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  Banknote,
+  CircleDollarSign,
   Receipt,
   ShoppingCart,
   TrendingDown,
@@ -29,6 +31,7 @@ import { reportSalesMetricGridClass } from "@/lib/reports-chart";
 interface FinancialOverviewCardsProps {
   summary: FinancialSnapshotSummary;
   showCostMetrics: boolean;
+  showExpenseMetrics?: boolean;
   formatCurrency: (value: number) => string;
   drawerCash?: DrawerCashSummary | null;
 }
@@ -40,9 +43,13 @@ function formatPercent(value: number | null | undefined): string {
 
 function financialOverviewGridClass(
   showCostMetrics: boolean,
-  includeAverageOrder: boolean
+  includeAverageOrder: boolean,
+  showExpenseMetrics: boolean
 ) {
   if (includeAverageOrder) return reportSalesMetricGridClass;
+  if (showCostMetrics && showExpenseMetrics) {
+    return "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-3 [grid-template-areas:'rev_orders'_'cost_profit'_'exp_net'_'drawer_drawer'] md:[grid-template-areas:'rev_cost_drawer_drawer'_'orders_profit_drawer_drawer'_'exp_net_drawer_drawer']";
+  }
   return showCostMetrics
     ? "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_orders'_'cost_profit'_'drawer_drawer'] md:[grid-template-areas:'rev_cost_drawer_drawer'_'orders_profit_drawer_drawer']"
     : "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_orders'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'rev_orders_drawer_drawer']";
@@ -105,15 +112,18 @@ function MetricSkeleton({ className }: { className?: string }) {
 export function FinancialOverviewSkeleton({
   showCostMetrics = true,
   includeAverageOrder = false,
+  showExpenseMetrics = false,
 }: {
   showCostMetrics?: boolean;
   includeAverageOrder?: boolean;
+  showExpenseMetrics?: boolean;
 }) {
   return (
     <div
       className={financialOverviewGridClass(
         showCostMetrics,
-        includeAverageOrder
+        includeAverageOrder,
+        showExpenseMetrics
       )}
       aria-hidden
     >
@@ -128,6 +138,12 @@ export function FinancialOverviewSkeleton({
           <MetricSkeleton className="[grid-area:profit]" />
         </>
       ) : null}
+      {showExpenseMetrics && !includeAverageOrder ? (
+        <>
+          <MetricSkeleton className="[grid-area:exp]" />
+          <MetricSkeleton className="[grid-area:net]" />
+        </>
+      ) : null}
       <MixDonutSkeleton className="[grid-area:drawer]" />
     </div>
   );
@@ -136,12 +152,17 @@ export function FinancialOverviewSkeleton({
 export function FinancialOverviewCards({
   summary,
   showCostMetrics,
+  showExpenseMetrics = false,
   formatCurrency,
   drawerCash,
 }: FinancialOverviewCardsProps) {
   const grossProfit = summary.grossProfit ?? 0;
   const profitMargin = summary.profitMargin ?? 0;
+  const expenses = summary.totalExpenses ?? 0;
+  const netProfit = summary.netProfit ?? 0;
+  const netMargin = summary.netMargin ?? 0;
   const isProfit = showCostMetrics && grossProfit >= 0;
+  const isNetProfit = showExpenseMetrics && netProfit >= 0;
   const installmentStats = summary.installmentStats ?? {
     totalInstallmentAmount: 0,
     totalInstallmentPaid: 0,
@@ -156,7 +177,7 @@ export function FinancialOverviewCards({
   const includeInstallments = Boolean(drawerCash?.includeInstallments);
 
   return (
-    <div className={financialOverviewGridClass(showCostMetrics, false)}>
+    <div className={financialOverviewGridClass(showCostMetrics, false, showExpenseMetrics)}>
       <ReportMetricCard
         className="[grid-area:rev]"
         title="Total Revenue"
@@ -181,6 +202,9 @@ export function FinancialOverviewCards({
           <div className={reportMetricValueClass}>
             {formatCurrency(summary.totalCost ?? 0)}
           </div>
+          <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
+            Product cost (COGS)
+          </p>
         </ReportMetricCard>
       ) : null}
 
@@ -232,9 +256,62 @@ export function FinancialOverviewCards({
                 aria-hidden
               />
             )}
-            {formatPercent(profitMargin)} margin
+            {formatPercent(profitMargin)} gross margin
           </p>
         </ReportMetricCard>
+      ) : null}
+
+      {showExpenseMetrics ? (
+        <>
+          <ReportMetricCard
+            className="[grid-area:exp]"
+            title="Expenses"
+            icon={Banknote}
+            iconClassName="bg-amber-500/15 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300"
+          >
+            <div className={reportMetricValueClass}>
+              {formatCurrency(expenses)}
+            </div>
+            <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
+              Operating costs in the period
+            </p>
+          </ReportMetricCard>
+          <ReportMetricCard
+            className="[grid-area:net]"
+            title="Net Profit"
+            icon={CircleDollarSign}
+            iconClassName={
+              isNetProfit
+                ? "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+                : "bg-red-500/15 text-red-700 dark:bg-red-500/25 dark:text-red-300"
+            }
+          >
+            <div
+              className={cn(
+                reportMetricValueClass,
+                isNetProfit
+                  ? "text-green-600 dark:text-green-400"
+                  : "text-red-600 dark:text-red-400"
+              )}
+            >
+              {formatCurrency(netProfit)}
+            </div>
+            <p className="mt-0.5 flex items-center gap-1 text-[0.6rem] text-muted-foreground sm:text-[0.65rem]">
+              {isNetProfit ? (
+                <TrendingUp
+                  className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden
+                />
+              ) : (
+                <TrendingDown
+                  className="h-3.5 w-3.5 shrink-0 text-red-500 dark:text-red-400"
+                  aria-hidden
+                />
+              )}
+              {formatPercent(netMargin)} net margin
+            </p>
+          </ReportMetricCard>
+        </>
       ) : null}
 
       <CashDrawerCard

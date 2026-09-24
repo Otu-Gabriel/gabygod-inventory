@@ -15,7 +15,6 @@ import {
   Line,
   BarChart,
   Bar,
-  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -87,11 +86,14 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
   if (loading) {
     return (
       <div className="space-y-4">
-        <FinancialOverviewSkeleton showCostMetrics={skeletonShowCost} />
+        <FinancialOverviewSkeleton
+          showCostMetrics={skeletonShowCost}
+          showExpenseMetrics={skeletonShowCost}
+        />
         <ReportPageSkeleton
           summaryCards={0}
           chartCards={skeletonShowCost ? 2 : 1}
-          tables={[{ columns: skeletonShowCost ? 5 : 2, rows: 8 }]}
+          tables={[{ columns: skeletonShowCost ? 8 : 2, rows: 8 }]}
         />
       </div>
     );
@@ -114,21 +116,25 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
   const summary = data.summary;
   const monthlyBreakdown = data.monthlyBreakdown ?? [];
   const showCostMetrics = data.canViewProductCost === true;
+  const showExpenseMetrics =
+    showCostMetrics && data.canViewExpenses === true;
 
   return (
     <div className="space-y-4">
       {!showCostMetrics && (
         <p className="text-sm text-muted-foreground rounded-lg border bg-muted/30 px-4 py-3">
-          Revenue is the full contract total. Cost, gross profit, and margin
-          require the{" "}
+          Revenue is the full contract total. Cost, gross profit, expenses, and
+          net profit require the{" "}
           <span className="font-medium text-foreground">VIEW_PRODUCT_COST</span>{" "}
-          permission. Cash in drawer is collections in the period, not extra
-          booked revenue.
+          permission. Expense totals also require{" "}
+          <span className="font-medium text-foreground">VIEW_EXPENSES</span>.
+          Cash in drawer is collections in the period, not extra booked revenue.
         </p>
       )}
       <FinancialOverviewCards
         summary={summary}
         showCostMetrics={showCostMetrics}
+        showExpenseMetrics={showExpenseMetrics}
         formatCurrency={formatCurrency}
         drawerCash={data.drawerCash}
       />
@@ -138,7 +144,11 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
         <Card className={dashboardSectionCardClass}>
           <CardHeader className={dashboardSectionCardHeaderClass}>
             <CardTitle className={dashboardSectionCardTitleClass}>
-              {showCostMetrics ? "Monthly Revenue & Cost" : "Monthly Revenue"}
+              {showExpenseMetrics
+                ? "Monthly Revenue, Cost & Expenses"
+                : showCostMetrics
+                  ? "Monthly Revenue & Cost"
+                  : "Monthly Revenue"}
             </CardTitle>
           </CardHeader>
           <CardContent className={dashboardSectionChartContentClass}>
@@ -179,7 +189,16 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                     dataKey="cost"
                     stroke="hsl(0, 84%, 60%)"
                     strokeWidth={2}
-                    name="Cost"
+                    name="Product cost"
+                  />
+                )}
+                {showExpenseMetrics && (
+                  <Line
+                    type="monotone"
+                    dataKey="expenses"
+                    stroke="hsl(38, 92%, 50%)"
+                    strokeWidth={2}
+                    name="Expenses"
                   />
                 )}
               </LineChart>
@@ -191,7 +210,9 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
           <Card className={dashboardSectionCardClass}>
             <CardHeader className={dashboardSectionCardHeaderClass}>
               <CardTitle className={dashboardSectionCardTitleClass}>
-                Monthly Profit
+                {showExpenseMetrics
+                  ? "Monthly Gross & Net Profit"
+                  : "Monthly Gross Profit"}
               </CardTitle>
             </CardHeader>
             <CardContent className={dashboardSectionChartContentClass}>
@@ -218,18 +239,19 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                     }}
                     formatter={(value: number) => formatCurrency(value)}
                   />
-                  <Bar dataKey="profit" name="Profit">
-                    {monthlyBreakdown.map((entry: any, index: number) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={
-                          entry.profit >= 0
-                            ? "hsl(142, 76%, 36%)"
-                            : "hsl(0, 84%, 60%)"
-                        }
-                      />
-                    ))}
-                  </Bar>
+                  <Legend />
+                  <Bar
+                    dataKey="profit"
+                    name="Gross profit"
+                    fill="hsl(142, 76%, 36%)"
+                  />
+                  {showExpenseMetrics ? (
+                    <Bar
+                      dataKey="netProfit"
+                      name="Net profit"
+                      fill="hsl(199, 55%, 38%)"
+                    />
+                  ) : null}
                 </BarChart>
               </ResponsiveContainer>
             </CardContent>
@@ -253,8 +275,15 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                 {showCostMetrics && (
                   <>
                     <TableHead>Cost</TableHead>
-                    <TableHead>Profit</TableHead>
-                    <TableHead>Margin</TableHead>
+                    <TableHead>Gross profit</TableHead>
+                    <TableHead>Gross margin</TableHead>
+                  </>
+                )}
+                {showExpenseMetrics && (
+                  <>
+                    <TableHead>Expenses</TableHead>
+                    <TableHead>Net profit</TableHead>
+                    <TableHead>Net margin</TableHead>
                   </>
                 )}
               </TableRow>
@@ -284,6 +313,29 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                         }
                       >
                         {formatPercent(month.margin)}
+                      </TableCell>
+                    </>
+                  )}
+                  {showExpenseMetrics && (
+                    <>
+                      <TableCell>{formatCurrency(month.expenses ?? 0)}</TableCell>
+                      <TableCell
+                        className={
+                          (month.netProfit ?? 0) >= 0
+                            ? "text-green-600 font-medium"
+                            : "text-red-600 font-medium"
+                        }
+                      >
+                        {formatCurrency(month.netProfit ?? 0)}
+                      </TableCell>
+                      <TableCell
+                        className={
+                          (month.netMargin ?? 0) >= 0
+                            ? "text-green-600 font-medium"
+                            : "text-red-600 font-medium"
+                        }
+                      >
+                        {formatPercent(month.netMargin)}
                       </TableCell>
                     </>
                   )}

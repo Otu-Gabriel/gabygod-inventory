@@ -576,4 +576,59 @@ export const auditLogger = {
       ...metadata,
     });
   },
+
+  async expenseCreated(
+    userId: string,
+    expenseId: string,
+    amount: number,
+    category: string,
+    metadata?: { ipAddress?: string; userAgent?: string }
+  ) {
+    await createAuditLog({
+      userId,
+      action: AuditAction.CREATE,
+      entity: AuditEntity.EXPENSE,
+      entityId: expenseId,
+      description: `Recorded expense: ${category} (${amount})`,
+      details: { expenseId, amount, category },
+      ...metadata,
+    });
+  },
+
+  async expenseUpdated(
+    userId: string,
+    expenseId: string,
+    amount: number,
+    category: string,
+    changes?: Record<string, unknown>,
+    metadata?: { ipAddress?: string; userAgent?: string }
+  ) {
+    await createAuditLog({
+      userId,
+      action: AuditAction.UPDATE,
+      entity: AuditEntity.EXPENSE,
+      entityId: expenseId,
+      description: `Updated expense: ${category} (${amount})`,
+      details: { expenseId, amount, category, changes },
+      ...metadata,
+    });
+  },
+
+  async expenseDeleted(
+    userId: string,
+    expenseId: string,
+    amount: number,
+    category: string,
+    metadata?: { ipAddress?: string; userAgent?: string }
+  ) {
+    await createAuditLog({
+      userId,
+      action: AuditAction.DELETE,
+      entity: AuditEntity.EXPENSE,
+      entityId: expenseId,
+      description: `Deleted expense: ${category} (${amount})`,
+      details: { expenseId, amount, category },
+      ...metadata,
+    });
+  },
 };

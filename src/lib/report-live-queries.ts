@@ -9,6 +9,11 @@ import type {
 } from "@/lib/report-snapshot";
 import { buildSaleDateFilterFromRange } from "@/lib/report-snapshot";
 import { productStockCostValue } from "@/lib/product-variations";
+import {
+  getMonthlyExpenseTotals,
+  getPeriodExpenseTotal,
+  withOperatingExpenseMetrics,
+} from "@/lib/expenses";
 
 function saleDateWhereSql(organizationId: string, range: ReportDateRange) {
   const parts: Prisma.Sql[] = [
@@ -193,7 +198,8 @@ export async function getLiveSalesReport(
 export async function getLiveFinancialReport(
   organizationId: string,
   range: ReportDateRange,
-  includeCost: boolean
+  includeCost: boolean,
+  includeExpenses = false
 ): Promise<{
   summary: FinancialSnapshotSummary;
   monthlyBreakdown: Array<{
@@ -202,43 +208,54 @@ export async function getLiveFinancialReport(
     cost: number | null;
     profit: number | null;
     margin: number | null;
+    expenses: number | null;
+    netProfit: number | null;
+    netMargin: number | null;
   }>;
 }> {
   const saleWhere = buildSaleDateFilterFromRange(organizationId, range);
   const saleSql = saleDateWhereSql(organizationId, range);
+  const showOperatingExpenses = includeCost && includeExpenses;
 
-  const [saleAgg, costRow, installmentBook, monthlyRows] = await Promise.all([
-    prisma.sale.aggregate({
-      where: saleWhere,
-      _sum: { totalAmount: true },
-      _count: { _all: true },
-    }),
-    includeCost
-      ? prisma.$queryRaw<Array<{ cost: number }>>`
-          SELECT COALESCE(SUM(COALESCE(si."lineCOGS", 0)), 0)::float AS cost
+  const [saleAgg, costRow, installmentBook, monthlyRows, totalExpenses, monthlyExpenses] =
+    await Promise.all([
+      prisma.sale.aggregate({
+        where: saleWhere,
+        _sum: { totalAmount: true },
+        _count: { _all: true },
+      }),
+      includeCost
+        ? prisma.$queryRaw<Array<{ cost: number }>>`
+            SELECT COALESCE(SUM(COALESCE(si."lineCOGS", 0)), 0)::float AS cost
+            FROM "SaleItem" si
+            INNER JOIN "Sale" s ON s.id = si."saleId"
+            WHERE ${saleSql}
+          `
+        : Promise.resolve([{ cost: 0 }]),
+      getLiveInstallmentBook(organizationId, range),
+      prisma.$queryRaw<
+        Array<{ month: string; revenue: number; cost: number }>
+      >`
+        SELECT to_char(s."saleDate", 'YYYY-MM') AS month,
+               COALESCE(SUM(s."totalAmount"), 0)::float AS revenue,
+               COALESCE(SUM(item_cost.cost), 0)::float AS cost
+        FROM "Sale" s
+        LEFT JOIN (
+          SELECT si."saleId", SUM(COALESCE(si."lineCOGS", 0)) AS cost
           FROM "SaleItem" si
-          INNER JOIN "Sale" s ON s.id = si."saleId"
-          WHERE ${saleSql}
-        `
-      : Promise.resolve([{ cost: 0 }]),
-    getLiveInstallmentBook(organizationId, range),
-    prisma.$queryRaw<
-      Array<{ month: string; revenue: number; cost: number }>
-    >`
-      SELECT to_char(s."saleDate", 'YYYY-MM') AS month,
-             COALESCE(SUM(s."totalAmount"), 0)::float AS revenue,
-             COALESCE(SUM(item_cost.cost), 0)::float AS cost
-      FROM "Sale" s
-      LEFT JOIN (
-        SELECT si."saleId", SUM(COALESCE(si."lineCOGS", 0)) AS cost
-        FROM "SaleItem" si
-        GROUP BY si."saleId"
-      ) item_cost ON item_cost."saleId" = s.id
-      WHERE ${saleSql}
-      GROUP BY to_char(s."saleDate", 'YYYY-MM')
-      ORDER BY month ASC
-    `,
-  ]);
+          GROUP BY si."saleId"
+        ) item_cost ON item_cost."saleId" = s.id
+        WHERE ${saleSql}
+        GROUP BY to_char(s."saleDate", 'YYYY-MM')
+        ORDER BY month ASC
+      `,
+      showOperatingExpenses
+        ? getPeriodExpenseTotal(organizationId, range)
+        : Promise.resolve(0),
+      showOperatingExpenses
+        ? getMonthlyExpenseTotals(organizationId, range)
+        : Promise.resolve([] as Array<{ month: string; expenses: number }>),
+    ]);
 
   const totalRevenue = saleAgg._sum.totalAmount ?? 0;
   const totalOrders = saleAgg._count._all;
@@ -252,35 +269,71 @@ export async function getLiveFinancialReport(
         : 0
       : null;
 
+  let summary: FinancialSnapshotSummary = {
+    totalRevenue,
+    totalCost,
+    grossProfit,
+    profitMargin,
+    totalOrders,
+    fullPaymentRevenue:
+      totalRevenue - installmentBook.totalInstallmentAmount,
+    fullPaymentOrders: totalOrders - installmentBook.installmentCount,
+    installmentStats: installmentBook,
+  };
+
+  if (showOperatingExpenses) {
+    summary = withOperatingExpenseMetrics(summary, totalExpenses);
+  }
+
+  const months = new Set<string>();
+  for (const row of monthlyRows) months.add(row.month);
+  for (const row of monthlyExpenses) months.add(row.month);
+  const expenseByMonth = new Map(
+    monthlyExpenses.map((row) => [row.month, row.expenses])
+  );
+  const salesByMonth = new Map(
+    monthlyRows.map((row) => [
+      row.month,
+      { revenue: Number(row.revenue), cost: Number(row.cost) },
+    ])
+  );
+
   return {
-    summary: {
-      totalRevenue,
-      totalCost,
-      grossProfit,
-      profitMargin,
-      totalOrders,
-      fullPaymentRevenue:
-        totalRevenue - installmentBook.totalInstallmentAmount,
-      fullPaymentOrders: totalOrders - installmentBook.installmentCount,
-      installmentStats: installmentBook,
-    },
-    monthlyBreakdown: monthlyRows.map((row) => {
-      const revenue = Number(row.revenue);
-      const cost = Number(row.cost);
-      const profit = includeCost ? revenue - cost : 0;
-      return {
-        month: row.month,
-        revenue,
-        cost: includeCost ? cost : null,
-        profit: includeCost ? profit : null,
-        margin:
-          includeCost
-            ? revenue > 0
-              ? Math.round((profit / revenue) * 10000) / 100
-              : 0
-            : null,
-      };
-    }),
+    summary,
+    monthlyBreakdown: Array.from(months)
+      .sort()
+      .map((month) => {
+        const salesRow = salesByMonth.get(month);
+        const revenue = salesRow?.revenue ?? 0;
+        const cost = salesRow?.cost ?? 0;
+        const profit = includeCost ? revenue - cost : 0;
+        const expenses = showOperatingExpenses
+          ? expenseByMonth.get(month) ?? 0
+          : 0;
+        const netProfit = showOperatingExpenses
+          ? roundMoney(profit - expenses)
+          : null;
+        return {
+          month,
+          revenue,
+          cost: includeCost ? cost : null,
+          profit: includeCost ? profit : null,
+          margin:
+            includeCost
+              ? revenue > 0
+                ? Math.round((profit / revenue) * 10000) / 100
+                : 0
+              : null,
+          expenses: showOperatingExpenses ? expenses : null,
+          netProfit,
+          netMargin:
+            showOperatingExpenses && netProfit != null
+              ? revenue > 0
+                ? Math.round((netProfit / revenue) * 10000) / 100
+                : 0
+              : null,
+        };
+      }),
   };
 }
 

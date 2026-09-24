@@ -40,6 +40,12 @@ export const permissionGroups: Record<string, Permission[]> = {
     Permission.EDIT_CUSTOMERS,
     Permission.DELETE_CUSTOMERS,
   ],
+  Expenses: [
+    Permission.VIEW_EXPENSES,
+    Permission.CREATE_EXPENSES,
+    Permission.EDIT_EXPENSES,
+    Permission.DELETE_EXPENSES,
+  ],
   "Installments & payments": [
     Permission.VIEW_INSTALLMENTS,
     Permission.CREATE_INSTALLMENTS,

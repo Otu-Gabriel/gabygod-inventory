@@ -16,6 +16,7 @@ import {
   CreditCard,
   History,
   Camera,
+  Banknote,
   ChevronLeft,
   ChevronRight,
   X,
@@ -72,6 +73,12 @@ const navigation = [
     href: "/customers",
     icon: Users,
     permission: Permission.VIEW_CUSTOMERS,
+  },
+  {
+    name: "Expenses",
+    href: "/expenses",
+    icon: Banknote,
+    permission: Permission.VIEW_EXPENSES,
   },
   {
     name: "Reports",

@@ -116,6 +116,9 @@ export function CombinedSnapshotSummaryCards({
           }}
           showCostMetrics={showCostMetrics}
           formatCurrency={formatCurrency}
+          showExpenseMetrics={
+            showCostMetrics && financialSummary.totalExpenses != null
+          }
         />
       </section>
     </div>

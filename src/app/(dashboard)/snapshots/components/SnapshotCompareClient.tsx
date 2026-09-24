@@ -308,7 +308,10 @@ export function SnapshotCompareClient() {
                               row.key === "totalStockProfit" ||
                               row.key === "totalCost" ||
                               row.key === "grossProfit" ||
-                              row.key === "profitMargin")
+                              row.key === "profitMargin" ||
+                              row.key === "totalExpenses" ||
+                              row.key === "netProfit" ||
+                              row.key === "netMargin")
                           ) {
                             return null;
                           }

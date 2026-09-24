@@ -36,6 +36,10 @@ export async function GET(request: NextRequest) {
       ctx.session.user.permissions,
       Permission.VIEW_INSTALLMENTS
     );
+    const canViewExpenses = hasPermission(
+      ctx.session.user.permissions,
+      Permission.VIEW_EXPENSES
+    );
 
     const { searchParams } = new URL(request.url);
     const reportType = searchParams.get("type") || "sales";
@@ -213,13 +217,19 @@ export async function GET(request: NextRequest) {
 
       case "financial": {
         const [report, drawerCash] = await Promise.all([
-          getLiveFinancialReport(orgId, range, canViewProductCost),
+          getLiveFinancialReport(
+            orgId,
+            range,
+            canViewProductCost,
+            canViewExpenses
+          ),
           getDrawerCashSummary(orgId, range, canViewInstallments),
         ]);
 
         return NextResponse.json({
           type: "financial",
           canViewProductCost,
+          canViewExpenses: canViewProductCost && canViewExpenses,
           summary: report.summary,
           monthlyBreakdown: report.monthlyBreakdown,
           drawerCash,

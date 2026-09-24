@@ -23,8 +23,17 @@ import {
   getTodayCategorySales,
   getTodayPaymentMix,
 } from "@/lib/report-live-queries";
+import { getPeriodExpenseTotal } from "@/lib/expenses";
 import { getInstallmentCashReceived } from "@/lib/installment-collections";
 import { formatPaymentMethodLabel } from "@/lib/sale-payments";
+import { roundMoney } from "@/lib/utils";
+
+function percentChange(today: number, yesterday: number) {
+  if (yesterday > 0) {
+    return Math.round(((today - yesterday) / yesterday) * 100);
+  }
+  return today > 0 ? 100 : 0;
+}
 
 async function getDashboardStats(organizationId: string) {
   const now = new Date();
@@ -202,6 +211,13 @@ export default async function DashboardPage() {
     Permission.VIEW_PRODUCT_COST
   );
 
+  const canSeeExpenses = hasPermission(
+    session.user.permissions,
+    Permission.VIEW_EXPENSES
+  );
+
+  const canSeeNet = canSeeProfit && canSeeExpenses;
+
   const canSeeInstallmentCash = hasPermission(
     session.user.permissions,
     Permission.VIEW_INSTALLMENTS
@@ -212,30 +228,55 @@ export default async function DashboardPage() {
         getDayGrossProfit(organizationId, todayStart, todayEnd),
         getDayGrossProfit(organizationId, yesterdayStart, yesterdayEnd),
       ]).then(([todayProfit, yesterdayProfit]) => {
-        const profitChange =
-          yesterdayProfit > 0
-            ? Math.round(
-                ((todayProfit - yesterdayProfit) / yesterdayProfit) * 100
-              )
-            : todayProfit > 0
-              ? 100
-              : 0;
-        return { todayProfit, profitChange };
+        return {
+          todayProfit,
+          yesterdayProfit,
+          profitChange: percentChange(todayProfit, yesterdayProfit),
+        };
       })
     : Promise.resolve(undefined);
 
-  const [stats, salesOverview, categorySales, topProductsToday, adminProfit, salesMix, installmentCash] =
+  const expensesPromise = canSeeNet
+    ? Promise.all([
+        getPeriodExpenseTotal(organizationId, {
+          start: todayStart,
+          end: todayEnd,
+        }),
+        getPeriodExpenseTotal(organizationId, {
+          start: yesterdayStart,
+          end: yesterdayEnd,
+        }),
+      ]).then(([todayTotal, yesterdayTotal]) => ({
+        todayTotal,
+        yesterdayTotal,
+        change: percentChange(todayTotal, yesterdayTotal),
+      }))
+    : Promise.resolve(undefined);
+
+  const [stats, salesOverview, categorySales, topProductsToday, adminProfit, expenseDay, salesMix, installmentCash] =
     await Promise.all([
       getDashboardStats(organizationId),
       getSalesOverview(organizationId),
       getCategorySales(organizationId),
       getTopProductsSoldToday(organizationId),
       profitPromise,
+      expensesPromise,
       getTodayPaymentMix(organizationId, todayStart, todayEnd),
       canSeeInstallmentCash
         ? getInstallmentCashReceived(organizationId, todayStart, todayEnd)
         : Promise.resolve(null),
     ]);
+
+  const todayNet =
+    adminProfit && expenseDay
+      ? {
+          total: roundMoney(adminProfit.todayProfit - expenseDay.todayTotal),
+          change: percentChange(
+            adminProfit.todayProfit - expenseDay.todayTotal,
+            adminProfit.yesterdayProfit - expenseDay.yesterdayTotal
+          ),
+        }
+      : undefined;
 
   return (
     <div className={dashboardPageSpacingClass}>
@@ -249,6 +290,12 @@ export default async function DashboardPage() {
       <DashboardOverview
         stats={stats}
         adminProfit={adminProfit}
+        todayExpenses={
+          expenseDay
+            ? { total: expenseDay.todayTotal, change: expenseDay.change }
+            : undefined
+        }
+        todayNet={todayNet}
         salesMix={salesMix.map((row) => ({
           method: row.method,
           label: formatPaymentMethodLabel(row.method),

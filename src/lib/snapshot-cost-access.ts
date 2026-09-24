@@ -50,5 +50,8 @@ export function redactFinancialSnapshotSummary(
     totalCost: null,
     grossProfit: null,
     profitMargin: null,
+    totalExpenses: null,
+    netProfit: null,
+    netMargin: null,
   };
 }

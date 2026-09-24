@@ -386,7 +386,7 @@ export function DashboardHomeSkeleton() {
     <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
       <DashboardPageHeaderSkeleton />
       <div
-        className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_orders'_'aov_profit'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'aov_profit_drawer_drawer']"
+        className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-3 [grid-template-areas:'rev_orders'_'aov_profit'_'exp_net'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'aov_profit_drawer_drawer'_'exp_net_drawer_drawer']"
         aria-hidden
       >
         <Card className={cn(dashboardKpiCardClass, "[grid-area:rev]")}>
@@ -417,6 +417,24 @@ export function DashboardHomeSkeleton() {
           </CardContent>
         </Card>
         <Card className={cn(dashboardKpiCardClass, "[grid-area:profit]")}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <Skeleton className="h-4 w-28 max-w-[70%]" />
+            <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <Skeleton className="h-8 w-32" />
+          </CardContent>
+        </Card>
+        <Card className={cn(dashboardKpiCardClass, "[grid-area:exp]")}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <Skeleton className="h-4 w-28 max-w-[70%]" />
+            <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <Skeleton className="h-8 w-32" />
+          </CardContent>
+        </Card>
+        <Card className={cn(dashboardKpiCardClass, "[grid-area:net]")}>
           <CardHeader className={dashboardKpiCardHeaderClass}>
             <Skeleton className="h-4 w-28 max-w-[70%]" />
             <Skeleton className="h-7 w-7 shrink-0 rounded-md" />

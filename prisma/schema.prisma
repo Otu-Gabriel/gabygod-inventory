@@ -55,6 +55,10 @@ enum Permission {
   CREATE_CUSTOMERS
   EDIT_CUSTOMERS
   DELETE_CUSTOMERS
+  VIEW_EXPENSES
+  CREATE_EXPENSES
+  EDIT_EXPENSES
+  DELETE_EXPENSES
   FULL_ACCESS
 }
 
@@ -136,6 +140,7 @@ model Organization {
   settings                 OrganizationSettings?
   payments                 SubscriptionPayment[]
   inventorySnapshots       InventorySnapshot[]
+  expenses                 Expense[]
 
   @@index([status])
   @@index([subscriptionStatus])
@@ -260,6 +265,7 @@ model User {
   updatedSettings     OrganizationSettings[] @relation("SettingsUpdatedBy")
   notificationDismissals NotificationDismissal[]
   inventorySnapshots     InventorySnapshot[]
+  expenses               Expense[]
 
   @@index([organizationId])
 }
@@ -333,6 +339,25 @@ model Customer {
   @@index([phone])
   @@index([name])
   @@index([status])
+}
+
+model Expense {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id])
+  date           DateTime
+  amount         Float
+  category       String
+  notes          String?
+  paymentMethod  String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId])
+  @@index([organizationId, date])
+  @@index([organizationId, category])
 }
 
 model Sale {
@@ -570,6 +595,7 @@ enum AuditEntity {
   SETTINGS
   SYSTEM
   CUSTOMER
+  EXPENSE
 }
 
 model AuditLog {

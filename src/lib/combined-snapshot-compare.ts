@@ -198,9 +198,33 @@ export function compareCombinedSnapshots(
       metricDelta(
         "financial",
         "profitMargin",
-        "Profit Margin",
+        "Gross Margin",
         from.financialSummary.profitMargin,
         to.financialSummary.profitMargin,
+        { isPercent: true }
+      ),
+      metricDelta(
+        "financial",
+        "totalExpenses",
+        "Expenses",
+        from.financialSummary.totalExpenses,
+        to.financialSummary.totalExpenses,
+        { isCurrency: true }
+      ),
+      metricDelta(
+        "financial",
+        "netProfit",
+        "Net Profit",
+        from.financialSummary.netProfit,
+        to.financialSummary.netProfit,
+        { isCurrency: true }
+      ),
+      metricDelta(
+        "financial",
+        "netMargin",
+        "Net Margin",
+        from.financialSummary.netMargin,
+        to.financialSummary.netMargin,
         { isPercent: true }
       )
     );

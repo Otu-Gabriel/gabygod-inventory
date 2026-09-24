@@ -7,8 +7,8 @@ import { requireLimit } from "@/lib/entitlements";
 import {
   parseReportDateRange,
   fetchSalesForReport,
-  buildFinancialMonthlyBreakdown,
 } from "@/lib/report-snapshot";
+import { getLiveFinancialReport } from "@/lib/report-live-queries";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -47,6 +47,10 @@ export async function GET(request: NextRequest) {
     const canViewProductCost = hasPermission(
       ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
+    );
+    const canViewExpenses = hasPermission(
+      ctx.session.user.permissions,
+      Permission.VIEW_EXPENSES
     );
 
     const { searchParams } = new URL(request.url);
@@ -201,21 +205,32 @@ export async function GET(request: NextRequest) {
       }
 
       case "financial": {
-        const sales = await fetchSalesForReport(orgId, range);
-        const monthlyBreakdown = buildFinancialMonthlyBreakdown(
-          sales,
-          canViewProductCost
+        const report = await getLiveFinancialReport(
+          orgId,
+          range,
+          canViewProductCost,
+          canViewExpenses
         );
+        const showExpenses =
+          canViewProductCost && canViewExpenses;
 
-        const exportDataFull = monthlyBreakdown.map((row) => ({
+        const exportDataFull = report.monthlyBreakdown.map((row) => ({
           Month: row.month,
           Revenue: row.revenue,
           ...(canViewProductCost
             ? {
                 Cost: row.cost ?? 0,
-                Profit: row.profit ?? 0,
-                "Profit Margin":
+                "Gross Profit": row.profit ?? 0,
+                "Gross Margin":
                   row.margin != null ? row.margin.toFixed(2) : "0.00",
+              }
+            : {}),
+          ...(showExpenses
+            ? {
+                Expenses: row.expenses ?? 0,
+                "Net Profit": row.netProfit ?? 0,
+                "Net Margin":
+                  row.netMargin != null ? row.netMargin.toFixed(2) : "0.00",
               }
             : {}),
         }));
@@ -226,7 +241,10 @@ export async function GET(request: NextRequest) {
             "Month",
             "Revenue",
             ...(canViewProductCost
-              ? (["Cost", "Profit", "Profit Margin"] as const)
+              ? (["Cost", "Gross Profit", "Gross Margin"] as const)
+              : []),
+            ...(showExpenses
+              ? (["Expenses", "Net Profit", "Net Margin"] as const)
               : []),
           ]
         );
