@@ -23,7 +23,6 @@ import {
 import { parsePageLimit } from "@/lib/api-pagination";
 import {
   parseInventoryPricingFilter,
-  inventoryPricingPrismaWhere,
   inventoryPricingSql,
 } from "@/lib/inventory-pricing-filter";
 
@@ -127,9 +126,6 @@ export async function GET(request: NextRequest) {
         OR: [{ category }, { categoryRecord: { name: category } }],
       });
     }
-    if (pricingFilter) {
-      andFilters.push(inventoryPricingPrismaWhere(pricingFilter));
-    }
     if (andFilters.length) {
       where.AND = andFilters;
     }
@@ -139,20 +135,34 @@ export async function GET(request: NextRequest) {
       where.stock = 0;
     }
 
-    // For low_stock and in_stock, we need to compare stock with minStock
-    // Prisma doesn't support field-to-field comparison in where clause, so we use raw SQL
+    const needsRawSql =
+      stockStatus === "low_stock" ||
+      stockStatus === "in_stock" ||
+      Boolean(pricingFilter);
+
     let products: any[];
     let total: number;
 
-    if (stockStatus === "low_stock") {
-      // Low stock: stock > 0 AND stock <= minStock
-      const conditions: Prisma.Sql[] = [Prisma.sql`p."organizationId" = ${orgId}`, Prisma.sql`p.stock > 0 AND p.stock <= p."minStock"`];
-      
+    if (needsRawSql) {
+      const conditions: Prisma.Sql[] = [
+        Prisma.sql`p."organizationId" = ${orgId}`,
+      ];
+      if (stockStatus === "low_stock") {
+        conditions.push(
+          Prisma.sql`p.stock > 0 AND p.stock <= p."minStock"`
+        );
+      } else if (stockStatus === "in_stock") {
+        conditions.push(Prisma.sql`p.stock > p."minStock"`);
+      } else if (stockStatus === "out_of_stock") {
+        conditions.push(Prisma.sql`p.stock = 0`);
+      }
+
       if (search) {
         const searchPattern = `%${search}%`;
-        conditions.push(Prisma.sql`(LOWER(p.name) LIKE LOWER(${searchPattern}) OR LOWER(p.sku) LIKE LOWER(${searchPattern}) OR LOWER(p.description) LIKE LOWER(${searchPattern}))`);
+        conditions.push(
+          Prisma.sql`(LOWER(p.name) LIKE LOWER(${searchPattern}) OR LOWER(p.sku) LIKE LOWER(${searchPattern}) OR LOWER(p.description) LIKE LOWER(${searchPattern}))`
+        );
       }
-      
       if (category) {
         conditions.push(
           Prisma.sql`(p.category = ${category} OR cat.name = ${category})`
@@ -161,10 +171,8 @@ export async function GET(request: NextRequest) {
       if (pricingFilter) {
         conditions.push(inventoryPricingSql(pricingFilter));
       }
-      
+
       const whereClause = Prisma.join(conditions, " AND ");
-      
-      // Count query
       const countResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
         SELECT COUNT(*)::int as count
         FROM "Product" p
@@ -172,8 +180,6 @@ export async function GET(request: NextRequest) {
         WHERE ${whereClause}
       `;
       total = Number(countResult[0]?.count || 0);
-
-      // Fetch query with pagination
       const rawProducts = await prisma.$queryRaw<Array<any>>`
         SELECT p.*, b.id as "brandId", b.name as "brandName", cat.name as "categoryRelName"
         FROM "Product" p
@@ -183,48 +189,6 @@ export async function GET(request: NextRequest) {
         ORDER BY p."createdAt" DESC
         LIMIT ${limit} OFFSET ${skip}
       `;
-      
-      products = rawProducts.map(mapRawInventoryRow);
-    } else if (stockStatus === "in_stock") {
-      // In stock: stock > minStock
-      const conditions: Prisma.Sql[] = [Prisma.sql`p."organizationId" = ${orgId}`, Prisma.sql`p.stock > p."minStock"`];
-      
-      if (search) {
-        const searchPattern = `%${search}%`;
-        conditions.push(Prisma.sql`(LOWER(p.name) LIKE LOWER(${searchPattern}) OR LOWER(p.sku) LIKE LOWER(${searchPattern}) OR LOWER(p.description) LIKE LOWER(${searchPattern}))`);
-      }
-      
-      if (category) {
-        conditions.push(
-          Prisma.sql`(p.category = ${category} OR cat.name = ${category})`
-        );
-      }
-      if (pricingFilter) {
-        conditions.push(inventoryPricingSql(pricingFilter));
-      }
-      
-      const whereClause = Prisma.join(conditions, " AND ");
-      
-      // Count query
-      const countResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
-        SELECT COUNT(*)::int as count
-        FROM "Product" p
-        LEFT JOIN "Category" cat ON p."categoryId" = cat.id
-        WHERE ${whereClause}
-      `;
-      total = Number(countResult[0]?.count || 0);
-
-      // Fetch query with pagination
-      const rawProducts = await prisma.$queryRaw<Array<any>>`
-        SELECT p.*, b.id as "brandId", b.name as "brandName", cat.name as "categoryRelName"
-        FROM "Product" p
-        LEFT JOIN "Brand" b ON p."brandId" = b.id
-        LEFT JOIN "Category" cat ON p."categoryId" = cat.id
-        WHERE ${whereClause}
-        ORDER BY p."createdAt" DESC
-        LIMIT ${limit} OFFSET ${skip}
-      `;
-      
       products = rawProducts.map(mapRawInventoryRow);
     } else {
       const rows = await prisma.product.findMany({
