@@ -21,6 +21,11 @@ import {
   withLiveProductCategory,
 } from "@/lib/product-category";
 import { parsePageLimit } from "@/lib/api-pagination";
+import {
+  parseInventoryPricingFilter,
+  inventoryPricingPrismaWhere,
+  inventoryPricingSql,
+} from "@/lib/inventory-pricing-filter";
 
 function mapRawInventoryRow(p: {
   id: string;
@@ -101,6 +106,10 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search") || "";
     const category = searchParams.get("category") || "";
     const stockStatus = searchParams.get("stockStatus") || "";
+    const pricingFilter = parseInventoryPricingFilter(
+      searchParams.get("pricing"),
+      canViewCost
+    );
 
     const where: any = { organizationId: orgId };
     const andFilters: object[] = [];
@@ -117,6 +126,9 @@ export async function GET(request: NextRequest) {
       andFilters.push({
         OR: [{ category }, { categoryRecord: { name: category } }],
       });
+    }
+    if (pricingFilter) {
+      andFilters.push(inventoryPricingPrismaWhere(pricingFilter));
     }
     if (andFilters.length) {
       where.AND = andFilters;
@@ -145,6 +157,9 @@ export async function GET(request: NextRequest) {
         conditions.push(
           Prisma.sql`(p.category = ${category} OR cat.name = ${category})`
         );
+      }
+      if (pricingFilter) {
+        conditions.push(inventoryPricingSql(pricingFilter));
       }
       
       const whereClause = Prisma.join(conditions, " AND ");
@@ -183,6 +198,9 @@ export async function GET(request: NextRequest) {
         conditions.push(
           Prisma.sql`(p.category = ${category} OR cat.name = ${category})`
         );
+      }
+      if (pricingFilter) {
+        conditions.push(inventoryPricingSql(pricingFilter));
       }
       
       const whereClause = Prisma.join(conditions, " AND ");

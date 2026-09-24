@@ -4,6 +4,10 @@ import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { requireLimit } from "@/lib/entitlements";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
+import {
+  parseInventoryPricingFilter,
+  inventoryPricingPrismaWhere,
+} from "@/lib/inventory-pricing-filter";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -30,18 +34,33 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search") || "";
     const category = searchParams.get("category") || "";
     const stockStatus = searchParams.get("stockStatus") || "";
+    const pricingFilter = parseInventoryPricingFilter(
+      searchParams.get("pricing"),
+      canViewCost
+    );
 
     // Build where clause (same logic as GET /api/inventory)
     const where: any = { organizationId: orgId };
+    const andFilters: object[] = [];
     if (search) {
-      where.OR = [
-        { name: { contains: search, mode: "insensitive" } },
-        { sku: { contains: search, mode: "insensitive" } },
-        { description: { contains: search, mode: "insensitive" } },
-      ];
+      andFilters.push({
+        OR: [
+          { name: { contains: search, mode: "insensitive" } },
+          { sku: { contains: search, mode: "insensitive" } },
+          { description: { contains: search, mode: "insensitive" } },
+        ],
+      });
     }
     if (category) {
-      where.category = category;
+      andFilters.push({
+        OR: [{ category }, { categoryRecord: { name: category } }],
+      });
+    }
+    if (pricingFilter) {
+      andFilters.push(inventoryPricingPrismaWhere(pricingFilter));
+    }
+    if (andFilters.length) {
+      where.AND = andFilters;
     }
     
     // Filter by stock status

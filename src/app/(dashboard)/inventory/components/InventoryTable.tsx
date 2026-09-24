@@ -242,6 +242,7 @@ export function InventoryTable({
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
   const [stockStatus, setStockStatus] = useState("all");
+  const [pricingFilter, setPricingFilter] = useState("all");
   const [categories, setCategories] = useState<string[]>(
     initialData?.categories ?? []
   );
@@ -288,6 +289,15 @@ export function InventoryTable({
     return () => clearTimeout(id);
   }, [searchInput]);
 
+  useEffect(() => {
+    if (
+      !canViewProductCost &&
+      (pricingFilter === "missing_cost" || pricingFilter === "missing_both")
+    ) {
+      setPricingFilter("all");
+    }
+  }, [canViewProductCost, pricingFilter]);
+
   const fetchProducts = useCallback(async () => {
     try {
       if (isFirstFetch.current) {
@@ -303,6 +313,8 @@ export function InventoryTable({
       if (category && category !== "all") params.append("category", category);
       if (stockStatus && stockStatus !== "all")
         params.append("stockStatus", stockStatus);
+      if (pricingFilter && pricingFilter !== "all")
+        params.append("pricing", pricingFilter);
 
       const response = await fetch(`/api/inventory?${params}`);
       const data = await response.json();
@@ -320,7 +332,7 @@ export function InventoryTable({
       setIsRefreshing(false);
       isFirstFetch.current = false;
     }
-  }, [page, pageSize, search, category, stockStatus]);
+  }, [page, pageSize, search, category, stockStatus, pricingFilter]);
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -484,6 +496,8 @@ export function InventoryTable({
       if (category && category !== "all") params.append("category", category);
       if (stockStatus && stockStatus !== "all")
         params.append("stockStatus", stockStatus);
+      if (pricingFilter && pricingFilter !== "all")
+        params.append("pricing", pricingFilter);
 
       const response = await fetch(
         `/api/inventory/export?${params.toString()}`
@@ -672,7 +686,8 @@ export function InventoryTable({
             activeCount={
               (search ? 1 : 0) +
               (category && category !== "all" ? 1 : 0) +
-              (stockStatus && stockStatus !== "all" ? 1 : 0)
+              (stockStatus && stockStatus !== "all" ? 1 : 0) +
+              (pricingFilter && pricingFilter !== "all" ? 1 : 0)
             }
           >
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -723,6 +738,29 @@ export function InventoryTable({
                   <SelectItem value="in_stock">In Stock</SelectItem>
                   <SelectItem value="low_stock">Low Stock</SelectItem>
                   <SelectItem value="out_of_stock">Out of Stock</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
+                value={pricingFilter}
+                onValueChange={(value) => {
+                  setPricingFilter(value);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger className="h-10 w-full sm:w-[13.5rem]">
+                  <SelectValue placeholder="Price & cost" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All price & cost</SelectItem>
+                  <SelectItem value="missing_price">Without price</SelectItem>
+                  {canViewProductCost ? (
+                    <>
+                      <SelectItem value="missing_cost">Without cost</SelectItem>
+                      <SelectItem value="missing_both">
+                        Without cost and price
+                      </SelectItem>
+                    </>
+                  ) : null}
                 </SelectContent>
               </Select>
             </div>
