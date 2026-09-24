@@ -22,8 +22,11 @@ export type MixDonutSlice = {
 
 /** Shared so the finance loading skeleton matches the live pie cards. */
 export const mixDonutMinHeightClass = "min-h-[12rem]";
+export const mixDonutMinHeightCompactClass = "min-h-[10.5rem]";
 export const mixDonutChartBoxClass =
   "relative h-[7rem] w-[7rem] shrink-0 sm:h-[8rem] sm:w-[8rem]";
+export const mixDonutChartBoxCompactClass =
+  "relative h-[6.5rem] w-[6.5rem] shrink-0 sm:h-[7.5rem] sm:w-[7.5rem]";
 
 const FALLBACK_COLORS = [
   "hsl(38, 92%, 50%)",
@@ -46,6 +49,7 @@ export function MixDonutCard({
   className,
   formatValue,
   breakdown,
+  compact = false,
 }: {
   title: string;
   total: number;
@@ -55,6 +59,7 @@ export function MixDonutCard({
   className?: string;
   formatValue?: (value: number) => string;
   breakdown?: Array<{ key: string; label: string; amount: number }>;
+  compact?: boolean;
 }) {
   const formatCurrency = useCurrency();
   const format = formatValue ?? formatCurrency;
@@ -67,7 +72,7 @@ export function MixDonutCard({
     <Card
       className={cn(
         dashboardKpiCardClass,
-        mixDonutMinHeightClass,
+        compact ? mixDonutMinHeightCompactClass : mixDonutMinHeightClass,
         "h-full justify-between overflow-hidden",
         className
       )}
@@ -95,7 +100,12 @@ export function MixDonutCard({
           </p>
         ) : null}
         {sourceRows.length > 0 ? (
-          <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+          <ul
+            className={cn(
+              "flex flex-wrap gap-x-3",
+              compact ? "mt-0.5" : "mt-1 gap-y-0.5"
+            )}
+          >
             {sourceRows.map((row) => (
               <li
                 key={row.key}
@@ -109,9 +119,19 @@ export function MixDonutCard({
             ))}
           </ul>
         ) : null}
-        <div className="mt-auto flex min-h-0 flex-1 items-center gap-2 pt-1">
+        <div
+          className={cn(
+            "mt-auto flex min-h-0 items-center gap-2",
+            compact ? "pt-0.5" : "flex-1 pt-1"
+          )}
+        >
           {hasSlices ? (
-            <ul className="min-w-0 flex-1 space-y-1">
+            <ul
+              className={cn(
+                "min-w-0 flex-1",
+                compact ? "space-y-0.5" : "space-y-1"
+              )}
+            >
               {chartData.map((row, index) => {
                 const pct = Math.round((row.amount / sum) * 100);
                 return (
@@ -142,7 +162,11 @@ export function MixDonutCard({
               {emptyLabel}
             </p>
           )}
-          <div className={mixDonutChartBoxClass}>
+          <div
+            className={
+              compact ? mixDonutChartBoxCompactClass : mixDonutChartBoxClass
+            }
+          >
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie

@@ -33,6 +33,7 @@ export function CashDrawerCard({
   methods,
   showInstallmentSources = false,
   emptyLabel = "No collections in this period",
+  compact = false,
 }: {
   className?: string;
   title?: string;
@@ -42,6 +43,7 @@ export function CashDrawerCard({
   methods: PaymentMixRow[];
   showInstallmentSources?: boolean;
   emptyLabel?: string;
+  compact?: boolean;
 }) {
   const full = roundMoney(fullPayments);
   const down = showInstallmentSources ? roundMoney(installmentSales) : 0;
@@ -53,6 +55,7 @@ export function CashDrawerCard({
       className={className}
       title={title}
       total={total}
+      compact={compact}
       breakdown={
         showInstallmentSources
           ? [

@@ -107,7 +107,7 @@ export const InstallmentStatisticsCards = forwardRef<InstallmentStatisticsCardsR
         <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
           <CardHeader className={dashboardKpiCardHeaderClass}>
             <CardTitle className={cn(dashboardKpiCardTitleClass, "min-w-0 flex-1 line-clamp-2 leading-tight")}>
-              Total Installments Sales
+              Total Installment Sales
             </CardTitle>
             {iconTile(
               <DollarSign className="h-4 w-4" aria-hidden />,

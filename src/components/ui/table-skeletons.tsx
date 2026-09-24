@@ -269,13 +269,13 @@ export function StatCardsSkeleton({
 
 function DrawerKpiTileSkeleton({ area }: { area: string }) {
   return (
-    <Card className={cn(dashboardKpiCardClass, area)}>
-      <CardHeader className={dashboardKpiCardHeaderClass}>
-        <Skeleton className="h-4 w-28 max-w-[70%]" />
-        <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+    <Card className={cn(dashboardKpiCardClass, "min-h-0", area)}>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 px-2 pb-0 pt-1.5">
+        <Skeleton className="h-3 w-24 max-w-[70%]" />
+        <Skeleton className="h-5 w-5 shrink-0 rounded-md" />
       </CardHeader>
-      <CardContent className={dashboardKpiCardContentClass}>
-        <Skeleton className="h-8 w-32" />
+      <CardContent className="px-2 pb-1.5 pt-0">
+        <Skeleton className="h-5 w-24" />
       </CardContent>
     </Card>
   );
@@ -289,7 +289,7 @@ export function DashboardDrawerStatsSkeleton({
   return (
     <div
       className={cn(
-        "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2",
+        "grid min-w-0 grid-cols-2 gap-1.5 md:grid-cols-4 md:grid-rows-2",
         hasProfit
           ? "[grid-template-areas:'rev_orders'_'first_profit'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'first_profit_drawer_drawer']"
           : "[grid-template-areas:'rev_orders'_'first_first'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'first_first_drawer_drawer']"
@@ -304,7 +304,7 @@ export function DashboardDrawerStatsSkeleton({
       <Card
         className={cn(
           dashboardKpiCardClass,
-          "min-h-[12rem] h-full justify-between overflow-hidden [grid-area:drawer]"
+          "min-h-[10.5rem] h-full justify-between overflow-hidden [grid-area:drawer]"
         )}
       >
         <CardHeader className={dashboardKpiCardHeaderClass}>
@@ -318,13 +318,13 @@ export function DashboardDrawerStatsSkeleton({
         >
           <Skeleton className="h-6 w-32" />
           <Skeleton className="mt-1 h-3 w-56 max-w-full" />
-          <div className="mt-auto flex min-h-0 flex-1 items-center gap-2 pt-1">
-            <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="mt-auto flex min-h-0 items-center gap-2 pt-0.5">
+            <div className="min-w-0 flex-1 space-y-0.5">
               <Skeleton className="h-3 w-24" />
               <Skeleton className="h-3 w-20" />
               <Skeleton className="h-3 w-28" />
             </div>
-            <Skeleton className="h-[7rem] w-[7rem] shrink-0 rounded-full sm:h-[8rem] sm:w-[8rem]" />
+            <Skeleton className="h-[6.5rem] w-[6.5rem] shrink-0 rounded-full sm:h-[7.5rem] sm:w-[7.5rem]" />
           </div>
         </CardContent>
       </Card>

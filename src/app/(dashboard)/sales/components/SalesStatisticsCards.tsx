@@ -18,10 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 import {
   dashboardKpiCardClass,
-  dashboardKpiCardContentClass,
-  dashboardKpiCardHeaderClass,
   dashboardKpiCardTitleClass,
-  dashboardKpiValueClass,
   dashboardKpiSubtextClass,
   dashboardKpiIconClass,
 } from "@/lib/dashboard-card";
@@ -68,12 +65,20 @@ function formatSaleTime(value: string) {
 
 function salesStatsGridClass(hasProfit: boolean) {
   return cn(
-    "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2",
+    "grid min-w-0 grid-cols-2 gap-1.5 md:grid-cols-4 md:grid-rows-2",
     hasProfit
       ? "[grid-template-areas:'rev_orders'_'first_profit'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'first_profit_drawer_drawer']"
       : "[grid-template-areas:'rev_orders'_'first_first'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'first_first_drawer_drawer']"
   );
 }
+
+const salesKpiCardClass = cn(dashboardKpiCardClass, "min-h-0");
+const salesKpiHeaderClass =
+  "flex flex-row items-center justify-between space-y-0 px-2 pb-0 pt-1.5";
+const salesKpiContentClass = "px-2 pb-1.5 pt-0";
+const salesKpiValueClass =
+  "text-xs font-bold tabular-nums tracking-tight text-foreground sm:text-sm";
+const salesKpiIconClass = "h-5 w-5";
 
 export const SalesStatisticsCards = forwardRef<
   SalesStatisticsCardsRef,
@@ -110,6 +115,7 @@ export const SalesStatisticsCards = forwardRef<
       className={cn(
         "flex shrink-0 items-center justify-center rounded-md",
         dashboardKpiIconClass,
+        salesKpiIconClass,
         className
       )}
     >
@@ -129,8 +135,8 @@ export const SalesStatisticsCards = forwardRef<
 
   return (
     <div className={salesStatsGridClass(stats.canSeeProfit)}>
-      <Card className={cn(dashboardKpiCardClass, "min-w-0 [grid-area:rev]")}>
-        <CardHeader className={dashboardKpiCardHeaderClass}>
+      <Card className={cn(salesKpiCardClass, "min-w-0 [grid-area:rev]")}>
+        <CardHeader className={salesKpiHeaderClass}>
           <CardTitle
             className={cn(
               dashboardKpiCardTitleClass,
@@ -140,12 +146,12 @@ export const SalesStatisticsCards = forwardRef<
             Today&apos;s sales
           </CardTitle>
           {iconTile(
-            <Calendar className="h-4 w-4" />,
+            <Calendar className="h-3 w-3" />,
             "bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary"
           )}
         </CardHeader>
-        <CardContent className={dashboardKpiCardContentClass}>
-          <div className={dashboardKpiValueClass}>
+        <CardContent className={salesKpiContentClass}>
+          <div className={salesKpiValueClass}>
             {formatCurrency(stats.today.total)}
           </div>
           <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
@@ -154,8 +160,8 @@ export const SalesStatisticsCards = forwardRef<
         </CardContent>
       </Card>
 
-      <Card className={cn(dashboardKpiCardClass, "min-w-0 [grid-area:orders]")}>
-        <CardHeader className={dashboardKpiCardHeaderClass}>
+      <Card className={cn(salesKpiCardClass, "min-w-0 [grid-area:orders]")}>
+        <CardHeader className={salesKpiHeaderClass}>
           <CardTitle
             className={cn(
               dashboardKpiCardTitleClass,
@@ -165,12 +171,12 @@ export const SalesStatisticsCards = forwardRef<
             Orders today
           </CardTitle>
           {iconTile(
-            <ShoppingBag className="h-4 w-4" />,
+            <ShoppingBag className="h-3 w-3" />,
             "bg-sky-500/15 text-sky-600 dark:bg-sky-500/25 dark:text-sky-300"
           )}
         </CardHeader>
-        <CardContent className={dashboardKpiCardContentClass}>
-          <div className={dashboardKpiValueClass}>{stats.today.count}</div>
+        <CardContent className={salesKpiContentClass}>
+          <div className={salesKpiValueClass}>{stats.today.count}</div>
           <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
             Full payment {fullPaymentOrders.toLocaleString()} · Installment{" "}
             {installmentOrders.toLocaleString()}
@@ -181,6 +187,7 @@ export const SalesStatisticsCards = forwardRef<
       <CashDrawerCard
         className="[grid-area:drawer]"
         title="Cash in drawer today"
+        compact
         fullPayments={drawerCash?.fullPayments ?? 0}
         installmentSales={drawerCash?.installmentSales ?? 0}
         duesCollected={drawerCash?.duesCollected ?? 0}
@@ -189,8 +196,8 @@ export const SalesStatisticsCards = forwardRef<
         emptyLabel="No collections today"
       />
 
-      <Card className={cn(dashboardKpiCardClass, "min-w-0 [grid-area:first]")}>
-        <CardHeader className={dashboardKpiCardHeaderClass}>
+      <Card className={cn(salesKpiCardClass, "min-w-0 [grid-area:first]")}>
+        <CardHeader className={salesKpiHeaderClass}>
           <CardTitle
             className={cn(
               dashboardKpiCardTitleClass,
@@ -200,17 +207,17 @@ export const SalesStatisticsCards = forwardRef<
             First & last sale
           </CardTitle>
           {iconTile(
-            <ArrowLeftRight className="h-4 w-4" />,
+            <ArrowLeftRight className="h-3 w-3" />,
             "bg-amber-500/15 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300"
           )}
         </CardHeader>
-        <CardContent className={dashboardKpiCardContentClass}>
+        <CardContent className={salesKpiContentClass}>
           {!stats.firstSale ? (
             <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
               No sales yet today
             </p>
           ) : (
-            <div className="space-y-1.5">
+            <div className="space-y-0.5">
               <SaleJumpRow
                 label="First"
                 sale={stats.firstSale}
@@ -240,8 +247,8 @@ export const SalesStatisticsCards = forwardRef<
       </Card>
 
       {stats.canSeeProfit ? (
-        <Card className={cn(dashboardKpiCardClass, "min-w-0 [grid-area:profit]")}>
-          <CardHeader className={dashboardKpiCardHeaderClass}>
+        <Card className={cn(salesKpiCardClass, "min-w-0 [grid-area:profit]")}>
+          <CardHeader className={salesKpiHeaderClass}>
             <CardTitle
               className={cn(
                 dashboardKpiCardTitleClass,
@@ -251,12 +258,12 @@ export const SalesStatisticsCards = forwardRef<
               Today&apos;s profit
             </CardTitle>
             {iconTile(
-              <TrendingUp className="h-4 w-4" />,
+              <TrendingUp className="h-3 w-3" />,
               "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
             )}
           </CardHeader>
-          <CardContent className={dashboardKpiCardContentClass}>
-            <div className={dashboardKpiValueClass}>
+          <CardContent className={salesKpiContentClass}>
+            <div className={salesKpiValueClass}>
               {formatCurrency(stats.todayProfit ?? 0)}
             </div>
             <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
@@ -284,7 +291,7 @@ function SaleJumpRow({
     <button
       type="button"
       onClick={onClick}
-      className="w-full rounded-md px-1 py-0.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="w-full rounded-md px-1 py-0 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-[0.6rem] font-medium uppercase tracking-wide text-muted-foreground">
