@@ -6,7 +6,7 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import {
   parseInventoryPricingFilter,
-  inventoryPricingPrismaWhere,
+  productMatchesPricingFilter,
 } from "@/lib/inventory-pricing-filter";
 
 export const dynamic = 'force-dynamic';
@@ -56,9 +56,6 @@ export async function GET(request: NextRequest) {
         OR: [{ category }, { categoryRecord: { name: category } }],
       });
     }
-    if (pricingFilter) {
-      andFilters.push(inventoryPricingPrismaWhere(pricingFilter));
-    }
     if (andFilters.length) {
       where.AND = andFilters;
     }
@@ -91,6 +88,11 @@ export async function GET(request: NextRequest) {
       products = products.filter((p) => p.stock > 0 && p.stock <= p.minStock);
     } else if (stockStatus === "in_stock") {
       products = products.filter((p) => p.stock > p.minStock);
+    }
+    if (pricingFilter) {
+      products = products.filter((p) =>
+        productMatchesPricingFilter(p, pricingFilter)
+      );
     }
 
     // Convert to CSV format
