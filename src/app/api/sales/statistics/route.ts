@@ -4,12 +4,9 @@ import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { dashboardSaleWhere } from "@/lib/dashboard-sales-filter";
-import { formatPaymentMethodLabel } from "@/lib/sale-payments";
 import { roundMoney } from "@/lib/utils";
-import {
-  getDayGrossProfit,
-  getTodayPaymentMix,
-} from "@/lib/report-live-queries";
+import { getDayGrossProfit } from "@/lib/report-live-queries";
+import { getDrawerCashSummary } from "@/lib/cash-drawer";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -27,6 +24,10 @@ export async function GET() {
     const canSeeProfit = hasPermission(
       ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
+    );
+    const canViewInstallments = hasPermission(
+      ctx.session.user.permissions,
+      Permission.VIEW_INSTALLMENTS
     );
 
     const now = new Date();
@@ -48,7 +49,7 @@ export async function GET() {
       saleDate: true,
     } as const;
 
-    const [todayAgg, firstSale, lastSale, paymentMix, todayProfit] =
+    const [todayAgg, firstSale, lastSale, drawerCash, todayProfit, statusGroups] =
       await Promise.all([
         prisma.sale.aggregate({
           where: todayWhere,
@@ -65,17 +66,23 @@ export async function GET() {
           orderBy: [{ saleDate: "desc" }, { id: "desc" }],
           select: saleSummarySelect,
         }),
-        getTodayPaymentMix(orgId, todayStart, todayEnd),
+        getDrawerCashSummary(
+          orgId,
+          { start: todayStart, end: todayEnd },
+          canViewInstallments
+        ),
         canSeeProfit
           ? getDayGrossProfit(orgId, todayStart, todayEnd)
           : Promise.resolve(0),
+        prisma.sale.groupBy({
+          by: ["status"],
+          where: todayWhere,
+          _count: { id: true },
+        }),
       ]);
 
-    const paymentMethods = paymentMix.map((row) => ({
-      method: row.method,
-      label: formatPaymentMethodLabel(row.method),
-      amount: row.amount,
-    }));
+    const countFor = (status: string) =>
+      statusGroups.find((row) => row.status === status)?._count.id ?? 0;
 
     const toSaleSummary = (sale: typeof firstSale) =>
       sale
@@ -92,8 +99,10 @@ export async function GET() {
       today: {
         total: todayAgg._sum.totalAmount ?? 0,
         count: todayAgg._count._all,
+        fullPaymentOrders: countFor("completed"),
+        installmentOrders: countFor("installment"),
       },
-      paymentMethods,
+      drawerCash,
       firstSale: toSaleSummary(firstSale),
       lastSale: toSaleSummary(lastSale),
       canSeeProfit,

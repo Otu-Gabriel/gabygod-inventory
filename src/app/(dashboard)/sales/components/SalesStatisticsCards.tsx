@@ -12,7 +12,6 @@ import { useCurrency } from "@/hooks/useCurrency";
 import {
   Calendar,
   ShoppingBag,
-  Wallet,
   ArrowLeftRight,
   TrendingUp,
 } from "lucide-react";
@@ -25,10 +24,11 @@ import {
   dashboardKpiValueClass,
   dashboardKpiSubtextClass,
   dashboardKpiIconClass,
-  dashboardKpiGridClass,
 } from "@/lib/dashboard-card";
-import { StatCardsSkeleton } from "@/components/ui/table-skeletons";
+import { DashboardDrawerStatsSkeleton } from "@/components/ui/table-skeletons";
 import { formatSaleNumberShort } from "@/lib/sale-number";
+import { CashDrawerCard } from "@/components/charts/cash-drawer-card";
+import type { DrawerCashSummary } from "@/lib/cash-drawer";
 
 interface SaleSummary {
   id: string;
@@ -39,8 +39,13 @@ interface SaleSummary {
 }
 
 interface Statistics {
-  today: { total: number; count: number };
-  paymentMethods: Array<{ method: string; label: string; amount: number }>;
+  today: {
+    total: number;
+    count: number;
+    fullPaymentOrders?: number;
+    installmentOrders?: number;
+  };
+  drawerCash?: DrawerCashSummary | null;
   firstSale: SaleSummary | null;
   lastSale: SaleSummary | null;
   canSeeProfit: boolean;
@@ -59,6 +64,15 @@ function formatSaleTime(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function salesStatsGridClass(hasProfit: boolean) {
+  return cn(
+    "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2",
+    hasProfit
+      ? "[grid-template-areas:'rev_orders'_'first_profit'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'first_profit_drawer_drawer']"
+      : "[grid-template-areas:'rev_orders'_'first_first'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'first_first_drawer_drawer']"
+  );
 }
 
 export const SalesStatisticsCards = forwardRef<
@@ -104,21 +118,18 @@ export const SalesStatisticsCards = forwardRef<
   );
 
   if (loading) {
-    return <StatCardsSkeleton count={stats?.canSeeProfit ? 5 : 4} />;
+    return <DashboardDrawerStatsSkeleton hasProfit />;
   }
 
   if (!stats) return null;
 
-  const cardCount = 4 + (stats.canSeeProfit ? 1 : 0);
+  const fullPaymentOrders = Number(stats.today.fullPaymentOrders ?? 0);
+  const installmentOrders = Number(stats.today.installmentOrders ?? 0);
+  const drawerCash = stats.drawerCash ?? null;
 
   return (
-    <div
-      className={cn(
-        dashboardKpiGridClass,
-        cardCount >= 5 && "xl:grid-cols-5"
-      )}
-    >
-      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
+    <div className={salesStatsGridClass(stats.canSeeProfit)}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0 [grid-area:rev]")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
           <CardTitle
             className={cn(
@@ -138,12 +149,12 @@ export const SalesStatisticsCards = forwardRef<
             {formatCurrency(stats.today.total)}
           </div>
           <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
-            Revenue for today
+            Contract totals, not cash in drawer
           </p>
         </CardContent>
       </Card>
 
-      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0 [grid-area:orders]")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
           <CardTitle
             className={cn(
@@ -161,52 +172,24 @@ export const SalesStatisticsCards = forwardRef<
         <CardContent className={dashboardKpiCardContentClass}>
           <div className={dashboardKpiValueClass}>{stats.today.count}</div>
           <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
-            {stats.today.count === 1 ? "sale recorded" : "sales recorded"}
+            Full payment {fullPaymentOrders.toLocaleString()} · Installment{" "}
+            {installmentOrders.toLocaleString()}
           </p>
         </CardContent>
       </Card>
 
-      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
-        <CardHeader className={dashboardKpiCardHeaderClass}>
-          <CardTitle
-            className={cn(
-              dashboardKpiCardTitleClass,
-              "min-w-0 flex-1 line-clamp-2 leading-tight"
-            )}
-          >
-            Payments today
-          </CardTitle>
-          {iconTile(
-            <Wallet className="h-4 w-4" />,
-            "bg-violet-500/15 text-violet-600 dark:bg-violet-500/25 dark:text-violet-300"
-          )}
-        </CardHeader>
-        <CardContent className={dashboardKpiCardContentClass}>
-          {stats.paymentMethods.length === 0 ? (
-            <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
-              No payments recorded today
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {stats.paymentMethods.map((method) => (
-                <li
-                  key={method.method}
-                  className="flex items-baseline justify-between gap-2 text-[0.65rem] sm:text-xs"
-                >
-                  <span className="truncate text-muted-foreground">
-                    {method.label}
-                  </span>
-                  <span className="shrink-0 font-semibold tabular-nums">
-                    {formatCurrency(method.amount)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+      <CashDrawerCard
+        className="[grid-area:drawer]"
+        title="Cash in drawer today"
+        fullPayments={drawerCash?.fullPayments ?? 0}
+        installmentSales={drawerCash?.installmentSales ?? 0}
+        duesCollected={drawerCash?.duesCollected ?? 0}
+        methods={drawerCash?.methods ?? []}
+        showInstallmentSources={Boolean(drawerCash?.includeInstallments)}
+        emptyLabel="No collections today"
+      />
 
-      <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
+      <Card className={cn(dashboardKpiCardClass, "min-w-0 [grid-area:first]")}>
         <CardHeader className={dashboardKpiCardHeaderClass}>
           <CardTitle
             className={cn(
@@ -242,7 +225,12 @@ export const SalesStatisticsCards = forwardRef<
                   onClick={() => onFocusSale?.(stats.lastSale!.id)}
                 />
               ) : stats.lastSale ? (
-                <p className={cn(dashboardKpiSubtextClass, "text-muted-foreground")}>
+                <p
+                  className={cn(
+                    dashboardKpiSubtextClass,
+                    "text-muted-foreground"
+                  )}
+                >
                   Only one sale so far
                 </p>
               ) : null}
@@ -252,7 +240,7 @@ export const SalesStatisticsCards = forwardRef<
       </Card>
 
       {stats.canSeeProfit ? (
-        <Card className={cn(dashboardKpiCardClass, "min-w-0")}>
+        <Card className={cn(dashboardKpiCardClass, "min-w-0 [grid-area:profit]")}>
           <CardHeader className={dashboardKpiCardHeaderClass}>
             <CardTitle
               className={cn(

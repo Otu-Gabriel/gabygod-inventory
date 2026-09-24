@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { roundMoney } from "@/lib/utils";
+import { roundPaymentMix } from "@/lib/payment-mix";
 import type {
   FinancialSnapshotSummary,
   ReportDateRange,
@@ -487,20 +488,27 @@ export async function getDayGrossProfit(
   return Number(result[0]?.profit ?? 0);
 }
 
-/** Cash mix for full-payment sales dated today. Installment downs belong on installment cash. */
-export async function getTodayPaymentMix(
+/** Cash mix for full-payment sales in the range. Installment downs belong on installment cash. */
+export async function getFullPaymentMix(
   organizationId: string,
-  dayStart: Date,
-  dayEnd: Date
+  range: ReportDateRange
 ) {
+  const dateSql =
+    range.start && range.end
+      ? Prisma.sql`AND s."saleDate" >= ${range.start} AND s."saleDate" <= ${range.end}`
+      : range.start
+        ? Prisma.sql`AND s."saleDate" >= ${range.start}`
+        : range.end
+          ? Prisma.sql`AND s."saleDate" <= ${range.end}`
+          : Prisma.empty;
+
   const rows = await prisma.$queryRaw<Array<{ method: string; amount: number }>>`
     WITH today_sales AS (
       SELECT s.id, s."totalAmount", s."paymentMethod", s.status
       FROM "Sale" s
       WHERE s."organizationId" = ${organizationId}
         AND s.status = 'completed'
-        AND s."saleDate" >= ${dayStart}
-        AND s."saleDate" <= ${dayEnd}
+        ${dateSql}
         AND NOT EXISTS (
           SELECT 1 FROM "InstallmentPlan" ip WHERE ip."saleId" = s.id
         )
@@ -536,14 +544,12 @@ export async function getTodayPaymentMix(
   );
 }
 
-export function roundPaymentMix(
-  rows: Array<{ method: string; amount: number }>
+export async function getTodayPaymentMix(
+  organizationId: string,
+  dayStart: Date,
+  dayEnd: Date
 ) {
-  return rows
-    .map((row) => ({
-      method: row.method,
-      amount: roundMoney(Number(row.amount)),
-    }))
-    .filter((row) => row.amount > 0)
-    .sort((a, b) => b.amount - a.amount);
+  return getFullPaymentMix(organizationId, { start: dayStart, end: dayEnd });
 }
+
+export { roundPaymentMix } from "@/lib/payment-mix";

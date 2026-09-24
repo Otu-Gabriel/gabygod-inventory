@@ -27,7 +27,10 @@ import {
   dashboardTabsListClass,
   dashboardChartHeight,
 } from "@/lib/dashboard-card";
-import { REPORT_CHART_HEIGHT } from "@/lib/reports-chart";
+import {
+  REPORT_CHART_HEIGHT,
+  reportSalesMetricGridClass,
+} from "@/lib/reports-chart";
 
 const CELL_WIDTH_ROTATION = ["w-[88%]", "w-[72%]", "w-[92%]", "w-[65%]", "w-[80%]", "w-[76%]", "w-[84%]", "w-[70%]", "w-[90%]"];
 
@@ -264,6 +267,71 @@ export function StatCardsSkeleton({
   );
 }
 
+function DrawerKpiTileSkeleton({ area }: { area: string }) {
+  return (
+    <Card className={cn(dashboardKpiCardClass, area)}>
+      <CardHeader className={dashboardKpiCardHeaderClass}>
+        <Skeleton className="h-4 w-28 max-w-[70%]" />
+        <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+      </CardHeader>
+      <CardContent className={dashboardKpiCardContentClass}>
+        <Skeleton className="h-8 w-32" />
+      </CardContent>
+    </Card>
+  );
+}
+
+export function DashboardDrawerStatsSkeleton({
+  hasProfit = true,
+}: {
+  hasProfit?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2",
+        hasProfit
+          ? "[grid-template-areas:'rev_orders'_'first_profit'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'first_profit_drawer_drawer']"
+          : "[grid-template-areas:'rev_orders'_'first_first'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'first_first_drawer_drawer']"
+      )}
+      aria-busy="true"
+      aria-label="Loading statistics"
+    >
+      <DrawerKpiTileSkeleton area="[grid-area:rev]" />
+      <DrawerKpiTileSkeleton area="[grid-area:orders]" />
+      <DrawerKpiTileSkeleton area="[grid-area:first]" />
+      {hasProfit ? <DrawerKpiTileSkeleton area="[grid-area:profit]" /> : null}
+      <Card
+        className={cn(
+          dashboardKpiCardClass,
+          "min-h-[12rem] h-full justify-between overflow-hidden [grid-area:drawer]"
+        )}
+      >
+        <CardHeader className={dashboardKpiCardHeaderClass}>
+          <Skeleton className="h-4 w-40" />
+        </CardHeader>
+        <CardContent
+          className={cn(
+            dashboardKpiCardContentClass,
+            "flex min-h-0 flex-1 flex-col"
+          )}
+        >
+          <Skeleton className="h-6 w-32" />
+          <Skeleton className="mt-1 h-3 w-56 max-w-full" />
+          <div className="mt-auto flex min-h-0 flex-1 items-center gap-2 pt-1">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-3 w-28" />
+            </div>
+            <Skeleton className="h-[7rem] w-[7rem] shrink-0 rounded-full sm:h-[8rem] sm:w-[8rem]" />
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export function DashboardPageHeaderSkeleton({
   showAction = false,
 }: {
@@ -417,9 +485,64 @@ export function ReportsRouteSkeleton() {
         <Skeleton className="h-9 w-20" />
         <Skeleton className="h-9 w-24" />
       </div>
+      <div className={reportSalesMetricGridClass} aria-hidden>
+        <Card className={cn(dashboardKpiCardClass, "[grid-area:rev]")}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <Skeleton className="h-4 w-28 max-w-[70%]" />
+            <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <Skeleton className="h-8 w-32" />
+          </CardContent>
+        </Card>
+        <Card className={cn(dashboardKpiCardClass, "[grid-area:orders]")}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <Skeleton className="h-4 w-28 max-w-[70%]" />
+            <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <Skeleton className="h-8 w-32" />
+          </CardContent>
+        </Card>
+        <Card className={cn(dashboardKpiCardClass, "[grid-area:aov]")}>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <Skeleton className="h-4 w-28 max-w-[70%]" />
+            <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+          </CardHeader>
+          <CardContent className={dashboardKpiCardContentClass}>
+            <Skeleton className="h-8 w-32" />
+          </CardContent>
+        </Card>
+        <Card
+          className={cn(
+            dashboardKpiCardClass,
+            "min-h-[12rem] h-full justify-between overflow-hidden [grid-area:drawer]"
+          )}
+        >
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <Skeleton className="h-4 w-40" />
+          </CardHeader>
+          <CardContent
+            className={cn(
+              dashboardKpiCardContentClass,
+              "flex min-h-0 flex-1 flex-col"
+            )}
+          >
+            <Skeleton className="h-6 w-32" />
+            <Skeleton className="mt-1 h-3 w-56 max-w-full" />
+            <div className="mt-auto flex min-h-0 flex-1 items-center gap-2 pt-1">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-3 w-28" />
+              </div>
+              <Skeleton className="h-[7rem] w-[7rem] shrink-0 rounded-full sm:h-[8rem] sm:w-[8rem]" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
       <ReportPageSkeleton
-        summaryCards={5}
-        summaryGridClassName="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+        summaryCards={0}
         chartCards={2}
         tables={[{ columns: 3, rows: 8 }]}
       />

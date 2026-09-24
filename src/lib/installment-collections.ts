@@ -1,7 +1,8 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { roundMoney } from "@/lib/utils";
 import { formatPaymentMethodLabel } from "@/lib/sale-payments";
-import { roundPaymentMix } from "@/lib/report-live-queries";
+import { roundPaymentMix } from "@/lib/payment-mix";
 import type { SalePaymentRecord } from "@/lib/sale-payments";
 
 export type InstallmentCashMixRow = {
@@ -19,9 +20,25 @@ export type InstallmentCashReceived = {
 
 export async function getInstallmentCashReceived(
   organizationId: string,
-  dayStart: Date,
-  dayEnd: Date
+  dayStart?: Date,
+  dayEnd?: Date
 ): Promise<InstallmentCashReceived> {
+  const downDateSql =
+    dayStart && dayEnd
+      ? Prisma.sql`AND sp."createdAt" >= ${dayStart} AND sp."createdAt" <= ${dayEnd}`
+      : dayStart
+        ? Prisma.sql`AND sp."createdAt" >= ${dayStart}`
+        : dayEnd
+          ? Prisma.sql`AND sp."createdAt" <= ${dayEnd}`
+          : Prisma.empty;
+  const collectionDateSql =
+    dayStart && dayEnd
+      ? Prisma.sql`AND c."paidAt" >= ${dayStart} AND c."paidAt" <= ${dayEnd}`
+      : dayStart
+        ? Prisma.sql`AND c."paidAt" >= ${dayStart}`
+        : dayEnd
+          ? Prisma.sql`AND c."paidAt" <= ${dayEnd}`
+          : Prisma.empty;
   const [downRows, collectionRows] = await Promise.all([
     prisma.$queryRaw<Array<{ method: string; amount: number }>>`
       SELECT sp.method AS method, COALESCE(SUM(sp.amount), 0)::float AS amount
@@ -30,8 +47,7 @@ export async function getInstallmentCashReceived(
       INNER JOIN "InstallmentPlan" ip ON ip."saleId" = s.id
       WHERE s."organizationId" = ${organizationId}
         AND sp.amount > 0
-        AND sp."createdAt" >= ${dayStart}
-        AND sp."createdAt" <= ${dayEnd}
+        ${downDateSql}
       GROUP BY sp.method
     `,
     prisma.$queryRaw<Array<{ method: string; amount: number }>>`
@@ -42,8 +58,7 @@ export async function getInstallmentCashReceived(
       INNER JOIN "Sale" s ON s.id = ip."saleId"
       WHERE s."organizationId" = ${organizationId}
         AND l.amount > 0
-        AND c."paidAt" >= ${dayStart}
-        AND c."paidAt" <= ${dayEnd}
+        ${collectionDateSql}
       GROUP BY l.method
     `,
   ]);

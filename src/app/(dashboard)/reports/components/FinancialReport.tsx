@@ -122,14 +122,15 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
           Revenue is the full contract total. Cost, gross profit, and margin
           require the{" "}
           <span className="font-medium text-foreground">VIEW_PRODUCT_COST</span>{" "}
-          permission. Receivable and collected are cash against installment
-          contracts, not a second revenue figure.
+          permission. Cash in drawer is collections in the period, not extra
+          booked revenue.
         </p>
       )}
       <FinancialOverviewCards
         summary={summary}
         showCostMetrics={showCostMetrics}
         formatCurrency={formatCurrency}
+        drawerCash={data.drawerCash}
       />
 
       {/* Charts */}

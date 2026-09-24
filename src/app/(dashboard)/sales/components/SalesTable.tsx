@@ -22,7 +22,7 @@ import { useCurrency } from "@/hooks/useCurrency";
 import { Edit, Trash2, Eye, Plus } from "lucide-react";
 import { AddSaleModal } from "./AddSaleModal";
 import { useSession } from "next-auth/react";
-import { Permission, Role } from "@prisma/client";
+import { Permission, Role, type InstallmentPricingAdjustment } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
 import { SaleDetailsModal } from "./SaleDetailsModal";
 import { EditSaleModal } from "./EditSaleModal";
@@ -84,6 +84,15 @@ interface Sale {
     name: string;
     email: string;
   };
+  installmentPlan?: {
+    catalogTotal: number;
+    pricingAdjustment: InstallmentPricingAdjustment;
+    adjustmentValue: number | null;
+    adjustmentAmount: number;
+    totalAmount: number;
+    collected?: number;
+    remaining?: number;
+  } | null;
 }
 
 export interface SalesTableRef {
@@ -148,6 +157,10 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
     const canDelete =
       session?.user?.permissions &&
       hasPermission(session.user.permissions, Permission.DELETE_SALES);
+    const canViewInstallments = hasPermission(
+      session?.user?.permissions ?? [],
+      Permission.VIEW_INSTALLMENTS
+    );
     const isAdmin =
       session?.user?.role === Role.ADMIN ||
       (session?.user?.permissions &&
@@ -384,6 +397,18 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
                     <TableCell>
                       <div className="flex flex-col">
                         <span>{formatCurrency(sale.totalAmount)}</span>
+                        {sale.status === "installment" &&
+                        canViewInstallments &&
+                        sale.installmentPlan &&
+                        sale.installmentPlan.collected != null &&
+                        sale.installmentPlan.remaining != null ? (
+                          <span className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
+                            Collected{" "}
+                            {formatCurrency(sale.installmentPlan.collected)} ·
+                            remaining{" "}
+                            {formatCurrency(sale.installmentPlan.remaining)}
+                          </span>
+                        ) : null}
                         {isAdmin && (
                           <span className="text-xs text-primary font-medium mt-1">
                             Profit: {formatCurrency(calculateProfit(sale))}

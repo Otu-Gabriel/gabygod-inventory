@@ -16,7 +16,10 @@ import {
   salePaymentsMatchDue,
   summarizeSalePaymentMethod,
 } from "@/lib/sale-payments";
-import { saleStatusDeductsStock } from "@/lib/installment-plan-sync";
+import {
+  computeTotalCollected,
+  saleStatusDeductsStock,
+} from "@/lib/installment-plan-sync";
 import { parsePageLimit } from "@/lib/api-pagination";
 import { redactSaleForClient } from "@/lib/product-cost-access";
 import { checkLimit } from "@/lib/entitlements";
@@ -45,6 +48,10 @@ export async function GET(request: NextRequest) {
     const canViewCost = hasPermission(
       ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
+    );
+    const canViewInstallments = hasPermission(
+      ctx.session.user.permissions,
+      Permission.VIEW_INSTALLMENTS
     );
 
     const searchParams = request.nextUrl.searchParams;
@@ -158,6 +165,9 @@ export async function GET(request: NextRequest) {
               frequency: true,
               startDate: true,
               status: true,
+              payments: {
+                select: { paidAmount: true },
+              },
             },
           },
         },
@@ -166,12 +176,31 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json({
-      sales: sales.map((s) =>
-        redactSaleForClient(
-          { ...(s as unknown as Record<string, unknown>) },
+      sales: sales.map((s) => {
+        const plan = s.installmentPlan;
+        let installmentPlan: Record<string, unknown> | null = null;
+        if (plan) {
+          const { payments, ...planRest } = plan;
+          if (canViewInstallments) {
+            const collected = computeTotalCollected(plan, payments);
+            installmentPlan = {
+              ...planRest,
+              collected,
+              remaining: roundMoney(Math.max(0, plan.totalAmount - collected)),
+            };
+          } else {
+            installmentPlan = planRest;
+          }
+        }
+
+        return redactSaleForClient(
+          {
+            ...(s as unknown as Record<string, unknown>),
+            installmentPlan,
+          },
           canViewCost
-        )
-      ),
+        );
+      }),
       pagination: {
         page,
         limit,

@@ -10,6 +10,7 @@ import {
   getLiveInventoryReport,
   getLiveSalesReport,
 } from "@/lib/report-live-queries";
+import { getDrawerCashSummary } from "@/lib/cash-drawer";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -31,6 +32,10 @@ export async function GET(request: NextRequest) {
       ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
     );
+    const canViewInstallments = hasPermission(
+      ctx.session.user.permissions,
+      Permission.VIEW_INSTALLMENTS
+    );
 
     const { searchParams } = new URL(request.url);
     const reportType = searchParams.get("type") || "sales";
@@ -47,10 +52,14 @@ export async function GET(request: NextRequest) {
 
     switch (reportType) {
       case "sales": {
-        const report = await getLiveSalesReport(orgId, range);
+        const [report, drawerCash] = await Promise.all([
+          getLiveSalesReport(orgId, range),
+          getDrawerCashSummary(orgId, range, canViewInstallments),
+        ]);
         return NextResponse.json({
           type: "sales",
           ...report,
+          drawerCash,
         });
       }
 
@@ -203,17 +212,17 @@ export async function GET(request: NextRequest) {
       }
 
       case "financial": {
-        const report = await getLiveFinancialReport(
-          orgId,
-          range,
-          canViewProductCost
-        );
+        const [report, drawerCash] = await Promise.all([
+          getLiveFinancialReport(orgId, range, canViewProductCost),
+          getDrawerCashSummary(orgId, range, canViewInstallments),
+        ]);
 
         return NextResponse.json({
           type: "financial",
           canViewProductCost,
           summary: report.summary,
           monthlyBreakdown: report.monthlyBreakdown,
+          drawerCash,
         });
       }
 

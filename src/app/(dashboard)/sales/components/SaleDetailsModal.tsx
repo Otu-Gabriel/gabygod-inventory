@@ -64,6 +64,8 @@ interface Sale {
     adjustmentValue: number | null;
     adjustmentAmount: number;
     totalAmount: number;
+    collected?: number;
+    remaining?: number;
   } | null;
 }
 

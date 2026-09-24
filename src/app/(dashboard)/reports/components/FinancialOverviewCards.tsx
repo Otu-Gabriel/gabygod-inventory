@@ -1,20 +1,21 @@
 "use client";
 
 import {
-  Percent,
   Receipt,
   ShoppingCart,
   TrendingDown,
   TrendingUp,
   Wallet,
+  DollarSign,
 } from "lucide-react";
+import { CashDrawerCard } from "@/components/charts/cash-drawer-card";
 import {
-  MixDonutCard,
   mixDonutChartBoxClass,
   mixDonutMinHeightClass,
 } from "@/components/charts/mix-donut-card";
 import { cn } from "@/lib/utils";
 import type { FinancialSnapshotSummary } from "@/lib/report-snapshot";
+import type { DrawerCashSummary } from "@/lib/cash-drawer";
 import { ReportMetricCard, reportMetricValueClass } from "./ReportMetricCard";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,16 +24,13 @@ import {
   dashboardKpiCardContentClass,
   dashboardKpiCardHeaderClass,
 } from "@/lib/dashboard-card";
-
-const SALES_SLICE_COLOR = "hsl(25, 95%, 53%)";
-const INSTALLMENT_SLICE_COLOR = "hsl(199, 55%, 38%)";
-const COLLECTED_SLICE_COLOR = "hsl(142, 65%, 42%)";
-const RECEIVABLE_SLICE_COLOR = "hsl(0, 72%, 51%)";
+import { reportSalesMetricGridClass } from "@/lib/reports-chart";
 
 interface FinancialOverviewCardsProps {
   summary: FinancialSnapshotSummary;
   showCostMetrics: boolean;
   formatCurrency: (value: number) => string;
+  drawerCash?: DrawerCashSummary | null;
 }
 
 function formatPercent(value: number | null | undefined): string {
@@ -40,10 +38,14 @@ function formatPercent(value: number | null | undefined): string {
   return `${value.toFixed(2)}%`;
 }
 
-function financialOverviewGridClass(showCostMetrics: boolean) {
+function financialOverviewGridClass(
+  showCostMetrics: boolean,
+  includeAverageOrder: boolean
+) {
+  if (includeAverageOrder) return reportSalesMetricGridClass;
   return showCostMetrics
-    ? "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_rev'_'cost_orders'_'profit_margin'_'inst_inst'] md:[grid-template-areas:'rev_cost_orders_inst'_'rev_profit_margin_inst']"
-    : "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_rev'_'orders_orders'_'inst_inst'] md:[grid-template-areas:'rev_orders_orders_inst'_'rev_orders_orders_inst']";
+    ? "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_orders'_'cost_profit'_'drawer_drawer'] md:[grid-template-areas:'rev_cost_drawer_drawer'_'orders_profit_drawer_drawer']"
+    : "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_orders'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'rev_orders_drawer_drawer']";
 }
 
 function MixDonutSkeleton({ className }: { className?: string }) {
@@ -102,23 +104,31 @@ function MetricSkeleton({ className }: { className?: string }) {
 
 export function FinancialOverviewSkeleton({
   showCostMetrics = true,
+  includeAverageOrder = false,
 }: {
   showCostMetrics?: boolean;
+  includeAverageOrder?: boolean;
 }) {
   return (
-    <div className={financialOverviewGridClass(showCostMetrics)} aria-hidden>
-      <MixDonutSkeleton className="[grid-area:rev]" />
-      {showCostMetrics ? (
-        <MetricSkeleton className="[grid-area:cost]" />
-      ) : null}
+    <div
+      className={financialOverviewGridClass(
+        showCostMetrics,
+        includeAverageOrder
+      )}
+      aria-hidden
+    >
+      <MetricSkeleton className="[grid-area:rev]" />
       <MetricSkeleton className="[grid-area:orders]" />
-      {showCostMetrics ? (
+      {includeAverageOrder ? (
+        <MetricSkeleton className="[grid-area:aov]" />
+      ) : null}
+      {showCostMetrics && !includeAverageOrder ? (
         <>
+          <MetricSkeleton className="[grid-area:cost]" />
           <MetricSkeleton className="[grid-area:profit]" />
-          <MetricSkeleton className="[grid-area:margin]" />
         </>
       ) : null}
-      <MixDonutSkeleton className="[grid-area:inst]" />
+      <MixDonutSkeleton className="[grid-area:drawer]" />
     </div>
   );
 }
@@ -127,6 +137,7 @@ export function FinancialOverviewCards({
   summary,
   showCostMetrics,
   formatCurrency,
+  drawerCash,
 }: FinancialOverviewCardsProps) {
   const grossProfit = summary.grossProfit ?? 0;
   const profitMargin = summary.profitMargin ?? 0;
@@ -138,44 +149,27 @@ export function FinancialOverviewCards({
     installmentCount: 0,
   };
   const installmentOrders = Number(installmentStats.installmentCount ?? 0);
-  const installmentRevenue = Number(
-    installmentStats.totalInstallmentAmount ?? 0
-  );
   const fullPaymentOrders = Number(
     summary.fullPaymentOrders ??
       Math.max(0, (summary.totalOrders ?? 0) - installmentOrders)
   );
-  const fullPaymentRevenue = Number(
-    summary.fullPaymentRevenue ??
-      Math.max(0, (summary.totalRevenue ?? 0) - installmentRevenue)
-  );
-  const collected = Number(installmentStats.totalInstallmentPaid ?? 0);
-  const receivable = Number(installmentStats.totalInstallmentOutstanding ?? 0);
+  const includeInstallments = Boolean(drawerCash?.includeInstallments);
 
   return (
-    <div className={financialOverviewGridClass(showCostMetrics)}>
-      <MixDonutCard
+    <div className={financialOverviewGridClass(showCostMetrics, false)}>
+      <ReportMetricCard
         className="[grid-area:rev]"
         title="Total Revenue"
-        total={summary.totalRevenue}
-        subtitle="Sales vs installment contract totals"
-        formatValue={formatCurrency}
-        emptyLabel="No revenue in this period"
-        slices={[
-          {
-            key: "sales",
-            label: "Sales",
-            amount: fullPaymentRevenue,
-            color: SALES_SLICE_COLOR,
-          },
-          {
-            key: "installment",
-            label: "Installment",
-            amount: installmentRevenue,
-            color: INSTALLMENT_SLICE_COLOR,
-          },
-        ]}
-      />
+        icon={DollarSign}
+        iconClassName="bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary"
+      >
+        <div className={reportMetricValueClass}>
+          {formatCurrency(summary.totalRevenue)}
+        </div>
+        <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
+          Contract totals for the period
+        </p>
+      </ReportMetricCard>
 
       {showCostMetrics ? (
         <ReportMetricCard
@@ -206,87 +200,51 @@ export function FinancialOverviewCards({
       </ReportMetricCard>
 
       {showCostMetrics ? (
-        <>
-          <ReportMetricCard
-            className="[grid-area:profit]"
-            title="Gross Profit"
-            icon={Wallet}
-            iconClassName={
+        <ReportMetricCard
+          className="[grid-area:profit]"
+          title="Gross Profit"
+          icon={Wallet}
+          iconClassName={
+            isProfit
+              ? "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
+              : "bg-red-500/15 text-red-700 dark:bg-red-500/25 dark:text-red-300"
+          }
+        >
+          <div
+            className={cn(
+              reportMetricValueClass,
               isProfit
-                ? "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
-                : "bg-red-500/15 text-red-700 dark:bg-red-500/25 dark:text-red-300"
-            }
+                ? "text-green-600 dark:text-green-400"
+                : "text-red-600 dark:text-red-400"
+            )}
           >
-            <div
-              className={cn(
-                reportMetricValueClass,
-                isProfit
-                  ? "text-green-600 dark:text-green-400"
-                  : "text-red-600 dark:text-red-400"
-              )}
-            >
-              {formatCurrency(grossProfit)}
-            </div>
-            <p className="mt-0.5 flex items-center gap-1 text-[0.6rem] text-muted-foreground sm:text-[0.65rem]">
-              {isProfit ? (
-                <TrendingUp
-                  className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                  aria-hidden
-                />
-              ) : (
-                <TrendingDown
-                  className="h-3.5 w-3.5 shrink-0 text-red-500 dark:text-red-400"
-                  aria-hidden
-                />
-              )}
-              {isProfit ? "Above cost line" : "Below cost line"}
-            </p>
-          </ReportMetricCard>
-          <ReportMetricCard
-            className="[grid-area:margin]"
-            title="Profit Margin"
-            icon={Percent}
-            iconClassName={
-              isProfit
-                ? "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300"
-                : "bg-red-500/15 text-red-700 dark:bg-red-500/25 dark:text-red-300"
-            }
-          >
-            <div
-              className={cn(
-                reportMetricValueClass,
-                isProfit
-                  ? "text-green-600 dark:text-green-400"
-                  : "text-red-600 dark:text-red-400"
-              )}
-            >
-              {formatPercent(profitMargin)}
-            </div>
-          </ReportMetricCard>
-        </>
+            {formatCurrency(grossProfit)}
+          </div>
+          <p className="mt-0.5 flex items-center gap-1 text-[0.6rem] text-muted-foreground sm:text-[0.65rem]">
+            {isProfit ? (
+              <TrendingUp
+                className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                aria-hidden
+              />
+            ) : (
+              <TrendingDown
+                className="h-3.5 w-3.5 shrink-0 text-red-500 dark:text-red-400"
+                aria-hidden
+              />
+            )}
+            {formatPercent(profitMargin)} margin
+          </p>
+        </ReportMetricCard>
       ) : null}
 
-      <MixDonutCard
-        className="[grid-area:inst]"
-        title="Total Installment"
-        total={installmentRevenue}
-        subtitle="Collected vs still receivable"
-        formatValue={formatCurrency}
-        emptyLabel="No installment contracts in this period"
-        slices={[
-          {
-            key: "collected",
-            label: "Collected",
-            amount: collected,
-            color: COLLECTED_SLICE_COLOR,
-          },
-          {
-            key: "receivable",
-            label: "Receivable",
-            amount: receivable,
-            color: RECEIVABLE_SLICE_COLOR,
-          },
-        ]}
+      <CashDrawerCard
+        className="[grid-area:drawer]"
+        title="Cash in drawer"
+        fullPayments={drawerCash?.fullPayments ?? 0}
+        installmentSales={drawerCash?.installmentSales ?? 0}
+        duesCollected={drawerCash?.duesCollected ?? 0}
+        methods={drawerCash?.methods ?? []}
+        showInstallmentSources={includeInstallments}
       />
     </div>
   );
