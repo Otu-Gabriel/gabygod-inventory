@@ -1,8 +1,14 @@
 import { formatPaymentMethodLabel } from "@/lib/sale-payments";
-import { combinePaymentMix, type PaymentMixRow } from "@/lib/payment-mix";
+import {
+  buildMethodLeftovers,
+  combinePaymentMix,
+  type MethodLeftoverRow,
+  type PaymentMixRow,
+} from "@/lib/payment-mix";
 import { roundMoney } from "@/lib/utils";
 import { getInstallmentCashReceived } from "@/lib/installment-collections";
 import { getFullPaymentMix } from "@/lib/report-live-queries";
+import { getPeriodExpenseMix } from "@/lib/expenses";
 import type { ReportDateRange } from "@/lib/report-snapshot";
 
 export type DrawerCashSummary = {
@@ -11,6 +17,8 @@ export type DrawerCashSummary = {
   duesCollected: number;
   methods: PaymentMixRow[];
   includeInstallments: boolean;
+  expenseMix?: PaymentMixRow[];
+  leftovers?: MethodLeftoverRow[];
 };
 
 function withLabels(
@@ -26,13 +34,17 @@ function withLabels(
 export async function getDrawerCashSummary(
   organizationId: string,
   range: ReportDateRange,
-  includeInstallments: boolean
+  includeInstallments: boolean,
+  includeExpenseLeftover = false
 ): Promise<DrawerCashSummary> {
-  const [fullRows, installmentCash] = await Promise.all([
+  const [fullRows, installmentCash, expenseMix] = await Promise.all([
     getFullPaymentMix(organizationId, range),
     includeInstallments
       ? getInstallmentCashReceived(organizationId, range.start, range.end)
       : Promise.resolve(null),
+    includeExpenseLeftover
+      ? getPeriodExpenseMix(organizationId, range)
+      : Promise.resolve(undefined),
   ]);
 
   const fullMethods = withLabels(fullRows);
@@ -40,21 +52,19 @@ export async function getDrawerCashSummary(
     fullMethods.reduce((sum, row) => sum + row.amount, 0)
   );
 
-  if (!installmentCash) {
-    return {
-      fullPayments,
-      installmentSales: 0,
-      duesCollected: 0,
-      methods: fullMethods,
-      includeInstallments: false,
-    };
-  }
+  const methods = installmentCash
+    ? combinePaymentMix([fullMethods, installmentCash.methods])
+    : fullMethods;
+
+  const leftovers =
+    expenseMix != null ? buildMethodLeftovers(methods, expenseMix) : undefined;
 
   return {
     fullPayments,
-    installmentSales: installmentCash.downPayments,
-    duesCollected: installmentCash.collections,
-    methods: combinePaymentMix([fullMethods, installmentCash.methods]),
-    includeInstallments: true,
+    installmentSales: installmentCash?.downPayments ?? 0,
+    duesCollected: installmentCash?.collections ?? 0,
+    methods,
+    includeInstallments: Boolean(installmentCash),
+    ...(expenseMix != null ? { expenseMix, leftovers } : {}),
   };
 }

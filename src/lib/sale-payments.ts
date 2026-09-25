@@ -34,6 +34,7 @@ export function formatPaymentMethodLabel(method: string): string {
   const match = SALE_PAYMENT_METHODS.find((item) => item.value === method);
   if (match) return match.label;
   if (method === "split") return "Multiple methods";
+  if (method === "unspecified") return "Unspecified";
   if (!method) return "";
   return method.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
 }

@@ -32,7 +32,17 @@ import {
   reportSalesMetricGridClass,
 } from "@/lib/reports-chart";
 
-const CELL_WIDTH_ROTATION = ["w-[88%]", "w-[72%]", "w-[92%]", "w-[65%]", "w-[80%]", "w-[76%]", "w-[84%]", "w-[70%]", "w-[90%]"];
+const CELL_WIDTH_ROTATION = [
+  "w-[88%]",
+  "w-[72%]",
+  "w-[92%]",
+  "w-[65%]",
+  "w-[80%]",
+  "w-[76%]",
+  "w-[84%]",
+  "w-[70%]",
+  "w-[90%]",
+];
 
 export type DataTableSkeletonSize = "default" | "compact";
 
@@ -55,19 +65,12 @@ export function DataTableSkeleton({
       ? "h-8 px-2 py-2 text-left text-xs font-semibold text-foreground sm:px-3"
       : "font-semibold text-foreground";
   const cellClass =
-    size === "compact"
-      ? "px-2 py-1.5 text-xs sm:px-3"
-      : undefined;
+    size === "compact" ? "px-2 py-1.5 text-xs sm:px-3" : undefined;
 
-  const showLabels =
-    columnLabels && columnLabels.length === columnCount;
+  const showLabels = columnLabels && columnLabels.length === columnCount;
 
   return (
-    <div
-      className="w-full"
-      aria-busy="true"
-      aria-label="Loading table"
-    >
+    <div className="w-full" aria-busy="true" aria-label="Loading table">
       <Table className={className}>
         <TableHeader>
           <TableRow>
@@ -98,7 +101,9 @@ export function DataTableSkeleton({
                   <Skeleton
                     className={cn(
                       "h-4",
-                      CELL_WIDTH_ROTATION[(ri + ci) % CELL_WIDTH_ROTATION.length],
+                      CELL_WIDTH_ROTATION[
+                        (ri + ci) % CELL_WIDTH_ROTATION.length
+                      ],
                     )}
                   />
                 </TableCell>
@@ -241,11 +246,7 @@ export function CardTableSkeleton({
 }
 
 /** Compact KPI row used above sales / customers / users lists */
-export function StatCardsSkeleton({
-  count = 4,
-}: {
-  count?: number;
-}) {
+export function StatCardsSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div
       className={dashboardKpiGridClass}
@@ -292,7 +293,7 @@ export function DashboardDrawerStatsSkeleton({
         "grid min-w-0 grid-cols-2 gap-1.5 md:grid-cols-4 md:grid-rows-2",
         hasProfit
           ? "[grid-template-areas:'rev_orders'_'first_profit'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'first_profit_drawer_drawer']"
-          : "[grid-template-areas:'rev_orders'_'first_first'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'first_first_drawer_drawer']"
+          : "[grid-template-areas:'rev_orders'_'first_first'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'first_first_drawer_drawer']",
       )}
       aria-busy="true"
       aria-label="Loading statistics"
@@ -304,7 +305,7 @@ export function DashboardDrawerStatsSkeleton({
       <Card
         className={cn(
           dashboardKpiCardClass,
-          "min-h-[10.5rem] h-full justify-between overflow-hidden [grid-area:drawer]"
+          "min-h-[10.5rem] h-full justify-between overflow-hidden [grid-area:drawer]",
         )}
       >
         <CardHeader className={dashboardKpiCardHeaderClass}>
@@ -313,7 +314,7 @@ export function DashboardDrawerStatsSkeleton({
         <CardContent
           className={cn(
             dashboardKpiCardContentClass,
-            "flex min-h-0 flex-1 flex-col"
+            "flex min-h-0 flex-1 flex-col",
           )}
         >
           <Skeleton className="h-6 w-32" />
@@ -446,27 +447,53 @@ export function DashboardHomeSkeleton() {
         <Card
           className={cn(
             dashboardKpiCardClass,
-            "min-h-[12rem] h-full justify-between overflow-hidden [grid-area:drawer]"
+            "min-h-[14.5rem] h-full justify-between overflow-hidden [grid-area:drawer]",
           )}
         >
-          <CardHeader className={dashboardKpiCardHeaderClass}>
-            <Skeleton className="h-4 w-40" />
-          </CardHeader>
+          <div className="rounded-t-lg border-b border-border bg-muted/70 px-2.5 py-2 dark:bg-secondary">
+            <Skeleton className="h-3 w-28" />
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <Skeleton className="h-5 w-24 rounded-md" />
+              <Skeleton className="h-5 w-28 rounded-md" />
+              <Skeleton className="h-5 w-24 rounded-md" />
+            </div>
+          </div>
           <CardContent
             className={cn(
               dashboardKpiCardContentClass,
-              "flex min-h-0 flex-1 flex-col"
+              "flex min-h-0 flex-1 flex-col px-2.5 pb-2 pt-1.5",
             )}
           >
-            <Skeleton className="h-6 w-32" />
-            <Skeleton className="mt-1 h-3 w-56 max-w-full" />
-            <div className="mt-auto flex min-h-0 flex-1 items-center gap-2 pt-1">
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <Skeleton className="h-3 w-24" />
-                <Skeleton className="h-3 w-20" />
-                <Skeleton className="h-3 w-28" />
+            <div className="flex min-h-0 flex-1 items-stretch gap-2">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <div className="w-fit rounded-md bg-emerald-500/10 px-1.5 py-0.5 ring-1 ring-inset ring-emerald-500/15 dark:bg-emerald-500/10">
+                  <Skeleton className="h-3 w-16" />
+                  <Skeleton className="mt-0.5 h-5 w-20" />
+                  <Skeleton className="mt-0.5 h-3 w-20" />
+                </div>
+                <div className="mt-auto flex min-h-0 flex-1 items-center gap-1.5 pt-1">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <Skeleton className="h-3 w-16" />
+                    <Skeleton className="h-3 w-12" />
+                  </div>
+                  <Skeleton className="h-[5.75rem] w-[5.75rem] shrink-0 rounded-full sm:h-[6.75rem] sm:w-[6.75rem]" />
+                </div>
               </div>
-              <Skeleton className="h-[7rem] w-[7rem] shrink-0 rounded-full sm:h-[8rem] sm:w-[8rem]" />
+              <div className="my-auto h-[4.25rem] w-px shrink-0 bg-border/70 sm:h-[5.25rem]" />
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col items-end">
+                <div className="w-fit rounded-md bg-primary/15 px-1.5 py-0.5 ring-1 ring-inset ring-primary/20 dark:bg-primary/25">
+                  <Skeleton className="ml-auto h-3 w-20" />
+                  <Skeleton className="ml-auto mt-0.5 h-5 w-20" />
+                  <Skeleton className="ml-auto mt-0.5 h-3 w-16" />
+                </div>
+                <div className="mt-auto flex min-h-0 flex-1 flex-row-reverse items-center gap-1.5 pt-1">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <Skeleton className="ml-auto h-3 w-16" />
+                    <Skeleton className="ml-auto h-3 w-12" />
+                  </div>
+                  <Skeleton className="h-[5.75rem] w-[5.75rem] shrink-0 rounded-full sm:h-[6.75rem] sm:w-[6.75rem]" />
+                </div>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -486,8 +513,11 @@ export function DashboardHomeSkeleton() {
           </Card>
         ))}
       </div>
-      <CardTableSkeleton columnCount={6} rowCount={6} />
-      <CardTableSkeleton columnCount={6} rowCount={6} />
+      <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+        <CardTableSkeleton columnCount={4} rowCount={6} />
+        <CardTableSkeleton columnCount={4} rowCount={6} />
+        <CardTableSkeleton columnCount={4} rowCount={6} />
+      </div>
     </div>
   );
 }
@@ -534,7 +564,7 @@ export function ReportsRouteSkeleton() {
         <Card
           className={cn(
             dashboardKpiCardClass,
-            "min-h-[12rem] h-full justify-between overflow-hidden [grid-area:drawer]"
+            "min-h-[12rem] h-full justify-between overflow-hidden [grid-area:drawer]",
           )}
         >
           <CardHeader className={dashboardKpiCardHeaderClass}>
@@ -543,7 +573,7 @@ export function ReportsRouteSkeleton() {
           <CardContent
             className={cn(
               dashboardKpiCardContentClass,
-              "flex min-h-0 flex-1 flex-col"
+              "flex min-h-0 flex-1 flex-col",
             )}
           >
             <Skeleton className="h-6 w-32" />
@@ -577,7 +607,12 @@ export function SettingsPageSkeleton() {
         <Skeleton className="h-9 w-24" />
         <Skeleton className="h-9 w-28" />
       </div>
-      <Card className={cn(dashboardSectionCardClass, dashboardSettingsTabContentClass)}>
+      <Card
+        className={cn(
+          dashboardSectionCardClass,
+          dashboardSettingsTabContentClass,
+        )}
+      >
         <CardHeader className={dashboardSectionCardHeaderClass}>
           <Skeleton className="h-5 w-40" />
         </CardHeader>
@@ -608,19 +643,19 @@ export function ReportPageSkeleton({
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading report">
       {summaryCards > 0 ? (
-      <div className={cn("grid gap-4", summaryGridClassName)}>
-        {Array.from({ length: summaryCards }).map((_, i) => (
-          <Card key={i} className={dashboardKpiCardClass}>
-            <CardHeader className={dashboardKpiCardHeaderClass}>
-              <Skeleton className="h-4 w-28" />
-              <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
-            </CardHeader>
-            <CardContent className={dashboardKpiCardContentClass}>
-              <Skeleton className="h-8 w-36" />
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+        <div className={cn("grid gap-4", summaryGridClassName)}>
+          {Array.from({ length: summaryCards }).map((_, i) => (
+            <Card key={i} className={dashboardKpiCardClass}>
+              <CardHeader className={dashboardKpiCardHeaderClass}>
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+              </CardHeader>
+              <CardContent className={dashboardKpiCardContentClass}>
+                <Skeleton className="h-8 w-36" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       ) : null}
       <div className="grid gap-4 md:grid-cols-2">
         {Array.from({ length: chartCards }).map((_, i) => (
@@ -644,10 +679,7 @@ export function ReportPageSkeleton({
             <Skeleton className="h-5 w-52" />
           </CardHeader>
           <CardContent className={dashboardSectionTableContentClass}>
-            <DataTableSkeleton
-              columnCount={t.columns}
-              rowCount={t.rows ?? 8}
-            />
+            <DataTableSkeleton columnCount={t.columns} rowCount={t.rows ?? 8} />
           </CardContent>
         </Card>
       ))}

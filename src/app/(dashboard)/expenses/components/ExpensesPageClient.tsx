@@ -32,7 +32,7 @@ export function ExpensesPageClient({
         <h1 className={dashboardPageTitleClass}>Expenses</h1>
         <p className={dashboardPageSubtitleClass}>
           Record operating costs. They reduce net profit and do not change
-          product cost or cash in drawer.
+          product cost or cash received.
         </p>
       </div>
       <ExpenseStatisticsCards ref={statsRef} />

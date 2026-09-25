@@ -18,6 +18,52 @@ export type PaymentMixRow = {
   amount: number;
 };
 
+export type MethodLeftoverRow = {
+  method: string;
+  label: string;
+  collected: number;
+  expenses: number;
+  left: number;
+};
+
+/** Collected in a method minus expenses paid with that method. */
+export function buildMethodLeftovers(
+  collected: PaymentMixRow[],
+  expenses: PaymentMixRow[]
+): MethodLeftoverRow[] {
+  const map = new Map<string, MethodLeftoverRow>();
+  for (const row of collected) {
+    const amount = roundMoney(row.amount);
+    map.set(row.method, {
+      method: row.method,
+      label: row.label,
+      collected: amount,
+      expenses: 0,
+      left: amount,
+    });
+  }
+  for (const row of expenses) {
+    const spend = roundMoney(row.amount);
+    const current = map.get(row.method);
+    if (current) {
+      current.expenses = roundMoney(current.expenses + spend);
+      current.left = roundMoney(current.collected - current.expenses);
+    } else {
+      map.set(row.method, {
+        method: row.method,
+        label: row.label,
+        collected: 0,
+        expenses: spend,
+        left: roundMoney(-spend),
+      });
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => {
+    if (b.collected !== a.collected) return b.collected - a.collected;
+    return b.expenses - a.expenses;
+  });
+}
+
 export function combinePaymentMix(groups: PaymentMixRow[][]): PaymentMixRow[] {
   const combined = new Map<string, PaymentMixRow>();
   for (const group of groups) {

@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { roundMoney } from "@/lib/utils";
+import { formatPaymentMethodLabel } from "@/lib/sale-payments";
+import type { PaymentMixRow } from "@/lib/payment-mix";
 
 export interface ExpenseDateRange {
   start?: Date;
@@ -113,6 +115,29 @@ export async function getPeriodExpenseTotal(
     _sum: { amount: true },
   });
   return roundMoney(agg._sum.amount ?? 0);
+}
+
+export async function getPeriodExpenseMix(
+  organizationId: string,
+  range: ExpenseDateRange
+): Promise<PaymentMixRow[]> {
+  const grouped = await prisma.expense.groupBy({
+    by: ["paymentMethod"],
+    where: expenseDateWhere(organizationId, range),
+    _sum: { amount: true },
+  });
+
+  return grouped
+    .map((row) => {
+      const method = row.paymentMethod?.trim() || "unspecified";
+      return {
+        method,
+        label: formatPaymentMethodLabel(method),
+        amount: roundMoney(row._sum.amount ?? 0),
+      };
+    })
+    .filter((row) => row.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
 }
 
 export async function getMonthlyExpenseTotals(

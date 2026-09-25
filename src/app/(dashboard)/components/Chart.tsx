@@ -54,7 +54,7 @@ export function SalesOverview({ data }: SalesOverviewProps) {
           className={cn(
             "flex shrink-0 items-center justify-center rounded-md",
             dashboardSectionIconClass,
-            "bg-amber-500/15 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300"
+            "bg-amber-500/15 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300",
           )}
         >
           <Clock className="h-3.5 w-3.5" aria-hidden />
@@ -62,7 +62,10 @@ export function SalesOverview({ data }: SalesOverviewProps) {
       </CardHeader>
       <CardContent className={dashboardSectionChartContentClass}>
         <ResponsiveContainer width="100%" height={dashboardChartHeight}>
-          <LineChart data={data} margin={{ top: 4, right: 4, left: -18, bottom: 4 }}>
+          <LineChart
+            data={data}
+            margin={{ top: 4, right: 4, left: -18, bottom: 4 }}
+          >
             <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--muted))" />
             <XAxis
               dataKey="hour"
@@ -118,8 +121,8 @@ export function TopProductsToday({ data }: TopProductsTodayProps) {
           <div
             className={cn(
               "flex shrink-0 items-center justify-center rounded-md",
-            dashboardSectionIconClass,
-              "bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"
+              dashboardSectionIconClass,
+              "bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300",
             )}
           >
             <BarChart3 className="h-3.5 w-3.5" aria-hidden />
@@ -136,8 +139,7 @@ export function TopProductsToday({ data }: TopProductsTodayProps) {
 
   const chartData = data.map((d) => ({
     ...d,
-    shortName:
-      d.name.length > 14 ? `${d.name.slice(0, 12)}…` : d.name,
+    shortName: d.name.length > 14 ? `${d.name.slice(0, 12)}…` : d.name,
   }));
 
   return (
@@ -150,7 +152,7 @@ export function TopProductsToday({ data }: TopProductsTodayProps) {
           className={cn(
             "flex shrink-0 items-center justify-center rounded-md",
             dashboardSectionIconClass,
-            "bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"
+            "bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300",
           )}
         >
           <BarChart3 className="h-3.5 w-3.5" aria-hidden />
@@ -187,9 +189,7 @@ export function TopProductsToday({ data }: TopProductsTodayProps) {
                 fontSize: "0.75rem",
               }}
               formatter={(value: number) => [value, "Units"]}
-              labelFormatter={(_, payload) =>
-                payload?.[0]?.payload?.name ?? ""
-              }
+              labelFormatter={(_, payload) => payload?.[0]?.payload?.name ?? ""}
             />
             <Bar
               dataKey="quantity"
@@ -227,7 +227,11 @@ const CHART_TOOLTIP_STYLE = {
 // Custom Pie chart tooltip so text is always visible (Recharts default content can ignore contentStyle in dark mode)
 function PieChartTooltipContent(props: {
   active?: boolean;
-  payload?: Array<{ name: string; value: number; payload?: { category?: string } }>;
+  payload?: Array<{
+    name: string;
+    value: number;
+    payload?: { category?: string };
+  }>;
   formatter: (value: number) => string;
 }) {
   const { active, payload, formatter } = props;
@@ -243,15 +247,16 @@ function PieChartTooltipContent(props: {
       }}
     >
       <div style={CHART_TOOLTIP_STYLE.label}>{label}</div>
-      <div style={{ ...CHART_TOOLTIP_STYLE.item, fontWeight: 600 }}>{value}</div>
+      <div style={{ ...CHART_TOOLTIP_STYLE.item, fontWeight: 600 }}>
+        {value}
+      </div>
     </div>
   );
 }
 
-
 export function SalesByCategory({ data }: CategorySalesProps) {
   const formatCurrency = useCurrency();
-  
+
   if (data.length === 0) {
     return (
       <Card className={dashboardSectionCardClass}>
@@ -262,8 +267,8 @@ export function SalesByCategory({ data }: CategorySalesProps) {
           <div
             className={cn(
               "flex shrink-0 items-center justify-center rounded-md",
-            dashboardSectionIconClass,
-              "bg-violet-500/15 text-violet-700 dark:bg-violet-500/25 dark:text-violet-300"
+              dashboardSectionIconClass,
+              "bg-violet-500/15 text-violet-700 dark:bg-violet-500/25 dark:text-violet-300",
             )}
           >
             <PieChartIcon className="h-3.5 w-3.5" aria-hidden />
@@ -288,7 +293,7 @@ export function SalesByCategory({ data }: CategorySalesProps) {
           className={cn(
             "flex shrink-0 items-center justify-center rounded-md",
             dashboardSectionIconClass,
-            "bg-violet-500/15 text-violet-700 dark:bg-violet-500/25 dark:text-violet-300"
+            "bg-violet-500/15 text-violet-700 dark:bg-violet-500/25 dark:text-violet-300",
           )}
         >
           <PieChartIcon className="h-3.5 w-3.5" aria-hidden />

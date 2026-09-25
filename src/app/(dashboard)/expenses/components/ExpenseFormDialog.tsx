@@ -116,7 +116,7 @@ export function ExpenseFormDialog({
             paymentMethod:
               formData.paymentMethod === "none" ? null : formData.paymentMethod,
           }),
-        }
+        },
       );
 
       if (response.ok) {
@@ -127,8 +127,8 @@ export function ExpenseFormDialog({
         toast.error(
           await readApiError(
             response,
-            isEdit ? "Failed to update expense" : "Failed to record expense"
-          )
+            isEdit ? "Failed to update expense" : "Failed to record expense",
+          ),
         );
       }
     } catch {
@@ -146,7 +146,7 @@ export function ExpenseFormDialog({
           <DialogTitle>{isEdit ? "Edit expense" : "Add expense"}</DialogTitle>
           <DialogDescription>
             Operating costs for the business. These reduce net profit, not
-            product cost or cash in drawer.
+            product cost or cash received.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">

@@ -188,9 +188,7 @@ export function SalesReport({
           icon={ShoppingCart}
           iconClassName="bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-300"
         >
-          <div className={reportMetricValueClass}>
-            {summary.totalOrders}
-          </div>
+          <div className={reportMetricValueClass}>{summary.totalOrders}</div>
           <p className="mt-1 text-[0.6rem] leading-snug text-muted-foreground sm:text-[0.65rem]">
             Full payment {fullPaymentOrders.toLocaleString()} · Installment{" "}
             {installmentOrders.toLocaleString()}
@@ -208,7 +206,7 @@ export function SalesReport({
         </ReportMetricCard>
         <CashDrawerCard
           className="[grid-area:drawer]"
-          title="Cash in drawer"
+          title="Cash received"
           fullPayments={drawerCash?.fullPayments ?? 0}
           installmentSales={drawerCash?.installmentSales ?? 0}
           duesCollected={drawerCash?.duesCollected ?? 0}
@@ -238,7 +236,10 @@ export function SalesReport({
               <PieChartLegendLayout
                 variant="side"
                 chart={
-                  <ResponsiveContainer width="100%" height={REPORT_CHART_HEIGHT}>
+                  <ResponsiveContainer
+                    width="100%"
+                    height={REPORT_CHART_HEIGHT}
+                  >
                     <PieChart>
                       <Pie
                         data={categorySales}
@@ -254,7 +255,11 @@ export function SalesReport({
                         {categorySales.map((entry: any, index: number) => (
                           <Cell
                             key={`cell-${index}`}
-                            fill={REPORT_PIE_COLORS[index % REPORT_PIE_COLORS.length]}
+                            fill={
+                              REPORT_PIE_COLORS[
+                                index % REPORT_PIE_COLORS.length
+                              ]
+                            }
                           />
                         ))}
                       </Pie>

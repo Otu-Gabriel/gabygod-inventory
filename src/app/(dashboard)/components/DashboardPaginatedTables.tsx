@@ -10,7 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ListOrdered, AlertTriangle } from "lucide-react";
+import { ListOrdered, AlertTriangle, Banknote } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCurrency } from "@/hooks/useCurrency";
 import { formatSaleNumberShort } from "@/lib/sale-number";
@@ -25,9 +25,15 @@ import {
   TablePaginationBar,
   DEFAULT_TABLE_PAGE_SIZE,
 } from "@/components/dashboard/TablePaginationBar";
+import { useSession } from "next-auth/react";
+import { Permission } from "@prisma/client";
+import { hasPermission } from "@/lib/permissions";
+import { formatExpenseCategoryLabel } from "@/lib/expenses";
+import { formatPaymentMethodLabel } from "@/lib/sale-payments";
 
 const TX_COLUMN_LABELS = ["Sale", "Customer", "Time", "Amount"];
 const STOCK_COLUMN_LABELS = ["Product", "SKU", "Stock", "Min"];
+const EXPENSE_COLUMN_LABELS = ["Category", "Paid with", "Time", "Amount"];
 
 interface TxRow {
   id: string;
@@ -46,8 +52,21 @@ interface StockRow {
   category: string;
 }
 
+interface ExpenseRow {
+  id: string;
+  category: string;
+  amount: number;
+  paymentMethod: string | null;
+  createdAt: string;
+}
+
 export function DashboardPaginatedTables() {
   const formatCurrency = useCurrency();
+  const { data: session } = useSession();
+  const canSeeExpenses = Boolean(
+    session?.user?.permissions &&
+      hasPermission(session.user.permissions, Permission.VIEW_EXPENSES)
+  );
 
   const [txPage, setTxPage] = useState(1);
   const [txPageSize, setTxPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
@@ -63,11 +82,18 @@ export function DashboardPaginatedTables() {
   const [stockRows, setStockRows] = useState<StockRow[]>([]);
   const [stockTotal, setStockTotal] = useState(0);
 
+  const [expPage, setExpPage] = useState(1);
+  const [expPageSize, setExpPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
+  const [expTotalPages, setExpTotalPages] = useState(1);
+  const [expLoading, setExpLoading] = useState(true);
+  const [expRows, setExpRows] = useState<ExpenseRow[]>([]);
+  const [expTotal, setExpTotal] = useState(0);
+
   const fetchTransactions = useCallback(async () => {
     setTxLoading(true);
     try {
       const res = await fetch(
-        `/api/dashboard/today-transactions?page=${txPage}&limit=${txPageSize}`
+        `/api/dashboard/today-transactions?page=${txPage}&limit=${txPageSize}`,
       );
       if (!res.ok) return;
       const data = await res.json();
@@ -85,7 +111,7 @@ export function DashboardPaginatedTables() {
     setStockLoading(true);
     try {
       const res = await fetch(
-        `/api/dashboard/low-stock?page=${stockPage}&limit=${stockPageSize}`
+        `/api/dashboard/low-stock?page=${stockPage}&limit=${stockPageSize}`,
       );
       if (!res.ok) return;
       const data = await res.json();
@@ -99,6 +125,28 @@ export function DashboardPaginatedTables() {
     }
   }, [stockPage, stockPageSize]);
 
+  const fetchExpenses = useCallback(async () => {
+    if (!canSeeExpenses) {
+      setExpLoading(false);
+      return;
+    }
+    setExpLoading(true);
+    try {
+      const res = await fetch(
+        `/api/dashboard/today-expenses?page=${expPage}&limit=${expPageSize}`,
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      setExpRows(data.expenses || []);
+      setExpTotalPages(data.pagination?.totalPages || 1);
+      setExpTotal(data.pagination?.total || 0);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setExpLoading(false);
+    }
+  }, [canSeeExpenses, expPage, expPageSize]);
+
   useEffect(() => {
     fetchTransactions();
   }, [fetchTransactions]);
@@ -107,8 +155,17 @@ export function DashboardPaginatedTables() {
     fetchLowStock();
   }, [fetchLowStock]);
 
+  useEffect(() => {
+    fetchExpenses();
+  }, [fetchExpenses]);
+
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-2">
+    <div
+      className={cn(
+        "grid min-w-0 grid-cols-1 gap-2.5",
+        canSeeExpenses ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2"
+      )}
+    >
       <Card className={dashboardSectionCardClass}>
         <CardHeader className={dashboardSectionCardHeaderClass}>
           <CardTitle className={dashboardSectionCardTitleClass}>
@@ -117,7 +174,7 @@ export function DashboardPaginatedTables() {
           <div
             className={cn(
               "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
-              "bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary"
+              "bg-primary/15 text-primary dark:bg-primary/25 dark:text-primary",
             )}
           >
             <ListOrdered className="h-3.5 w-3.5" aria-hidden />
@@ -176,7 +233,7 @@ export function DashboardPaginatedTables() {
                           {
                             hour: "2-digit",
                             minute: "2-digit",
-                          }
+                          },
                         )}
                       </TableCell>
                       <TableCell className="whitespace-nowrap px-2 py-1.5 text-right text-xs tabular-nums sm:px-3">
@@ -213,7 +270,7 @@ export function DashboardPaginatedTables() {
           <div
             className={cn(
               "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
-              "bg-amber-500/15 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300"
+              "bg-amber-500/15 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300",
             )}
           >
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
@@ -291,6 +348,103 @@ export function DashboardPaginatedTables() {
           </div>
         </CardContent>
       </Card>
+
+      {canSeeExpenses ? (
+        <Card className={dashboardSectionCardClass}>
+          <CardHeader className={dashboardSectionCardHeaderClass}>
+            <CardTitle className={dashboardSectionCardTitleClass}>
+              Today&apos;s expenses
+            </CardTitle>
+            <div
+              className={cn(
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
+                "bg-amber-500/15 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300",
+              )}
+            >
+              <Banknote className="h-3.5 w-3.5" aria-hidden />
+            </div>
+          </CardHeader>
+          <CardContent className={dashboardSectionTableContentClass}>
+            {expLoading ? (
+              <div className="min-w-0 px-3 sm:px-0">
+                <DataTableSkeleton
+                  columnCount={4}
+                  rowCount={expPageSize}
+                  size="compact"
+                  columnLabels={EXPENSE_COLUMN_LABELS}
+                />
+              </div>
+            ) : expRows.length === 0 ? (
+              <div className="px-3 py-8 text-center text-xs text-muted-foreground sm:px-0">
+                No expenses today
+              </div>
+            ) : (
+              <div className="min-w-0 overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+                <Table className="w-full min-w-[17.5rem]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="h-8 px-2 py-2 text-left text-xs sm:px-3">
+                        Category
+                      </TableHead>
+                      <TableHead className="h-8 px-2 py-2 text-left text-xs sm:px-3">
+                        Paid with
+                      </TableHead>
+                      <TableHead className="h-8 px-2 py-2 text-left text-xs sm:px-3">
+                        Time
+                      </TableHead>
+                      <TableHead className="h-8 px-2 py-2 text-right text-xs sm:px-3">
+                        Amount
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {expRows.map((expense) => (
+                      <TableRow key={expense.id}>
+                        <TableCell className="max-w-[7rem] px-2 py-1.5 text-xs font-medium sm:max-w-none sm:px-3">
+                          <span className="line-clamp-2 break-words sm:line-clamp-none">
+                            {formatExpenseCategoryLabel(expense.category)}
+                          </span>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-2 py-1.5 text-xs text-muted-foreground sm:px-3">
+                          {expense.paymentMethod
+                            ? formatPaymentMethodLabel(expense.paymentMethod)
+                            : "Unspecified"}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-2 py-1.5 text-xs tabular-nums sm:px-3">
+                          {new Date(expense.createdAt).toLocaleTimeString(
+                            "en-US",
+                            {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            },
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-2 py-1.5 text-right text-xs tabular-nums sm:px-3">
+                          {formatCurrency(expense.amount)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+            <div className="px-3 sm:px-0">
+              <TablePaginationBar
+                page={expPage}
+                totalPages={expTotalPages}
+                pageSize={expPageSize}
+                totalCount={expTotal}
+                disabled={expLoading}
+                onPageChange={setExpPage}
+                onPageSizeChange={(size) => {
+                  setExpPageSize(size);
+                  setExpPage(1);
+                }}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

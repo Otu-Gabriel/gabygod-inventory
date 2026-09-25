@@ -223,7 +223,12 @@ export async function GET(request: NextRequest) {
             canViewProductCost,
             canViewExpenses
           ),
-          getDrawerCashSummary(orgId, range, canViewInstallments),
+          getDrawerCashSummary(
+            orgId,
+            range,
+            canViewInstallments,
+            canViewExpenses
+          ),
         ]);
 
         return NextResponse.json({

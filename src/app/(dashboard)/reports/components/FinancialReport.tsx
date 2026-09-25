@@ -61,10 +61,9 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
   const [error, setError] = useState<string | null>(null);
   const canViewCost = Boolean(
     session?.user?.permissions &&
-      hasPermission(session.user.permissions, Permission.VIEW_PRODUCT_COST)
+    hasPermission(session.user.permissions, Permission.VIEW_PRODUCT_COST),
   );
-  const skeletonShowCost =
-    sessionStatus === "loading" ? true : canViewCost;
+  const skeletonShowCost = sessionStatus === "loading" ? true : canViewCost;
 
   useEffect(() => {
     fetchData();
@@ -116,8 +115,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
   const summary = data.summary;
   const monthlyBreakdown = data.monthlyBreakdown ?? [];
   const showCostMetrics = data.canViewProductCost === true;
-  const showExpenseMetrics =
-    showCostMetrics && data.canViewExpenses === true;
+  const showExpenseMetrics = showCostMetrics && data.canViewExpenses === true;
 
   return (
     <div className="space-y-4">
@@ -128,7 +126,7 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
           <span className="font-medium text-foreground">VIEW_PRODUCT_COST</span>{" "}
           permission. Expense totals also require{" "}
           <span className="font-medium text-foreground">VIEW_EXPENSES</span>.
-          Cash in drawer is collections in the period, not extra booked revenue.
+          Cash received is collections in the period, not extra booked revenue.
         </p>
       )}
       <FinancialOverviewCards
@@ -318,7 +316,9 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
                   )}
                   {showExpenseMetrics && (
                     <>
-                      <TableCell>{formatCurrency(month.expenses ?? 0)}</TableCell>
+                      <TableCell>
+                        {formatCurrency(month.expenses ?? 0)}
+                      </TableCell>
                       <TableCell
                         className={
                           (month.netProfit ?? 0) >= 0

@@ -13,7 +13,9 @@ import {
 import { CashDrawerCard } from "@/components/charts/cash-drawer-card";
 import {
   mixDonutChartBoxClass,
+  mixDonutChartBoxDualClass,
   mixDonutMinHeightClass,
+  mixDonutMinHeightDualClass,
 } from "@/components/charts/mix-donut-card";
 import { cn } from "@/lib/utils";
 import type { FinancialSnapshotSummary } from "@/lib/report-snapshot";
@@ -44,7 +46,7 @@ function formatPercent(value: number | null | undefined): string {
 function financialOverviewGridClass(
   showCostMetrics: boolean,
   includeAverageOrder: boolean,
-  showExpenseMetrics: boolean
+  showExpenseMetrics: boolean,
 ) {
   if (includeAverageOrder) return reportSalesMetricGridClass;
   if (showCostMetrics && showExpenseMetrics) {
@@ -55,41 +57,99 @@ function financialOverviewGridClass(
     : "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4 md:grid-rows-2 [grid-template-areas:'rev_orders'_'drawer_drawer'] md:[grid-template-areas:'rev_orders_drawer_drawer'_'rev_orders_drawer_drawer']";
 }
 
-function MixDonutSkeleton({ className }: { className?: string }) {
+function MixDonutSkeleton({
+  className,
+  dual = false,
+}: {
+  className?: string;
+  dual?: boolean;
+}) {
+  function PieSkeleton() {
+    return (
+      <div className="mt-auto flex min-h-0 flex-1 items-center gap-1.5 pt-1">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="space-y-0.5">
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="h-3 w-12" />
+          </div>
+          <div className="space-y-0.5">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-3 w-10" />
+          </div>
+        </div>
+        <Skeleton
+          className={cn(
+            dual ? mixDonutChartBoxDualClass : mixDonutChartBoxClass,
+            "rounded-full",
+          )}
+        />
+      </div>
+    );
+  }
+
   return (
     <Card
       className={cn(
         dashboardKpiCardClass,
-        mixDonutMinHeightClass,
+        dual ? mixDonutMinHeightDualClass : mixDonutMinHeightClass,
         "h-full justify-between overflow-hidden",
-        className
+        className,
       )}
     >
-      <CardHeader className={dashboardKpiCardHeaderClass}>
-        <Skeleton className="h-3 w-24" />
-      </CardHeader>
-      <CardContent
-        className={cn(
-          dashboardKpiCardContentClass,
-          "flex min-h-0 flex-1 flex-col"
-        )}
-      >
-        <Skeleton className="h-5 w-28 sm:h-6" />
-        <Skeleton className="mt-0.5 h-3 w-36" />
-        <div className="mt-auto flex min-h-0 flex-1 items-center gap-2 pt-1">
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="space-y-0.5">
-              <Skeleton className="h-3 w-20" />
-              <Skeleton className="h-3 w-16" />
-            </div>
-            <div className="space-y-0.5">
-              <Skeleton className="h-3 w-24" />
-              <Skeleton className="h-3 w-14" />
+      {dual ? (
+        <>
+          <div className="rounded-t-lg border-b border-border bg-muted/70 px-2.5 py-2 dark:bg-secondary">
+            <Skeleton className="h-3 w-28" />
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <Skeleton className="h-5 w-24 rounded-md" />
+              <Skeleton className="h-5 w-28 rounded-md" />
+              <Skeleton className="h-5 w-24 rounded-md" />
             </div>
           </div>
-          <Skeleton className={cn(mixDonutChartBoxClass, "rounded-full")} />
-        </div>
-      </CardContent>
+          <CardContent
+            className={cn(
+              dashboardKpiCardContentClass,
+              "flex min-h-0 flex-1 flex-col px-2.5 pb-2 pt-1.5",
+            )}
+          >
+            <div className="flex min-h-0 flex-1 items-stretch gap-2">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <div className="w-fit rounded-md bg-emerald-500/10 px-1.5 py-0.5 ring-1 ring-inset ring-emerald-500/15 dark:bg-emerald-500/10">
+                  <Skeleton className="h-3 w-16" />
+                  <Skeleton className="mt-0.5 h-5 w-24" />
+                  <Skeleton className="mt-0.5 h-3 w-20" />
+                </div>
+                <PieSkeleton />
+              </div>
+              <div className="my-auto h-[4.25rem] w-px shrink-0 bg-border/70 sm:h-[5.25rem]" />
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col items-end">
+                <div className="w-fit rounded-md bg-primary/15 px-1.5 py-0.5 ring-1 ring-inset ring-primary/20 dark:bg-primary/25">
+                  <Skeleton className="ml-auto h-3 w-20" />
+                  <Skeleton className="ml-auto mt-0.5 h-5 w-24" />
+                  <Skeleton className="ml-auto mt-0.5 h-3 w-16" />
+                </div>
+                <PieSkeleton />
+              </div>
+            </div>
+          </CardContent>
+        </>
+      ) : (
+        <>
+          <CardHeader className={dashboardKpiCardHeaderClass}>
+            <Skeleton className="h-3 w-24" />
+          </CardHeader>
+          <CardContent
+            className={cn(
+              dashboardKpiCardContentClass,
+              "flex min-h-0 flex-1 flex-col",
+            )}
+          >
+            <Skeleton className="h-5 w-28 sm:h-6" />
+            <Skeleton className="mt-0.5 h-3 w-36" />
+            <PieSkeleton />
+          </CardContent>
+        </>
+      )}
     </Card>
   );
 }
@@ -123,7 +183,7 @@ export function FinancialOverviewSkeleton({
       className={financialOverviewGridClass(
         showCostMetrics,
         includeAverageOrder,
-        showExpenseMetrics
+        showExpenseMetrics,
       )}
       aria-hidden
     >
@@ -144,7 +204,10 @@ export function FinancialOverviewSkeleton({
           <MetricSkeleton className="[grid-area:net]" />
         </>
       ) : null}
-      <MixDonutSkeleton className="[grid-area:drawer]" />
+      <MixDonutSkeleton
+        className="[grid-area:drawer]"
+        dual={showExpenseMetrics}
+      />
     </div>
   );
 }
@@ -172,12 +235,18 @@ export function FinancialOverviewCards({
   const installmentOrders = Number(installmentStats.installmentCount ?? 0);
   const fullPaymentOrders = Number(
     summary.fullPaymentOrders ??
-      Math.max(0, (summary.totalOrders ?? 0) - installmentOrders)
+      Math.max(0, (summary.totalOrders ?? 0) - installmentOrders),
   );
   const includeInstallments = Boolean(drawerCash?.includeInstallments);
 
   return (
-    <div className={financialOverviewGridClass(showCostMetrics, false, showExpenseMetrics)}>
+    <div
+      className={financialOverviewGridClass(
+        showCostMetrics,
+        false,
+        showExpenseMetrics,
+      )}
+    >
       <ReportMetricCard
         className="[grid-area:rev]"
         title="Total Revenue"
@@ -239,7 +308,7 @@ export function FinancialOverviewCards({
               reportMetricValueClass,
               isProfit
                 ? "text-green-600 dark:text-green-400"
-                : "text-red-600 dark:text-red-400"
+                : "text-red-600 dark:text-red-400",
             )}
           >
             {formatCurrency(grossProfit)}
@@ -291,7 +360,7 @@ export function FinancialOverviewCards({
                 reportMetricValueClass,
                 isNetProfit
                   ? "text-green-600 dark:text-green-400"
-                  : "text-red-600 dark:text-red-400"
+                  : "text-red-600 dark:text-red-400",
               )}
             >
               {formatCurrency(netProfit)}
@@ -316,12 +385,13 @@ export function FinancialOverviewCards({
 
       <CashDrawerCard
         className="[grid-area:drawer]"
-        title="Cash in drawer"
+        title="Cash received"
         fullPayments={drawerCash?.fullPayments ?? 0}
         installmentSales={drawerCash?.installmentSales ?? 0}
         duesCollected={drawerCash?.duesCollected ?? 0}
         methods={drawerCash?.methods ?? []}
         showInstallmentSources={includeInstallments}
+        expenseMix={drawerCash?.expenseMix}
       />
     </div>
   );

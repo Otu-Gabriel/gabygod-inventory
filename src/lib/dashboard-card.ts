@@ -12,11 +12,9 @@ export const dashboardSectionCardClass =
   "min-w-0 overflow-hidden bg-card border-border/80 shadow-sm";
 
 /** Header row for section cards (titles + optional trailing icon/actions). */
-export const dashboardSectionCardHeaderPadding =
-  "p-2.5 pb-1.5 sm:p-4 sm:pb-2";
+export const dashboardSectionCardHeaderPadding = "p-2.5 pb-1.5 sm:p-4 sm:pb-2";
 
-export const dashboardSectionCardHeaderClass =
-  `flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 ${dashboardSectionCardHeaderPadding}`;
+export const dashboardSectionCardHeaderClass = `flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 ${dashboardSectionCardHeaderPadding}`;
 
 /** Title in section card headers. */
 export const dashboardSectionCardTitleClass =
@@ -95,7 +93,8 @@ export const dashboardTabsListClass =
   "flex h-auto w-full min-w-0 flex-nowrap items-center justify-start gap-1 overflow-x-auto rounded-md bg-muted p-1 text-muted-foreground [-ms-overflow-style:none] [scrollbar-width:none] sm:h-10 sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden";
 
 /** Tab triggers sized for touch and horizontal scroll on mobile. */
-export const dashboardTabsTriggerClass = "shrink-0 px-3 py-2 text-xs sm:text-sm";
+export const dashboardTabsTriggerClass =
+  "shrink-0 px-3 py-2 text-xs sm:text-sm";
 
 /** Table card header: title/actions row + full-width filters below (inventory pattern). */
 export const dashboardTableCardHeaderClass =
