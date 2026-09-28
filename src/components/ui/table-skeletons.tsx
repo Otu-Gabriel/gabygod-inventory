@@ -450,7 +450,7 @@ export function DashboardHomeSkeleton() {
             "min-h-[14.5rem] h-full justify-between overflow-hidden [grid-area:drawer]",
           )}
         >
-          <div className="rounded-t-lg border-b border-border bg-muted/70 px-2.5 py-2 dark:bg-secondary">
+          <div className="rounded-t-lg border-b border-border bg-card px-2.5 py-2">
             <Skeleton className="h-3 w-28" />
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               <Skeleton className="h-5 w-24 rounded-md" />

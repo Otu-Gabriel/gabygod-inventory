@@ -135,7 +135,7 @@ export function CashDrawerCard({
         className,
       )}
     >
-      <div className="rounded-t-lg border-b border-border bg-muted/70 px-2.5 py-2 dark:bg-secondary">
+      <div className="rounded-t-lg border-b border-border bg-card px-2.5 py-2">
         <CardTitle
           className={cn(dashboardKpiCardTitleClass, "min-w-0 text-foreground")}
         >
