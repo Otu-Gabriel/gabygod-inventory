@@ -327,12 +327,9 @@ export function SubscriptionBillingPanel({
                       ? `${appliedCoupon.discountPercent}% off this checkout only.`
                       : "Discount applied to this checkout only."}
                   </p>
-                ) : (
-                  <p className="text-[0.65rem] text-muted-foreground">
-                    Coupons apply to this payment only. Extra trial days are
-                    for new sign-ups.
-                  </p>
-                )}
+                ) : null}
+                
+                {/* TODO: Add coupon explanation */}
               </div>
             )}
           </div>
