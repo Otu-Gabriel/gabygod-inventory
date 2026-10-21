@@ -10,6 +10,13 @@ import { resolveTargetPlan } from "@/lib/subscription-payment";
 import { generateSubscriptionVerifyToken } from "@/lib/subscription-verify-token";
 import { buildTenantSubscriptionSummary } from "@/lib/subscription-lifecycle";
 import { getAppBaseUrl } from "@/lib/app-url";
+import { applySuccessfulSubscriptionPayment } from "@/lib/subscription-payment";
+import {
+  applyCouponDiscount,
+  billingCouponMetadata,
+  CouponValidationError,
+  lookupBillingCoupon,
+} from "@/lib/coupon";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -23,6 +30,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({}));
     const requestedPlanId =
       typeof body.planId === "string" ? body.planId : undefined;
+    const couponCode =
+      typeof body.couponCode === "string" ? body.couponCode : undefined;
 
     const org = await prisma.organization.findUnique({
       where: { id: ctx.organizationId },
@@ -57,46 +66,106 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    let coupon = null;
+    try {
+      coupon = await lookupBillingCoupon(ctx.organizationId, couponCode);
+    } catch (error) {
+      if (error instanceof CouponValidationError) {
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      throw error;
+    }
+
+    const originalAmount = targetPlan.amount;
+    const amount = applyCouponDiscount(originalAmount, coupon);
     const isPlanChange = targetPlan.id !== org.planId;
+    const paymentType = isPlanChange ? "plan_change" : "subscription";
     const reference = generatePaymentReference("sub");
     const verifyToken = generateSubscriptionVerifyToken();
     const callbackUrl = `${getAppBaseUrl()}/billing/complete?reference=${encodeURIComponent(reference)}&token=${encodeURIComponent(verifyToken)}`;
+    const metadata = coupon
+      ? billingCouponMetadata(coupon, {
+          previousPlanId: org.planId,
+          type: paymentType,
+          originalAmount,
+          discountedAmount: amount,
+        })
+      : {
+          previousPlanId: org.planId,
+          type: paymentType,
+        };
 
-    const paystack = await initializeTransaction({
-      email: ctx.session.user.email,
-      amount: targetPlan.amount,
-      reference,
-      callbackUrl,
-      plan: targetPlan.paystackPlanCode ?? undefined,
-      metadata: {
-        organizationId: org.id,
-        planId: targetPlan.id,
-        type: isPlanChange ? "plan_change" : "subscription",
-      },
+    await prisma.subscriptionPayment.updateMany({
+      where: { organizationId: org.id, status: "pending" },
+      data: { status: "cancelled" },
     });
 
-    await prisma.subscriptionPayment.create({
+    const payment = await prisma.subscriptionPayment.create({
       data: {
         organizationId: org.id,
         paystackReference: reference,
-        paystackAccessCode: paystack.access_code,
         verifyToken,
-        amount: targetPlan.amount,
+        amount,
         currency: targetPlan.currency,
         planId: targetPlan.id,
-        metadata: {
-          previousPlanId: org.planId,
-          type: isPlanChange ? "plan_change" : "subscription",
-        },
+        metadata,
       },
     });
 
-    return NextResponse.json({
-      authorizationUrl: paystack.authorization_url,
-      reference,
-      planId: targetPlan.id,
-      isPlanChange,
-    });
+    if (amount <= 0) {
+      const withOrg = await prisma.subscriptionPayment.findUnique({
+        where: { id: payment.id },
+        include: { organization: true },
+      });
+      if (withOrg) {
+        await applySuccessfulSubscriptionPayment(withOrg, {
+          paidAt: new Date(),
+        });
+      }
+      return NextResponse.json({
+        paid: true,
+        reference,
+        token: verifyToken,
+        planId: targetPlan.id,
+        isPlanChange,
+        amount,
+      });
+    }
+
+    try {
+      const paystack = await initializeTransaction({
+        email: ctx.session.user.email,
+        amount,
+        reference,
+        callbackUrl,
+        plan: coupon ? undefined : (targetPlan.paystackPlanCode ?? undefined),
+        metadata: {
+          organizationId: org.id,
+          planId: targetPlan.id,
+          type: paymentType,
+          ...(coupon ? { couponId: coupon.id, couponCode: coupon.code } : {}),
+        },
+      });
+
+      await prisma.subscriptionPayment.update({
+        where: { id: payment.id },
+        data: { paystackAccessCode: paystack.access_code },
+      });
+
+      return NextResponse.json({
+        authorizationUrl: paystack.authorization_url,
+        reference,
+        planId: targetPlan.id,
+        isPlanChange,
+        amount,
+      });
+    } catch (error) {
+      await prisma.subscriptionPayment.update({
+        where: { id: payment.id },
+        data: { status: "failed" },
+      });
+      throw error;
+    }
   } catch (error) {
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });

@@ -11,6 +11,10 @@ import {
   unlimitedLimits,
 } from "./organization-limits";
 import { computeSubscriptionPeriodEnd } from "./subscription-lifecycle";
+import {
+  couponIdFromPaymentMetadata,
+  incrementCouponUse,
+} from "./coupon";
 
 export async function resolveTargetPlan(
   planId: string | null | undefined
@@ -48,15 +52,25 @@ export async function applySuccessfulSubscriptionPayment(
     ? computeSubscriptionPeriodEnd(paidAt, targetPlan.interval)
     : undefined;
 
-  await prisma.$transaction([
-    prisma.subscriptionPayment.update({
+  const couponId = couponIdFromPaymentMetadata(payment.metadata);
+
+  await prisma.$transaction(async (tx) => {
+    const current = await tx.subscriptionPayment.findUnique({
+      where: { id: payment.id },
+      select: { status: true },
+    });
+    if (current?.status === "success") {
+      return;
+    }
+
+    await tx.subscriptionPayment.update({
       where: { id: payment.id },
       data: {
         status: "success",
         paidAt,
       },
-    }),
-    prisma.organization.update({
+    });
+    await tx.organization.update({
       where: { id: payment.organizationId },
       data: {
         subscriptionStatus: SubscriptionStatus.ACTIVE,
@@ -66,8 +80,11 @@ export async function applySuccessfulSubscriptionPayment(
         limits: limits as object,
         subscriptionEndsAt,
       },
-    }),
-  ]);
+    });
+    if (couponId) {
+      await incrementCouponUse(couponId, tx);
+    }
+  });
 
   return true;
 }

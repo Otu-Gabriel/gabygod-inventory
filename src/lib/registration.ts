@@ -20,6 +20,14 @@ import {
   resolveRegistrationChoice,
   type RegistrationModeValue,
 } from "./registration-modes";
+import {
+  lookupActiveCoupon,
+} from "./coupon";
+
+export {
+  CouponValidationError,
+  lookupActiveCoupon as lookupRegistrationCoupon,
+} from "./coupon";
 
 function allTenantPermissions(): Permission[] {
   return Object.values(Permission).filter(
@@ -49,46 +57,6 @@ export interface RegisterResult {
   coupon: Coupon | null;
 }
 
-export class CouponValidationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "CouponValidationError";
-  }
-}
-
-export async function lookupRegistrationCoupon(
-  code?: string
-): Promise<Coupon | null> {
-  if (!code?.trim()) return null;
-
-  const coupon = await prisma.coupon.findUnique({
-    where: { code: code.trim().toUpperCase() },
-  });
-
-  if (!coupon) {
-    throw new CouponValidationError(
-      "This coupon code is not valid. Remove it to continue without a coupon, or enter a correct code."
-    );
-  }
-  if (!coupon.isActive) {
-    throw new CouponValidationError(
-      "This coupon is no longer active. Remove it to continue without a coupon, or enter a correct code."
-    );
-  }
-  if (coupon.expiresAt && coupon.expiresAt < new Date()) {
-    throw new CouponValidationError(
-      "This coupon has expired. Remove it to continue without a coupon, or enter a correct code."
-    );
-  }
-  if (coupon.maxUses != null && coupon.usedCount >= coupon.maxUses) {
-    throw new CouponValidationError(
-      "This coupon has reached its usage limit. Remove it to continue without a coupon, or enter a correct code."
-    );
-  }
-
-  return coupon;
-}
-
 async function resolvePlan(planId?: string): Promise<Plan | null> {
   if (planId) {
     return prisma.plan.findFirst({ where: { id: planId, isActive: true } });
@@ -111,7 +79,7 @@ export async function registerOrganization(
     throw new Error("Registration could not be completed");
   }
 
-  const coupon = await lookupRegistrationCoupon(input.couponCode);
+  const coupon = await lookupActiveCoupon(input.couponCode);
   const mode = resolveRegistrationChoice(platform, input.registrationChoice);
   const plan =
     mode === "FREE_TIER" ? null : await resolvePlan(input.planId);

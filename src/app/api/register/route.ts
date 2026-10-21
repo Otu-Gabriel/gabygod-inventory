@@ -15,6 +15,7 @@ import { sendUserVerificationEmail } from "@/lib/email-verification";
 import { generateSubscriptionVerifyToken } from "@/lib/subscription-verify-token";
 import { enforceRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { getAppBaseUrl } from "@/lib/app-url";
+import { applyCouponDiscount } from "@/lib/coupon-discount";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -189,12 +190,7 @@ export async function POST(request: NextRequest) {
       const reference = generatePaymentReference("reg");
       const verifyToken = generateSubscriptionVerifyToken();
 
-      let amount = result.plan.amount;
-      if (result.coupon?.discountPercent) {
-        amount = Math.round(amount * (1 - result.coupon.discountPercent / 100));
-      } else if (result.coupon?.discountAmount) {
-        amount = Math.max(0, amount - result.coupon.discountAmount);
-      }
+      const amount = applyCouponDiscount(result.plan.amount, result.coupon);
 
 
 
