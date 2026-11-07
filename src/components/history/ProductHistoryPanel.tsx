@@ -26,6 +26,7 @@ import {
 } from "@/components/dashboard/TablePaginationBar";
 import { useCurrency } from "@/hooks/useCurrency";
 import { formatAuditDescription } from "@/lib/audit-display";
+import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 import { Search, X } from "lucide-react";
 
 const AuditAction = {
@@ -204,110 +205,117 @@ export function ProductHistoryPanel({
 
   return (
     <div className="space-y-3">
-      <div className="space-y-3 rounded-lg border border-border bg-muted/15 p-3 sm:p-4">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="flex gap-2 sm:col-span-2">
-            <Input
-              placeholder="Search descriptions…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") runSearch();
+      <CollapsibleFilterPanel
+        embedded
+        defaultOpen={false}
+        activeCount={activeFilterCount}
+        className="rounded-lg border border-border bg-muted/15 px-3 py-2.5 sm:px-4"
+      >
+        <div className="mt-2 space-y-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="flex gap-2 sm:col-span-2">
+              <Input
+                placeholder="Search descriptions…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") runSearch();
+                }}
+              />
+              <Button
+                size="icon"
+                variant="secondary"
+                onClick={runSearch}
+                title="Search"
+                className="shrink-0"
+              >
+                <Search className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <Select
+              value={actionFilter}
+              onValueChange={(value) => {
+                setActionFilter(value);
+                setPage(1);
               }}
-            />
-            <Button
-              size="icon"
-              variant="secondary"
-              onClick={runSearch}
-              title="Search"
-              className="shrink-0"
             >
-              <Search className="h-4 w-4" />
+              <SelectTrigger>
+                <SelectValue placeholder="Action" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All actions</SelectItem>
+                <SelectItem value={AuditAction.CREATE}>Create</SelectItem>
+                <SelectItem value={AuditAction.UPDATE}>Update</SelectItem>
+                <SelectItem value={AuditAction.DELETE}>Delete</SelectItem>
+                <SelectItem value={AuditAction.IMPORT}>Import</SelectItem>
+                <SelectItem value={AuditAction.EXPORT}>Export</SelectItem>
+                <SelectItem value={AuditAction.STATUS_CHANGE}>
+                  Status change
+                </SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={userFilter}
+              onValueChange={(value) => {
+                setUserFilter(value);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="User" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All users</SelectItem>
+                {users.map((user) => (
+                  <SelectItem key={user.id} value={user.id}>
+                    {user.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Button
+              variant="outline"
+              onClick={clearFilters}
+              disabled={activeFilterCount === 0}
+              className="gap-2"
+            >
+              <X className="h-4 w-4" />
+              Clear
+              {activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
             </Button>
           </div>
 
-          <Select
-            value={actionFilter}
-            onValueChange={(value) => {
-              setActionFilter(value);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Action" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All actions</SelectItem>
-              <SelectItem value={AuditAction.CREATE}>Create</SelectItem>
-              <SelectItem value={AuditAction.UPDATE}>Update</SelectItem>
-              <SelectItem value={AuditAction.DELETE}>Delete</SelectItem>
-              <SelectItem value={AuditAction.IMPORT}>Import</SelectItem>
-              <SelectItem value={AuditAction.EXPORT}>Export</SelectItem>
-              <SelectItem value={AuditAction.STATUS_CHANGE}>
-                Status change
-              </SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Select
-            value={userFilter}
-            onValueChange={(value) => {
-              setUserFilter(value);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="User" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All users</SelectItem>
-              {users.map((user) => (
-                <SelectItem key={user.id} value={user.id}>
-                  {user.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Button
-            variant="outline"
-            onClick={clearFilters}
-            disabled={activeFilterCount === 0}
-            className="gap-2"
-          >
-            <X className="h-4 w-4" />
-            Clear
-            {activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
-          </Button>
-        </div>
-
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
-          <div className="flex min-w-0 items-center gap-2">
-            <label className="shrink-0 text-sm font-medium">From</label>
-            <Input
-              type="date"
-              className="h-9 w-full min-w-0 sm:w-[10.75rem]"
-              value={startDate}
-              onChange={(e) => {
-                setStartDate(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
-          <div className="flex min-w-0 items-center gap-2">
-            <label className="shrink-0 text-sm font-medium">To</label>
-            <Input
-              type="date"
-              className="h-9 w-full min-w-0 sm:w-[10.75rem]"
-              value={endDate}
-              onChange={(e) => {
-                setEndDate(e.target.value);
-                setPage(1);
-              }}
-            />
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="flex min-w-0 items-center gap-2">
+              <label className="shrink-0 text-sm font-medium">From</label>
+              <Input
+                type="date"
+                className="h-9 w-full min-w-0 sm:w-[10.75rem]"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div className="flex min-w-0 items-center gap-2">
+              <label className="shrink-0 text-sm font-medium">To</label>
+              <Input
+                type="date"
+                className="h-9 w-full min-w-0 sm:w-[10.75rem]"
+                value={endDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
           </div>
         </div>
-      </div>
+      </CollapsibleFilterPanel>
 
       {loading && logs.length === 0 ? (
         <DataTableSkeleton

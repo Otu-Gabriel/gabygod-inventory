@@ -84,11 +84,11 @@ export function DateRangeFilter({
         })}
       </div>
 
-      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <Label
             htmlFor="startDate"
-            className="shrink-0 text-xs text-muted-foreground"
+            className="w-10 shrink-0 text-xs text-muted-foreground sm:w-auto"
           >
             From
           </Label>
@@ -97,13 +97,13 @@ export function DateRangeFilter({
             type="date"
             value={startDate}
             onChange={(e) => onStartDateChange(e.target.value)}
-            className="h-9 w-[10.75rem]"
+            className="h-9 w-full min-w-0 sm:w-[10.75rem]"
           />
         </div>
         <div className="flex min-w-0 items-center gap-2">
           <Label
             htmlFor="endDate"
-            className="shrink-0 text-xs text-muted-foreground"
+            className="w-10 shrink-0 text-xs text-muted-foreground sm:w-auto"
           >
             To
           </Label>
@@ -112,7 +112,7 @@ export function DateRangeFilter({
             type="date"
             value={endDate}
             onChange={(e) => onEndDateChange(e.target.value)}
-            className="h-9 w-[10.75rem]"
+            className="h-9 w-full min-w-0 sm:w-[10.75rem]"
           />
         </div>
         {hasDates ? (
@@ -120,7 +120,7 @@ export function DateRangeFilter({
             type="button"
             variant="outline"
             size="icon"
-            className="h-9 w-9 shrink-0"
+            className="h-9 w-9 shrink-0 self-end sm:self-auto"
             onClick={onClear}
             title="Clear dates"
           >
