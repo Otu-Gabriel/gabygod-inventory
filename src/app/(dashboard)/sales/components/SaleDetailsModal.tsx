@@ -43,7 +43,9 @@ interface Sale {
   notes?: string;
   payments?: Array<{ method: string; amount: number }>;
   items: Array<{
+    productId?: string;
     product: {
+      id?: string;
       name: string;
       sku: string;
     };
@@ -73,12 +75,16 @@ interface SaleDetailsModalProps {
   sale: Sale | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onProductClick?: (productId: string) => void;
+  productLoadingId?: string | null;
 }
 
 export function SaleDetailsModal({
   sale,
   open,
   onOpenChange,
+  onProductClick,
+  productLoadingId = null,
 }: SaleDetailsModalProps) {
   const formatCurrency = useCurrency();
   const { settings } = useSystemSettings();
@@ -366,9 +372,27 @@ export function SaleDetailsModal({
                   </tr>
                 </thead>
                 <tbody>
-                  {sale.items.map((item, index) => (
+                  {sale.items.map((item, index) => {
+                    const productId =
+                      item.productId || item.product.id || null;
+                    const canOpenProduct =
+                      Boolean(onProductClick) && Boolean(productId);
+                    return (
                     <tr key={index} className="border-b">
-                      <td className="p-3">{item.product.name}</td>
+                      <td className="p-3">
+                        {canOpenProduct ? (
+                          <button
+                            type="button"
+                            className="text-left font-medium text-primary underline-offset-2 hover:underline"
+                            disabled={productLoadingId === productId}
+                            onClick={() => onProductClick?.(productId!)}
+                          >
+                            {item.product.name}
+                          </button>
+                        ) : (
+                          item.product.name
+                        )}
+                      </td>
                       <td className="p-3 text-muted-foreground">{item.product.sku}</td>
                       <td className="p-3 text-right tabular-nums">
                         {item.quantity}
@@ -393,7 +417,8 @@ export function SaleDetailsModal({
                         {formatCurrency(item.subtotal)}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
                 <tfoot>
                   <tr className="bg-muted">

@@ -32,6 +32,8 @@ import { DataTableSkeleton } from "@/components/ui/table-skeletons";
 import { useConfirm } from "@/components/confirm/ConfirmProvider";
 import { toast } from "sonner";
 import { readApiError } from "@/lib/api-errors";
+import { ProductDetailsModal } from "@/components/inventory/ProductDetailsModal";
+import { useProductDetailsViewer } from "@/hooks/useProductDetailsViewer";
 import {
   dashboardSectionCardClass,
   dashboardSectionCardHeaderClass,
@@ -134,6 +136,7 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
     const formatCurrency = useCurrency();
     const { data: session } = useSession();
     const confirm = useConfirm();
+    const productViewer = useProductDetailsViewer();
     const [sales, setSales] = useState<Sale[]>(initialData?.sales ?? []);
     const [loading, setLoading] = useState(!initialData);
     const [page, setPage] = useState(1);
@@ -312,10 +315,6 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
       }
     };
 
-    const getProductNames = (items: Sale["items"]) => {
-      return items.map((item) => item.product.name).join(", ");
-    };
-
     const calculateProfit = (sale: Sale): number => {
       const cost = sale.items.reduce(
         (total, item) => total + saleItemLineCogs(item),
@@ -390,8 +389,41 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
                       {formatSaleNumberShort(sale.saleNumber)}
                     </TableCell>
                     <TableCell>{sale.customerName}</TableCell>
-                    <TableCell className="max-w-xs truncate">
-                      {getProductNames(sale.items)}
+                    <TableCell
+                      className="max-w-xs"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex flex-wrap gap-x-1 gap-y-0.5">
+                        {sale.items.map((item, index) => {
+                          const productId =
+                            item.productId || item.product.id || null;
+                          const clickable =
+                            productViewer.canViewInventory && Boolean(productId);
+                          return (
+                            <span key={`${sale.id}-${productId ?? index}`}>
+                              {clickable ? (
+                                <button
+                                  type="button"
+                                  className="text-left text-primary underline-offset-2 hover:underline"
+                                  disabled={
+                                    productViewer.loadingId === productId
+                                  }
+                                  onClick={() =>
+                                    void productViewer.openProduct(productId)
+                                  }
+                                >
+                                  {item.product.name}
+                                </button>
+                              ) : (
+                                <span>{item.product.name}</span>
+                              )}
+                              {index < sale.items.length - 1 ? (
+                                <span className="text-muted-foreground">,</span>
+                              ) : null}
+                            </span>
+                          );
+                        })}
+                      </div>
                     </TableCell>
                     <TableCell>{formatDate(sale.saleDate)}</TableCell>
                     <TableCell>
@@ -482,6 +514,12 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
           sale={selectedSale}
           open={detailsOpen}
           onOpenChange={setDetailsOpen}
+          onProductClick={
+            productViewer.canViewInventory
+              ? (productId) => void productViewer.openProduct(productId)
+              : undefined
+          }
+          productLoadingId={productViewer.loadingId}
         />
         <EditSaleModal
           sale={selectedSale}
@@ -491,6 +529,12 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
             fetchSales();
             onSaleChanged?.();
           }}
+        />
+        <ProductDetailsModal
+          product={productViewer.product}
+          open={productViewer.open}
+          onOpenChange={productViewer.setOpen}
+          canViewProductCost={productViewer.canViewProductCost}
         />
       </Card>
     );

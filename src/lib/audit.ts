@@ -14,6 +14,14 @@ interface AuditLogData {
   userAgent?: string;
 }
 
+async function formatAmountForUser(userId: string, amount: number): Promise<string> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { organizationId: true },
+  });
+  return formatCurrencyWithSettings(amount, user?.organizationId ?? undefined);
+}
+
 /**
  * Creates an audit log entry
  * This function should be called after successful operations
@@ -129,7 +137,7 @@ export const auditLogger = {
     totalAmount: number,
     metadata?: { ipAddress?: string; userAgent?: string }
   ) {
-    const formattedAmount = await formatCurrencyWithSettings(totalAmount);
+    const formattedAmount = await formatAmountForUser(userId, totalAmount);
     await createAuditLog({
       userId,
       action: AuditAction.CREATE,
@@ -454,7 +462,7 @@ export const auditLogger = {
     amount: number,
     metadata?: { ipAddress?: string; userAgent?: string }
   ) {
-    const formattedAmount = await formatCurrencyWithSettings(amount);
+    const formattedAmount = await formatAmountForUser(userId, amount);
     await createAuditLog({
       userId,
       action: AuditAction.CREATE,
@@ -584,12 +592,13 @@ export const auditLogger = {
     category: string,
     metadata?: { ipAddress?: string; userAgent?: string }
   ) {
+    const formattedAmount = await formatAmountForUser(userId, amount);
     await createAuditLog({
       userId,
       action: AuditAction.CREATE,
       entity: AuditEntity.EXPENSE,
       entityId: expenseId,
-      description: `Recorded expense: ${category} (${amount})`,
+      description: `Recorded expense: ${category} (${formattedAmount})`,
       details: { expenseId, amount, category },
       ...metadata,
     });
@@ -603,12 +612,13 @@ export const auditLogger = {
     changes?: Record<string, unknown>,
     metadata?: { ipAddress?: string; userAgent?: string }
   ) {
+    const formattedAmount = await formatAmountForUser(userId, amount);
     await createAuditLog({
       userId,
       action: AuditAction.UPDATE,
       entity: AuditEntity.EXPENSE,
       entityId: expenseId,
-      description: `Updated expense: ${category} (${amount})`,
+      description: `Updated expense: ${category} (${formattedAmount})`,
       details: { expenseId, amount, category, changes },
       ...metadata,
     });
@@ -621,12 +631,13 @@ export const auditLogger = {
     category: string,
     metadata?: { ipAddress?: string; userAgent?: string }
   ) {
+    const formattedAmount = await formatAmountForUser(userId, amount);
     await createAuditLog({
       userId,
       action: AuditAction.DELETE,
       entity: AuditEntity.EXPENSE,
       entityId: expenseId,
-      description: `Deleted expense: ${category} (${amount})`,
+      description: `Deleted expense: ${category} (${formattedAmount})`,
       details: { expenseId, amount, category },
       ...metadata,
     });

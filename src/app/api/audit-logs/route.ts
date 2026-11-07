@@ -28,6 +28,7 @@ export async function GET(request: NextRequest) {
 
     const action = searchParams.get("action") as AuditAction | null;
     const entity = searchParams.get("entity") as AuditEntity | null;
+    const entityId = searchParams.get("entityId") || "";
     const userId = searchParams.get("userId") || "";
     const search = searchParams.get("search") || "";
     const startDate = searchParams.get("startDate");
@@ -41,6 +42,10 @@ export async function GET(request: NextRequest) {
 
     if (entity) {
       where.entity = entity;
+    }
+
+    if (entityId) {
+      where.entityId = entityId;
     }
 
     if (userId) {

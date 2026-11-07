@@ -34,6 +34,8 @@ import {
   dashboardSectionTableContentClass,
   dashboardFilteredTableContentClass,
 } from "@/lib/dashboard-card";
+import { useCurrency } from "@/hooks/useCurrency";
+import { formatAuditDescription } from "@/lib/audit-display";
 
 const AUDIT_LOG_COLUMN_LABELS = [
   "Timestamp",
@@ -104,6 +106,7 @@ interface Pagination {
 }
 
 export function HistoryPageClient() {
+  const formatCurrency = useCurrency();
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState<Pagination>({
@@ -419,8 +422,11 @@ export function HistoryPageClient() {
                         </Badge>
                       </TableCell>
                       <TableCell className="max-w-md">
-                        <div className="truncate" title={log.description}>
-                          {log.description}
+                        <div
+                          className="truncate"
+                          title={formatAuditDescription(log, formatCurrency)}
+                        >
+                          {formatAuditDescription(log, formatCurrency)}
                         </div>
                         {log.entityId && (
                           <div className="text-xs text-muted-foreground mt-1">
