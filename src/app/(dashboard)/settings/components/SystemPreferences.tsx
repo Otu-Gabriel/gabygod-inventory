@@ -775,8 +775,9 @@ export function SystemPreferences() {
           </CardTitle>
           <CardDescription className={dashboardFormCardDescriptionClass}>
             Save business or inventory snapshots on a schedule. Runs on the same daily Vercel
-            cron as email summaries (Hobby plan: once per day UTC). Missed runs are caught up
-            when possible.
+            cron as email summaries (Hobby plan: once per day UTC). Only the latest due period
+            is saved; older missed periods are skipped so catch-up does not create past-dated
+            snapshots.
           </CardDescription>
         </CardHeader>
         <CardContent className={cn(dashboardFormCardContentClass, "space-y-4")}>

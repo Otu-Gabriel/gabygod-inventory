@@ -77,11 +77,11 @@ export function buildAutoSnapshotPeriod(
     case AutoSnapshotFrequency.DAILY:
       return { startDate: anchorYmd, endDate: anchorYmd };
     case AutoSnapshotFrequency.WEEKLY: {
+      // Period ends on the scheduled weekday (anchor), not the full Mon–Sun calendar week.
       const weekStart = day.startOf("week");
-      const weekEnd = day.endOf("week").startOf("day");
       return {
         startDate: weekStart.toISODate()!,
-        endDate: weekEnd.toISODate()!,
+        endDate: anchorYmd,
       };
     }
     case AutoSnapshotFrequency.MONTHLY_END:
@@ -132,31 +132,40 @@ export function findPendingAutoSnapshot(input: {
   const nowZ = DateTime.now().setZone(zone);
   const today = nowZ.startOf("day");
 
-  const scanFrom = (start: DateTime) => {
-    let day = start;
-    while (day <= today) {
-      if (isFrequencyAnchorDay(
+  /**
+   * Always take only the latest due period.
+   * Missed older periods are skipped so catch-up never stamps past weeks/days.
+   * Keys are lexicographically ordered for daily:/weekly:/monthly: formats.
+   */
+  let latestDue: { anchorYmd: string; snapshotKey: string } | null = null;
+
+  let day = today.minus({ days: MAX_CATCH_UP_DAYS });
+  while (day <= today) {
+    if (
+      isFrequencyAnchorDay(
         input.frequency,
         day,
         input.dayOfMonth,
         input.dayOfWeek
-      )) {
-        const anchorYmd = day.toISODate()!;
-        const snapshotKey = buildAutoSnapshotKey(input.frequency, day);
-        const close = closeTime(day, input.scheduleHm);
-        if (nowZ >= close && input.lastKey !== snapshotKey) {
-          return { anchorYmd, snapshotKey };
-        }
+      )
+    ) {
+      const anchorYmd = day.toISODate()!;
+      const snapshotKey = buildAutoSnapshotKey(input.frequency, day);
+      const close = closeTime(day, input.scheduleHm);
+      if (nowZ >= close) {
+        latestDue = { anchorYmd, snapshotKey };
       }
-      day = day.plus({ days: 1 });
     }
-    return { reason: "nothing_pending" as const };
-  };
-
-  if (!input.lastKey) {
-    return scanFrom(today.minus({ days: MAX_CATCH_UP_DAYS }));
+    day = day.plus({ days: 1 });
   }
 
-  const lastDay = today.minus({ days: MAX_CATCH_UP_DAYS });
-  return scanFrom(lastDay);
+  if (!latestDue) {
+    return { reason: "nothing_pending" };
+  }
+
+  if (input.lastKey && latestDue.snapshotKey <= input.lastKey) {
+    return { reason: "nothing_pending" };
+  }
+
+  return latestDue;
 }

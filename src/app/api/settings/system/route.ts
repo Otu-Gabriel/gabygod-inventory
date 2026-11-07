@@ -245,6 +245,46 @@ export async function PUT(request: NextRequest) {
       }
     }
 
+    const existing = await prisma.organizationSettings.findUnique({
+      where: { organizationId: ctx.organizationId },
+      select: {
+        autoSnapshotFrequency: true,
+        autoSnapshotDayOfWeek: true,
+        autoSnapshotDayOfMonth: true,
+        autoSnapshotTimezone: true,
+        autoSnapshotTime: true,
+      },
+    });
+
+    const nextFrequency =
+      autoSnapshotFrequency !== undefined
+        ? (autoSnapshotFrequency as AutoSnapshotFrequency)
+        : existing?.autoSnapshotFrequency;
+    const nextDayOfWeek =
+      autoSnapshotDayOfWeek !== undefined && autoSnapshotDayOfWeek !== null
+        ? Number(autoSnapshotDayOfWeek)
+        : existing?.autoSnapshotDayOfWeek;
+    const nextDayOfMonth =
+      autoSnapshotDayOfMonth !== undefined && autoSnapshotDayOfMonth !== null
+        ? Number(autoSnapshotDayOfMonth)
+        : existing?.autoSnapshotDayOfMonth;
+    const nextTimezone =
+      autoSnapshotTimezone !== undefined && autoSnapshotTimezone !== null
+        ? String(autoSnapshotTimezone).trim() || "UTC"
+        : existing?.autoSnapshotTimezone;
+    const nextTime =
+      autoSnapshotTime !== undefined && autoSnapshotTime !== null
+        ? String(autoSnapshotTime).trim()
+        : existing?.autoSnapshotTime;
+
+    const scheduleChanged =
+      Boolean(existing) &&
+      (nextFrequency !== existing?.autoSnapshotFrequency ||
+        nextDayOfWeek !== existing?.autoSnapshotDayOfWeek ||
+        nextDayOfMonth !== existing?.autoSnapshotDayOfMonth ||
+        nextTimezone !== existing?.autoSnapshotTimezone ||
+        nextTime !== existing?.autoSnapshotTime);
+
     const settings = await prisma.organizationSettings.upsert({
       where: { organizationId: ctx.organizationId },
       update: {
@@ -304,6 +344,7 @@ export async function PUT(request: NextRequest) {
         ...(showReceiptDiscount !== undefined && {
           showReceiptDiscount: Boolean(showReceiptDiscount),
         }),
+        ...(scheduleChanged && { lastAutoSnapshotKey: null }),
         updatedById: ctx.userId,
       },
       create: {
