@@ -65,8 +65,8 @@ export function DateRangeFilter({
   ] as const;
 
   return (
-    <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-3 lg:flex-row lg:flex-nowrap lg:items-center lg:gap-3">
+      <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
         {presets.map((preset) => {
           const active = startDate === preset.start && endDate === preset.end;
           return (
@@ -84,7 +84,7 @@ export function DateRangeFilter({
         })}
       </div>
 
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 lg:ml-auto lg:shrink-0">
         <div className="flex min-w-0 items-center gap-2">
           <Label
             htmlFor="startDate"
