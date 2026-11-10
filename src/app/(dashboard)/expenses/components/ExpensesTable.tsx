@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Edit, Plus, Search, Trash2 } from "lucide-react";
+import { Edit, Eye, Plus, Search, Trash2 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
@@ -43,7 +43,7 @@ import { useConfirm } from "@/components/confirm/ConfirmProvider";
 import { toast } from "sonner";
 import { readApiError } from "@/lib/api-errors";
 import { useCurrency } from "@/hooks/useCurrency";
-import { formatDate } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import {
   EXPENSE_CATEGORIES,
   formatExpenseCategoryLabel,
@@ -53,6 +53,7 @@ import {
   ExpenseFormDialog,
   type ExpenseRecord,
 } from "./ExpenseFormDialog";
+import { ExpenseDetailsModal } from "./ExpenseDetailsModal";
 
 const SEARCH_DEBOUNCE_MS = 400;
 
@@ -106,6 +107,10 @@ export function ExpensesTable({
     null
   );
   const [editOpen, setEditOpen] = useState(false);
+  const [viewingExpense, setViewingExpense] = useState<ExpenseRecord | null>(
+    null
+  );
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const canCreate = hasPermission(
     session?.user?.permissions ?? [],
@@ -119,10 +124,12 @@ export function ExpensesTable({
     session?.user?.permissions ?? [],
     Permission.DELETE_EXPENSES
   );
-  const showActions = canEdit || canDelete;
-  const columnLabels = showActions
-    ? EXPENSE_TABLE_COLUMN_LABELS
-    : EXPENSE_TABLE_COLUMN_LABELS.slice(0, -1);
+  const columnLabels = EXPENSE_TABLE_COLUMN_LABELS;
+
+  const openDetails = (expense: ExpenseRecord) => {
+    setViewingExpense(expense);
+    setDetailsOpen(true);
+  };
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -329,7 +336,16 @@ export function ExpensesTable({
                 </TableRow>
               ) : (
                 expenses.map((expense) => (
-                  <TableRow key={expense.id}>
+                  <TableRow
+                    key={expense.id}
+                    className={cn(
+                      "cursor-pointer hover:bg-muted/50",
+                      detailsOpen &&
+                        viewingExpense?.id === expense.id &&
+                        "bg-muted/40"
+                    )}
+                    onClick={() => openDetails(expense)}
+                  >
                     <TableCell className="whitespace-nowrap">
                       {formatDate(expense.date)}
                     </TableCell>
@@ -348,35 +364,44 @@ export function ExpensesTable({
                       {expense.notes || "—"}
                     </TableCell>
                     <TableCell>{expense.user?.name ?? "—"}</TableCell>
-                    {showActions ? (
-                      <TableCell>
-                        <div className="flex items-center gap-1">
-                          {canEdit ? (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => {
-                                setEditingExpense(expense);
-                                setEditOpen(true);
-                              }}
-                              aria-label="Edit expense"
-                            >
-                              <Edit className="h-4 w-4" />
-                            </Button>
-                          ) : null}
-                          {canDelete ? (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleDelete(expense)}
-                              aria-label="Delete expense"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                    ) : null}
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openDetails(expense)}
+                          aria-label="View expense"
+                          title="View"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                        {canEdit ? (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => {
+                              setEditingExpense(expense);
+                              setEditOpen(true);
+                            }}
+                            aria-label="Edit expense"
+                            title="Edit"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                        ) : null}
+                        {canDelete ? (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDelete(expense)}
+                            aria-label="Delete expense"
+                            title="Delete"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        ) : null}
+                      </div>
+                    </TableCell>
                   </TableRow>
                 ))
               )}
@@ -395,6 +420,19 @@ export function ExpensesTable({
           />
         </CardContent>
       </Card>
+      <ExpenseDetailsModal
+        expense={viewingExpense}
+        open={detailsOpen}
+        onOpenChange={(open) => {
+          setDetailsOpen(open);
+          if (!open) setViewingExpense(null);
+        }}
+        canEdit={canEdit}
+        onEdit={(expense) => {
+          setEditingExpense(expense);
+          setEditOpen(true);
+        }}
+      />
       <ExpenseFormDialog
         expense={editingExpense}
         open={editOpen}
