@@ -24,7 +24,7 @@ const nextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=()",
+            value: "camera=(self), microphone=(), geolocation=()",
           },
           {
             key: "Strict-Transport-Security",
@@ -37,6 +37,7 @@ const nextConfig = {
               "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.paystack.co",
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob: https://res.cloudinary.com",
+              "media-src 'self' blob: mediastream:",
               "font-src 'self' data:",
               "connect-src 'self' https://api.paystack.co",
               "frame-src https://js.paystack.co https://checkout.paystack.com",

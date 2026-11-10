@@ -26,9 +26,11 @@ import { Input } from "@/components/ui/input";
 
 import { Label } from "@/components/ui/label";
 
-import { Loader2 } from "lucide-react";
+import { Loader2, ScanBarcode } from "lucide-react";
+import { toast } from "sonner";
 import { ProductCategoryBrandFields } from "./ProductCategoryBrandFields";
 import { ProductImagePicker } from "./ProductImagePicker";
+import { BarcodeScannerDialog } from "@/components/barcode/BarcodeScannerDialog";
 
 import {
 
@@ -195,6 +197,7 @@ export function EditItemModal({
   const [imageRemoved, setImageRemoved] = useState(false);
 
   const [skuManuallyEdited, setSkuManuallyEdited] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
 
 
 
@@ -826,10 +829,16 @@ export function EditItemModal({
 
   if (!product) return null;
 
-
+  const applyScannedSku = (code: string) => {
+    const sku = code.trim();
+    if (!sku) return;
+    setFormData((prev) => ({ ...prev, sku }));
+    setSkuManuallyEdited(true);
+    toast.success("Barcode saved as SKU");
+  };
 
   return (
-
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
 
       <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto">
@@ -908,23 +917,51 @@ export function EditItemModal({
 
                 <Label htmlFor="sku">SKU *</Label>
 
-                <Input
+                <div className="flex gap-2">
 
-                  id="sku"
+                  <Input
 
-                  value={formData.sku}
+                    id="sku"
 
-                  onChange={(e) => {
+                    value={formData.sku}
 
-                    setFormData({ ...formData, sku: e.target.value });
+                    onChange={(e) => {
 
-                    setSkuManuallyEdited(true);
+                      setFormData({ ...formData, sku: e.target.value });
 
-                  }}
+                      setSkuManuallyEdited(true);
 
-                  required
+                    }}
 
-                />
+                    required
+
+                    className="min-w-0 flex-1"
+
+                  />
+
+                  <Button
+
+                    type="button"
+
+                    variant="outline"
+
+                    size="icon"
+
+                    className="shrink-0"
+
+                    onClick={() => setScannerOpen(true)}
+
+                    aria-label="Scan barcode into SKU"
+
+                    title="Scan barcode"
+
+                  >
+
+                    <ScanBarcode className="h-4 w-4" />
+
+                  </Button>
+
+                </div>
 
               </div>
 
@@ -1305,7 +1342,14 @@ export function EditItemModal({
       </DialogContent>
 
     </Dialog>
-
+    <BarcodeScannerDialog
+      open={scannerOpen}
+      onOpenChange={setScannerOpen}
+      onScan={applyScannedSku}
+      title="Scan product barcode"
+      description="The scanned code replaces the product SKU."
+    />
+    </>
   );
 
 }

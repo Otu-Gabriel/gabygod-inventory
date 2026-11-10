@@ -3,8 +3,18 @@
 import { useState, useEffect, useRef, forwardRef, useImperativeHandle } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Search, X, Package, DollarSign, AlertCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Search,
+  X,
+  Package,
+  DollarSign,
+  AlertCircle,
+  ScanBarcode,
+} from "lucide-react";
+import { toast } from "sonner";
 import { useCurrency } from "@/hooks/useCurrency";
+import { BarcodeScannerDialog } from "@/components/barcode/BarcodeScannerDialog";
 
 interface Product {
   id: string;
@@ -72,6 +82,7 @@ export const ProductSearchInput = forwardRef<
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [loading, setLoading] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
 
@@ -179,6 +190,41 @@ export const ProductSearchInput = forwardRef<
     onProductSelect?.(product);
   };
 
+  const applyScannedCode = async (code: string) => {
+    const query = code.trim();
+    if (!query) return;
+
+    setSearchQuery(query);
+    setSelectedProduct(null);
+    onChange("");
+
+    const results = await searchProducts(query);
+    const lower = query.toLowerCase();
+    const exactSku =
+      results.find((p) => p.sku.toLowerCase() === lower) || null;
+
+    if (exactSku) {
+      handleProductSelect(exactSku);
+      toast.success(`Selected ${exactSku.name}`);
+      return;
+    }
+
+    if (results.length === 1) {
+      handleProductSelect(results[0]);
+      toast.success(`Selected ${results[0].name}`);
+      return;
+    }
+
+    if (results.length > 1) {
+      setShowSuggestions(true);
+      toast.message("Multiple matches — pick the product from the list");
+      return;
+    }
+
+    setShowSuggestions(false);
+    toast.error("No product found for that barcode. Check the SKU or add the product.");
+  };
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const query = e.target.value;
     setSearchQuery(query);
@@ -263,7 +309,8 @@ export const ProductSearchInput = forwardRef<
   return (
     <div className="space-y-2">
       {label && <Label>{label}</Label>}
-      <div className="relative">
+      <div className="flex gap-2">
+        <div className="relative min-w-0 flex-1">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           ref={inputRef}
@@ -381,6 +428,19 @@ export const ProductSearchInput = forwardRef<
             ))}
           </div>
         )}
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="shrink-0"
+          disabled={disabled}
+          onClick={() => setScannerOpen(true)}
+          aria-label="Scan barcode with camera"
+          title="Scan barcode"
+        >
+          <ScanBarcode className="h-4 w-4" />
+        </Button>
       </div>
       {selectedProduct && (
         <p
@@ -399,6 +459,15 @@ export const ProductSearchInput = forwardRef<
               : `Selected: ${selectedProduct.name} (${selectedProduct.sku}) · Stock: ${selectedProduct.stock} · ${formatCurrency(getDisplayPrice(selectedProduct))}`}
         </p>
       )}
+      <BarcodeScannerDialog
+        open={scannerOpen}
+        onOpenChange={setScannerOpen}
+        onScan={(code) => {
+          void applyScannedCode(code);
+        }}
+        title="Scan product barcode"
+        description="Scan to find and select a product for this sale line."
+      />
     </div>
   );
 });

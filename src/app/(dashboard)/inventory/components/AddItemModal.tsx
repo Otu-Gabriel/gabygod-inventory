@@ -14,11 +14,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRouter } from "next/navigation";
+import { ScanBarcode, Wand2 } from "lucide-react";
 import {
   derivePrimaryPriceFromVariations,
 } from "@/lib/product-variations";
 import { ProductCategoryBrandFields } from "./ProductCategoryBrandFields";
 import { ProductImagePicker } from "./ProductImagePicker";
+import { BarcodeScannerDialog } from "@/components/barcode/BarcodeScannerDialog";
 import { readApiError } from "@/lib/api-errors";
 import { toast } from "sonner";
 
@@ -67,6 +69,8 @@ export function AddItemModal({
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [skuManuallyEdited, setSkuManuallyEdited] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [skuWarning, setSkuWarning] = useState<string | null>(null);
 
   // Auto-generate SKU from product name
   const generateSKU = (name: string) => {
@@ -77,6 +81,56 @@ export function AddItemModal({
       .replace(/[^A-Z0-9\s]/g, "")
       .replace(/\s+/g, "-")
       .substring(0, 20);
+  };
+
+  const applyGeneratedSku = () => {
+    const fromName = generateSKU(formData.name);
+    const sku =
+      fromName ||
+      `PRD-${Date.now().toString(36).toUpperCase().slice(-8)}`;
+    setFormData((prev) => ({ ...prev, sku }));
+    setSkuManuallyEdited(true);
+    setSkuWarning(null);
+    toast.success("SKU generated");
+  };
+
+  const checkSkuDuplicate = async (sku: string) => {
+    const code = sku.trim();
+    if (!code) {
+      setSkuWarning(null);
+      return;
+    }
+    try {
+      const params = new URLSearchParams({ q: code, limit: "10" });
+      const response = await fetch(`/api/inventory/search?${params}`);
+      if (!response.ok) return;
+      const data = await response.json();
+      const products = (data.products || []) as Array<{
+        name: string;
+        sku: string;
+      }>;
+      const exact = products.find(
+        (p) => p.sku.toLowerCase() === code.toLowerCase()
+      );
+      if (exact) {
+        setSkuWarning(
+          `A product already uses this SKU: ${exact.name}. Choose a different code.`
+        );
+      } else {
+        setSkuWarning(null);
+      }
+    } catch {
+      /* ignore lookup failures while typing */
+    }
+  };
+
+  const applyScannedSku = (code: string) => {
+    const sku = code.trim();
+    if (!sku) return;
+    setFormData((prev) => ({ ...prev, sku }));
+    setSkuManuallyEdited(true);
+    toast.success("Barcode saved as SKU");
+    void checkSkuDuplicate(sku);
   };
 
   // Update SKU when name changes (if not manually edited)
@@ -364,10 +418,13 @@ export function AddItemModal({
       setVariations([{ name: "item", quantityInBaseUnit: "1", price: "", cost: "" }]);
       setSkuManuallyEdited(false);
       setFormError(null);
+      setSkuWarning(null);
+      setScannerOpen(false);
     }
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto">
@@ -400,17 +457,58 @@ export function AddItemModal({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="sku">SKU *</Label>
-              <Input
-                id="sku"
-                value={formData.sku}
-                onChange={(e) => {
-                  setFormData({ ...formData, sku: e.target.value });
-                  setSkuManuallyEdited(true);
-                }}
-                required
-                placeholder="Auto-generated from name"
-              />
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="sku">SKU *</Label>
+                <span className="text-[0.65rem] text-muted-foreground">
+                  Barcode or internal code
+                </span>
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  id="sku"
+                  value={formData.sku}
+                  onChange={(e) => {
+                    setFormData({ ...formData, sku: e.target.value });
+                    setSkuManuallyEdited(true);
+                    setSkuWarning(null);
+                  }}
+                  onBlur={() => void checkSkuDuplicate(formData.sku)}
+                  required
+                  placeholder="Scan barcode or generate"
+                  className="min-w-0 flex-1"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="shrink-0"
+                  onClick={() => setScannerOpen(true)}
+                  aria-label="Scan barcode into SKU"
+                  title="Scan barcode"
+                >
+                  <ScanBarcode className="h-4 w-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="shrink-0"
+                  onClick={applyGeneratedSku}
+                  aria-label="Generate SKU"
+                  title="Generate SKU"
+                >
+                  <Wand2 className="h-4 w-4" />
+                </Button>
+              </div>
+              {skuWarning ? (
+                <p className="text-xs text-amber-700 dark:text-amber-400" role="status">
+                  {skuWarning}
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Scan a package barcode into SKU, or generate one when there is no barcode. Name is still typed.
+                </p>
+              )}
             </div>
           </div>
           <div className="space-y-2">
@@ -608,5 +706,13 @@ export function AddItemModal({
         </form>
       </DialogContent>
     </Dialog>
+    <BarcodeScannerDialog
+      open={scannerOpen}
+      onOpenChange={setScannerOpen}
+      onScan={applyScannedSku}
+      title="Scan product barcode"
+      description="The scanned code is saved as the product SKU. Type the product name separately."
+    />
+    </>
   );
 }
