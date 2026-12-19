@@ -6,6 +6,7 @@ import { ProfileSettings } from "./ProfileSettings";
 import { AccountInformation } from "./AccountInformation";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { SystemPreferences } from "./SystemPreferences";
+import { BranchesSettings } from "./BranchesSettings";
 import { SubscriptionSettings } from "./SubscriptionSettings";
 import {
   dashboardPageSpacingClass,
@@ -36,7 +37,10 @@ export function SettingsPageClient({
     ...(canChangePlan ? [{ value: "subscription", label: "Subscription" }] : []),
     ...(canViewAccountInfo ? [{ value: "account", label: "Account" }] : []),
     ...(canManageSystemSettings
-      ? [{ value: "preferences", label: "System Preferences" }]
+      ? [
+          { value: "branches", label: "Branches" },
+          { value: "preferences", label: "System Preferences" },
+        ]
       : []),
   ];
 
@@ -86,6 +90,12 @@ export function SettingsPageClient({
         {canViewAccountInfo && (
           <TabsContent value="account" className={dashboardSettingsTabContentClass}>
             <AccountInformation />
+          </TabsContent>
+        )}
+
+        {canManageSystemSettings && (
+          <TabsContent value="branches" className={dashboardSettingsTabContentClass}>
+            <BranchesSettings />
           </TabsContent>
         )}
 

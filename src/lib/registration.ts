@@ -16,6 +16,7 @@ import {
   type OrganizationLimits,
 } from "./organization-limits";
 import { allocateUniqueOrgSlug } from "./tenant";
+import { ensureOrganizationBranches } from "./branch-bootstrap";
 import {
   resolveRegistrationChoice,
   type RegistrationModeValue,
@@ -168,6 +169,8 @@ export async function registerOrganization(
 
     return { org, user };
   });
+
+  await ensureOrganizationBranches(result.org.id);
 
   return {
     organizationId: result.org.id,

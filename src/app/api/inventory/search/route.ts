@@ -5,13 +5,15 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { redactProductsCosts } from "@/lib/product-cost-access";
 import { withLiveProductCategory } from "@/lib/product-category";
+import { resolveOperationalBranchId } from "@/lib/branch";
+import { mergeProductsWithBranch } from "@/lib/branch-inventory";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_INVENTORY)
     ) {
@@ -19,6 +21,13 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
+    const branchId = await resolveOperationalBranchId({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
 
     const canViewCost = hasPermission(
       ctx.session.user.permissions,
@@ -64,11 +73,6 @@ export async function GET(request: NextRequest) {
       where.category = category;
     }
 
-    // Apply stock filter if specified
-    if (inStockOnly) {
-      where.stock = { gt: 0 };
-    }
-
     const fetchCap = Math.min(80, Math.max(40, Number.isFinite(limit) ? limit * 3 : 60));
     const allProducts = await prisma.product.findMany({
       where,
@@ -84,6 +88,7 @@ export async function GET(request: NextRequest) {
         categoryRecord: { select: { id: true, name: true } },
         price: true,
         stock: true,
+        minStock: true,
         unit: true,
         baseUnit: true,
         variations: true,
@@ -96,8 +101,13 @@ export async function GET(request: NextRequest) {
       },
     });
 
+    let branchMerged = await mergeProductsWithBranch(branchId, allProducts);
+    if (inStockOnly) {
+      branchMerged = branchMerged.filter((p) => p.stock > 0);
+    }
+
     // Rank products by match priority
-    const rankedProducts = allProducts
+    const rankedProducts = branchMerged
       .map((product) => {
         const nameLower = product.name.toLowerCase();
         const skuLower = product.sku.toLowerCase();
@@ -160,7 +170,11 @@ export async function GET(request: NextRequest) {
         // Finally by name alphabetically
         return a.product.name.localeCompare(b.product.name);
       })
-      .map((item) => withLiveProductCategory(item.product))
+      .map((item) =>
+        withLiveProductCategory(
+          item.product as Parameters<typeof withLiveProductCategory>[0]
+        )
+      )
       .slice(0, limit); // Apply limit after ranking
 
     return NextResponse.json({

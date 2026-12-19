@@ -1,4 +1,5 @@
 import { cache } from "react";
+import type { NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
 import {
   OrganizationStatus,
@@ -63,6 +64,7 @@ export async function requirePlatformAdmin() {
 
 export async function requireTenantSession(options?: {
   allowExpiredSubscription?: boolean;
+  request?: NextRequest;
 }) {
   const ctx = await getSessionContext();
   if (!ctx?.session) {
@@ -128,7 +130,7 @@ export async function requireTenantSession(options?: {
     assertSubscriptionAccess(org, now, lastPaidAt);
   }
 
-  return {
+  const base = {
     ...ctx,
     organizationId: ctx.organizationId,
     organization: org,
@@ -140,6 +142,8 @@ export async function requireTenantSession(options?: {
     userRole: Role;
     userPermissions: Permission[];
   };
+
+  return base;
 }
 
 export function orgWhere(organizationId: string) {

@@ -25,6 +25,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Permission, Role } from "@prisma/client";
 import { permissionGroups, formatPermissionLabel } from "@/lib/permission-groups";
 import { toast } from "sonner";
+import { UserBranchFields } from "@/components/branch/UserBranchFields";
 
 interface User {
   id: string;
@@ -55,6 +56,7 @@ export function EditUserModal({
   const [role, setRole] = useState<Role>(Role.EMPLOYEE);
   const [permissions, setPermissions] = useState<Permission[]>([]);
   const [changePassword, setChangePassword] = useState(false);
+  const [branchIds, setBranchIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (user) {
@@ -67,6 +69,17 @@ export function EditUserModal({
       setChangePassword(false);
     }
   }, [user]);
+
+  useEffect(() => {
+    if (!open || !user?.id) return;
+    void (async () => {
+      const res = await fetch(`/api/users/${user.id}`);
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.branchIds)) {
+        setBranchIds(data.branchIds);
+      }
+    })();
+  }, [open, user?.id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,6 +111,7 @@ export function EditUserModal({
           email,
           role,
           permissions,
+          branchIds: role === Role.ADMIN ? [] : branchIds,
           ...(changePassword && password ? { password } : {}),
         }),
       });
@@ -248,6 +262,11 @@ export function EditUserModal({
               </SelectContent>
             </Select>
           </div>
+          <UserBranchFields
+            role={role}
+            value={branchIds}
+            onChange={setBranchIds}
+          />
           <div className="space-y-4 border-t pt-4">
             <div className="flex items-center justify-between">
               <Label>Permissions</Label>

@@ -30,13 +30,16 @@ import {
   parseInstallmentPricingAdjustment,
 } from "@/lib/installment-pricing";
 import { buildInstallmentPaymentSchedule } from "@/lib/installment-plan-schedule";
+import { resolveOperationalBranchId } from "@/lib/branch";
+import { getBranchMergedProduct } from "@/lib/branch-inventory";
+import { syncProductStockFromBranches } from "@/lib/branch-bootstrap";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_SALES)
     ) {
@@ -44,6 +47,13 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
+    const branchId = await resolveOperationalBranchId({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
 
     const canViewCost = hasPermission(
       ctx.session.user.permissions,
@@ -61,7 +71,7 @@ export async function GET(request: NextRequest) {
     const productId = searchParams.get("productId") || "";
     const locateId = searchParams.get("locateId") || "";
 
-    const where: any = { organizationId: orgId };
+    const where: any = { organizationId: orgId, branchId };
 
     if (search) {
       where.OR = [
@@ -222,7 +232,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.CREATE_SALES)
     ) {
@@ -230,6 +240,13 @@ export async function POST(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
+    const branchId = await resolveOperationalBranchId({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
 
     const canViewCost = hasPermission(
       ctx.session.user.permissions,
@@ -411,14 +428,16 @@ export async function POST(request: NextRequest) {
     const productById = new Map(products.map((p) => [p.id, p]));
 
     for (const item of items) {
-      const product = productById.get(item.productId);
+      const catalogProduct = productById.get(item.productId);
 
-      if (!product) {
+      if (!catalogProduct) {
         return NextResponse.json(
           { error: `Product ${item.productId} not found` },
           { status: 404 }
         );
       }
+
+      const product = await getBranchMergedProduct(branchId, catalogProduct);
 
       const saleUnit = normalizeSaleUnit(item.saleUnit);
       const baseQuantity = getBaseQuantity(product, item.quantity, saleUnit);
@@ -568,6 +587,7 @@ export async function POST(request: NextRequest) {
             const sale = await tx.sale.create({
               data: {
                 organizationId: orgId,
+                branchId,
                 saleNumber,
                 customerId: customerIdToUse,
                 customerName: finalCustomerName,
@@ -671,12 +691,16 @@ export async function POST(request: NextRequest) {
 
             if (saleStatusDeductsStock(status)) {
               for (const item of saleItems) {
-                await tx.product.update({
-                  where: { id: item.productId },
-                  data: {
-                    stock: {
-                      decrement: item.baseQuantity || item.quantity,
+                const qty = item.baseQuantity || item.quantity;
+                await tx.branchProduct.update({
+                  where: {
+                    branchId_productId: {
+                      branchId,
+                      productId: item.productId,
                     },
+                  },
+                  data: {
+                    stock: { decrement: qty },
                   },
                 });
               }
@@ -695,6 +719,12 @@ export async function POST(request: NextRequest) {
           sale.totalAmount,
           metadata
         );
+
+        if (saleStatusDeductsStock(status)) {
+          for (const item of saleItems) {
+            await syncProductStockFromBranches(item.productId);
+          }
+        }
 
         return NextResponse.json(
           redactSaleForClient(

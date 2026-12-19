@@ -12,6 +12,7 @@ import {
   requestPendingEmailChange,
 } from "@/lib/email-change";
 import { retireTenantUserAccount, AccountDeletionError } from "@/lib/account-deletion";
+import { replaceUserBranchAccess } from "@/lib/branch";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -41,6 +42,7 @@ export async function GET(
         permissions: true,
         createdAt: true,
         updatedAt: true,
+        branchAccess: { select: { branchId: true } },
         _count: {
           select: {
             sales: true,
@@ -53,7 +55,11 @@ export async function GET(
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    return NextResponse.json(user);
+    const { branchAccess, ...rest } = user;
+    return NextResponse.json({
+      ...rest,
+      branchIds: branchAccess.map((row) => row.branchId),
+    });
   } catch (error) {
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
@@ -90,7 +96,7 @@ export async function PUT(
     }
 
     const body = await request.json();
-    const { name, email, password, role, permissions } = body;
+    const { name, email, password, role, permissions, branchIds } = body;
 
     // Check if user exists
     const existingUser = await prisma.user.findFirst({ where: { id: id, organizationId: orgId },
@@ -205,6 +211,23 @@ export async function PUT(
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    const effectiveRole = (updateData.role as Role | undefined) ?? existingUser.role;
+    if (branchIds !== undefined) {
+      if (effectiveRole === Role.ADMIN) {
+        await prisma.userBranch.deleteMany({ where: { userId: id } });
+      } else {
+        if (!Array.isArray(branchIds) || branchIds.length === 0) {
+          return NextResponse.json(
+            { error: "Select at least one branch for this user" },
+            { status: 400 }
+          );
+        }
+        await replaceUserBranchAccess(ctx.organizationId, id, branchIds);
+      }
+    } else if (updateData.role === Role.ADMIN) {
+      await prisma.userBranch.deleteMany({ where: { userId: id } });
     }
 
     // Log audit

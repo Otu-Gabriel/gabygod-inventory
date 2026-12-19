@@ -11,13 +11,14 @@ import {
   getLiveSalesReport,
 } from "@/lib/report-live-queries";
 import { getDrawerCashSummary } from "@/lib/cash-drawer";
+import { resolveBranchScope } from "@/lib/branch";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_REPORTS)
     ) {
@@ -42,6 +43,17 @@ export async function GET(request: NextRequest) {
     );
 
     const { searchParams } = new URL(request.url);
+    const branchScope = await resolveBranchScope({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+      allowConsolidated: true,
+    });
+    const reportBranchId =
+      branchScope.mode === "branch" ? branchScope.branchId : null;
+
     const reportType = searchParams.get("type") || "sales";
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
@@ -57,13 +69,14 @@ export async function GET(request: NextRequest) {
     switch (reportType) {
       case "sales": {
         const [report, drawerCash] = await Promise.all([
-          getLiveSalesReport(orgId, range),
+          getLiveSalesReport(orgId, range, reportBranchId),
           getDrawerCashSummary(orgId, range, canViewInstallments),
         ]);
         return NextResponse.json({
           type: "sales",
           ...report,
           drawerCash,
+          branchScope,
         });
       }
 
@@ -71,11 +84,13 @@ export async function GET(request: NextRequest) {
         const report = await getLiveInventoryReport(
           orgId,
           range,
-          canViewProductCost
+          canViewProductCost,
+          reportBranchId
         );
         return NextResponse.json({
           type: "inventory",
           ...report,
+          branchScope,
         });
       }
 
@@ -221,7 +236,8 @@ export async function GET(request: NextRequest) {
             orgId,
             range,
             canViewProductCost,
-            canViewExpenses
+            canViewExpenses,
+            reportBranchId
           ),
           getDrawerCashSummary(
             orgId,
@@ -238,6 +254,7 @@ export async function GET(request: NextRequest) {
           summary: report.summary,
           monthlyBreakdown: report.monthlyBreakdown,
           drawerCash,
+          branchScope,
         });
       }
 

@@ -25,6 +25,9 @@ import {
   parseInventoryPricingFilter,
   inventoryPricingSql,
 } from "@/lib/inventory-pricing-filter";
+import { resolveOperationalBranchId } from "@/lib/branch";
+import { mergeProductsWithBranch } from "@/lib/branch-inventory";
+import { createBranchProductRowsForProduct } from "@/lib/branch-bootstrap";
 
 function mapRawInventoryRow(p: {
   id: string;
@@ -74,7 +77,7 @@ export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_INVENTORY)
     ) {
@@ -82,6 +85,13 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
+    const branchId = await resolveOperationalBranchId({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
 
     const canViewCost = hasPermission(
       ctx.session.user.permissions,
@@ -210,8 +220,17 @@ export async function GET(request: NextRequest) {
       total = await prisma.product.count({ where });
     }
 
+    const branchProducts = await mergeProductsWithBranch(
+      branchId,
+      products as Parameters<typeof mergeProductsWithBranch>[1]
+    );
+
     return NextResponse.json({
-      products: redactProductsCosts(products as Record<string, unknown>[], canViewCost),
+      products: redactProductsCosts(
+        branchProducts as Record<string, unknown>[],
+        canViewCost
+      ),
+      branchId,
       pagination: {
         page,
         limit,
@@ -233,7 +252,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.CREATE_INVENTORY)
     ) {
@@ -241,6 +260,13 @@ export async function POST(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
+    const branchId = await resolveOperationalBranchId({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
     await requireLimit(orgId, "products");
 
     const canViewCost = hasPermission(
@@ -346,6 +372,9 @@ export async function POST(request: NextRequest) {
 
     const primaryPrice = derivePrimaryPriceFromVariations(normalizedVariations);
 
+    const initialStock = parseInt(stock || "0", 10) || 0;
+    const initialMinStock = parseInt(minStock || "0", 10) || 0;
+
     const product = await prisma.product.create({
       data: {
         organizationId: orgId,
@@ -360,11 +389,19 @@ export async function POST(request: NextRequest) {
         baseUnit: derivedBaseUnit,
         variations: normalizedVariations as unknown as Prisma.InputJsonValue,
         imageUrl: imageUrl || null,
-        stock: parseInt(stock || "0"),
-        minStock: parseInt(minStock || "0"),
+        stock: initialStock,
+        minStock: initialMinStock,
         unit: derivedBaseUnit,
       },
     });
+
+    await createBranchProductRowsForProduct(
+      orgId,
+      product.id,
+      initialStock,
+      initialMinStock,
+      branchId
+    );
 
     // Log audit
     const metadata = getRequestMetadata(request);

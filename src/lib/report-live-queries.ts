@@ -15,10 +15,17 @@ import {
   withOperatingExpenseMetrics,
 } from "@/lib/expenses";
 
-function saleDateWhereSql(organizationId: string, range: ReportDateRange) {
+function saleDateWhereSql(
+  organizationId: string,
+  range: ReportDateRange,
+  branchId?: string | null
+) {
   const parts: Prisma.Sql[] = [
     Prisma.sql`s."organizationId" = ${organizationId}`,
   ];
+  if (branchId) {
+    parts.push(Prisma.sql`s."branchId" = ${branchId}`);
+  }
   if (range.start) {
     parts.push(Prisma.sql`s."saleDate" >= ${range.start}`);
   }
@@ -28,10 +35,17 @@ function saleDateWhereSql(organizationId: string, range: ReportDateRange) {
   return Prisma.join(parts, " AND ");
 }
 
-function saleItemDateWhereSql(organizationId: string, range: ReportDateRange) {
+function saleItemDateWhereSql(
+  organizationId: string,
+  range: ReportDateRange,
+  branchId?: string | null
+) {
   const parts: Prisma.Sql[] = [
     Prisma.sql`s."organizationId" = ${organizationId}`,
   ];
+  if (branchId) {
+    parts.push(Prisma.sql`s."branchId" = ${branchId}`);
+  }
   if (range.start) {
     parts.push(Prisma.sql`s."saleDate" >= ${range.start}`);
   }
@@ -43,9 +57,10 @@ function saleItemDateWhereSql(organizationId: string, range: ReportDateRange) {
 
 async function getLiveInstallmentBook(
   organizationId: string,
-  range: ReportDateRange
+  range: ReportDateRange,
+  branchId?: string | null
 ) {
-  const saleSql = saleDateWhereSql(organizationId, range);
+  const saleSql = saleDateWhereSql(organizationId, range, branchId);
   const rows = await prisma.$queryRaw<
     Array<{
       installmentCount: number;
@@ -82,11 +97,12 @@ async function getLiveInstallmentBook(
 
 export async function getLiveSalesReport(
   organizationId: string,
-  range: ReportDateRange
+  range: ReportDateRange,
+  branchId?: string | null
 ) {
-  const saleWhere = buildSaleDateFilterFromRange(organizationId, range);
-  const saleSql = saleDateWhereSql(organizationId, range);
-  const itemSql = saleItemDateWhereSql(organizationId, range);
+  const saleWhere = buildSaleDateFilterFromRange(organizationId, range, branchId);
+  const saleSql = saleDateWhereSql(organizationId, range, branchId);
+  const itemSql = saleItemDateWhereSql(organizationId, range, branchId);
 
   const [
     summaryAgg,
@@ -101,7 +117,7 @@ export async function getLiveSalesReport(
       _sum: { totalAmount: true },
       _count: { _all: true },
     }),
-    getLiveInstallmentBook(organizationId, range),
+    getLiveInstallmentBook(organizationId, range, branchId),
     prisma.$queryRaw<Array<{ category: string; value: number }>>`
       SELECT COALESCE(c.name, p.category) AS category,
              COALESCE(SUM(
@@ -199,7 +215,8 @@ export async function getLiveFinancialReport(
   organizationId: string,
   range: ReportDateRange,
   includeCost: boolean,
-  includeExpenses = false
+  includeExpenses = false,
+  branchId?: string | null
 ): Promise<{
   summary: FinancialSnapshotSummary;
   monthlyBreakdown: Array<{
@@ -213,8 +230,8 @@ export async function getLiveFinancialReport(
     netMargin: number | null;
   }>;
 }> {
-  const saleWhere = buildSaleDateFilterFromRange(organizationId, range);
-  const saleSql = saleDateWhereSql(organizationId, range);
+  const saleWhere = buildSaleDateFilterFromRange(organizationId, range, branchId);
+  const saleSql = saleDateWhereSql(organizationId, range, branchId);
   const showOperatingExpenses = includeCost && includeExpenses;
 
   const [saleAgg, costRow, installmentBook, monthlyRows, totalExpenses, monthlyExpenses] =
@@ -232,7 +249,7 @@ export async function getLiveFinancialReport(
             WHERE ${saleSql}
           `
         : Promise.resolve([{ cost: 0 }]),
-      getLiveInstallmentBook(organizationId, range),
+      getLiveInstallmentBook(organizationId, range, branchId),
       prisma.$queryRaw<
         Array<{ month: string; revenue: number; cost: number }>
       >`
@@ -340,9 +357,10 @@ export async function getLiveFinancialReport(
 export async function getLiveInventoryReport(
   organizationId: string,
   range: ReportDateRange,
-  canViewProductCost: boolean
+  canViewProductCost: boolean,
+  branchId?: string | null
 ) {
-  const itemSql = saleItemDateWhereSql(organizationId, range);
+  const itemSql = saleItemDateWhereSql(organizationId, range, branchId);
 
   const [
     summaryRows,

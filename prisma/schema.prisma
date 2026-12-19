@@ -59,6 +59,8 @@ enum Permission {
   CREATE_EXPENSES
   EDIT_EXPENSES
   DELETE_EXPENSES
+  MANAGE_BRANCHES
+  VIEW_ALL_BRANCHES
   FULL_ACCESS
 }
 
@@ -141,6 +143,7 @@ model Organization {
   payments                 SubscriptionPayment[]
   inventorySnapshots       InventorySnapshot[]
   expenses                 Expense[]
+  branches                 Branch[]
 
   @@index([status])
   @@index([subscriptionStatus])
@@ -266,8 +269,61 @@ model User {
   notificationDismissals NotificationDismissal[]
   inventorySnapshots     InventorySnapshot[]
   expenses               Expense[]
+  lastActiveBranchId     String?
+  lastActiveBranch       Branch?              @relation("UserLastActiveBranch", fields: [lastActiveBranchId], references: [id], onDelete: SetNull)
+  branchAccess           UserBranch[]
 
   @@index([organizationId])
+  @@index([lastActiveBranchId])
+}
+
+model Branch {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  code           String?
+  address        String?
+  isDefault      Boolean      @default(false)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  products       BranchProduct[]
+  sales          Sale[]
+  expenses       Expense[]
+  userAccess     UserBranch[]
+  activeForUsers User[]       @relation("UserLastActiveBranch")
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model BranchProduct {
+  id         String   @id @default(cuid())
+  branchId   String
+  branch     Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  stock      Int      @default(0)
+  minStock   Int      @default(0)
+  /// When set, overrides catalog price for this branch
+  price      Float?
+  /// When set, overrides catalog variations JSON for this branch
+  variations Json?
+
+  @@unique([branchId, productId])
+  @@index([branchId])
+  @@index([productId])
+}
+
+model UserBranch {
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+  @@index([branchId])
 }
 
 model NotificationDismissal {
@@ -304,6 +360,7 @@ model Product {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   saleItems      SaleItem[]
+  branchStocks   BranchProduct[]
 
   @@unique([organizationId, sku])
   @@index([organizationId])
@@ -345,6 +402,8 @@ model Expense {
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branchId       String?
+  branch         Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
   userId         String
   user           User         @relation(fields: [userId], references: [id])
   date           DateTime
@@ -358,12 +417,15 @@ model Expense {
   @@index([organizationId])
   @@index([organizationId, date])
   @@index([organizationId, category])
+  @@index([branchId])
 }
 
 model Sale {
   id              String           @id @default(cuid())
   organizationId  String
   organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branchId        String?
+  branch          Branch?          @relation(fields: [branchId], references: [id], onDelete: SetNull)
   saleNumber      String
   customerId      String?
   customer        Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
@@ -386,6 +448,8 @@ model Sale {
   @@unique([organizationId, saleNumber])
   @@index([organizationId])
   @@index([organizationId, saleDate])
+  @@index([branchId])
+  @@index([organizationId, branchId, saleDate])
   @@index([customerId])
   @@index([userId])
   @@index([saleDate])

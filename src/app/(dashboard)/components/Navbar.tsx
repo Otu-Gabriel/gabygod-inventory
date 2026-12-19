@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { SubscriptionEndBanner } from "@/components/subscription/SubscriptionEndBanner";
 import { useSidebar } from "./SidebarContext";
+import { BranchSwitcher } from "@/components/branch/BranchSwitcher";
 
 export function Navbar() {
   const { isCollapsed, toggleSidebar, toggleMobile } = useSidebar();
@@ -53,6 +54,7 @@ export function Navbar() {
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-4">
+        <BranchSwitcher />
         <SubscriptionEndBanner />
         <ThemeToggle className="text-sidebar-foreground hover:bg-foreground/5" />
         <NotificationBell apiPath="/api/notifications" />

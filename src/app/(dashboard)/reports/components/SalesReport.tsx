@@ -48,6 +48,7 @@ import {
 interface SalesReportProps {
   startDate: string;
   endDate: string;
+  branchId?: string;
   initialData?: unknown;
 }
 
@@ -100,6 +101,7 @@ function PieChartTooltipContent(props: {
 export function SalesReport({
   startDate,
   endDate,
+  branchId,
   initialData,
 }: SalesReportProps) {
   const formatCurrency = useCurrency();
@@ -114,12 +116,18 @@ export function SalesReport({
       return;
     }
     fetchData();
-  }, [startDate, endDate]);
+  }, [startDate, endDate, branchId]);
 
   const fetchData = async () => {
+    if (!branchId) return;
     setLoading(true);
     setError(null);
-    const result = await fetchReportData("sales", startDate, endDate);
+    const result = await fetchReportData(
+      "sales",
+      startDate,
+      endDate,
+      branchId
+    );
     if (result.ok) {
       setData(result.data);
     } else {

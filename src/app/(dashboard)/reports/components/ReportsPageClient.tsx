@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { ReportBranchFilter } from "./ReportBranchFilter";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 import { DateRangeFilter } from "./DateRangeFilter";
@@ -46,7 +47,17 @@ export function ReportsPageClient({
     initialStartDate ?? localYmdToday()
   );
   const [endDate, setEndDate] = useState(initialEndDate ?? localYmdToday());
+  const [reportBranchId, setReportBranchId] = useState<string>("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      const res = await fetch("/api/branches/active");
+      const data = await res.json();
+      if (!res.ok) return;
+      setReportBranchId(data.activeBranchId ?? "");
+    })();
+  }, []);
 
   const canExport = session?.user?.permissions &&
     hasPermission(session.user.permissions, Permission.EXPORT_REPORTS);
@@ -67,6 +78,7 @@ export function ReportsPageClient({
       });
       if (startDate) params.append("startDate", startDate);
       if (endDate) params.append("endDate", endDate);
+      if (reportBranchId) params.append("branchId", reportBranchId);
 
       const response = await fetch(`/api/reports/export?${params.toString()}`);
       if (response.ok) {
@@ -141,18 +153,30 @@ export function ReportsPageClient({
 
       <CollapsibleFilterPanel
         defaultOpen
-        activeCount={(startDate ? 1 : 0) + (endDate ? 1 : 0)}
+        activeCount={
+          (startDate ? 1 : 0) +
+          (endDate ? 1 : 0) +
+          (reportBranchId && reportBranchId !== "all" ? 1 : 0)
+        }
       >
-        <DateRangeFilter
-          startDate={startDate}
-          endDate={endDate}
-          onStartDateChange={setStartDate}
-          onEndDateChange={setEndDate}
-          onClear={() => {
-            setStartDate("");
-            setEndDate("");
-          }}
-        />
+        <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end">
+          <DateRangeFilter
+            startDate={startDate}
+            endDate={endDate}
+            onStartDateChange={setStartDate}
+            onEndDateChange={setEndDate}
+            onClear={() => {
+              setStartDate("");
+              setEndDate("");
+            }}
+          />
+          {reportBranchId ? (
+            <ReportBranchFilter
+              value={reportBranchId}
+              onChange={setReportBranchId}
+            />
+          ) : null}
+        </div>
       </CollapsibleFilterPanel>
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ReportType)}>
@@ -167,16 +191,25 @@ export function ReportsPageClient({
           <SalesReport
             startDate={startDate}
             endDate={endDate}
+            branchId={reportBranchId}
             initialData={initialSalesReport}
           />
         </TabsContent>
 
         <TabsContent value="financial" className="mt-6">
-          <FinancialReport startDate={startDate} endDate={endDate} />
+          <FinancialReport
+            startDate={startDate}
+            endDate={endDate}
+            branchId={reportBranchId}
+          />
         </TabsContent>
 
         <TabsContent value="inventory" className="mt-6">
-          <InventoryReport startDate={startDate} endDate={endDate} />
+          <InventoryReport
+            startDate={startDate}
+            endDate={endDate}
+            branchId={reportBranchId}
+          />
         </TabsContent>
 
         <TabsContent value="employees" className="mt-6">

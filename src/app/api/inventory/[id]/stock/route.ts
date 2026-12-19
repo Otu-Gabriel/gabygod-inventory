@@ -4,6 +4,8 @@ import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { resolveOperationalBranchId } from "@/lib/branch";
+import { syncProductStockFromBranches } from "@/lib/branch-bootstrap";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -14,7 +16,7 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.EDIT_INVENTORY)
     ) {
@@ -22,6 +24,13 @@ export async function PATCH(
     }
 
     const orgId = ctx.organizationId;
+    const branchId = await resolveOperationalBranchId({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
 
     const body = await request.json();
     const { quantity, notes } = body;
@@ -52,21 +61,30 @@ export async function PATCH(
       );
     }
 
-    // Calculate new stock
-    const newStock = currentProduct.stock + parseInt(quantity);
+    const qty = parseInt(quantity, 10);
+    const branchRow = await prisma.branchProduct.findUnique({
+      where: { branchId_productId: { branchId, productId: id } },
+    });
+    const previousStock = branchRow?.stock ?? 0;
+    const newStock = previousStock + qty;
 
-    // Update product stock
-    const updatedProduct = await prisma.product.update({ where: { id: id },
-      data: {
+    const updatedBranchProduct = await prisma.branchProduct.upsert({
+      where: { branchId_productId: { branchId, productId: id } },
+      create: {
+        branchId,
+        productId: id,
         stock: newStock,
+        minStock: branchRow?.minStock ?? currentProduct.minStock,
       },
+      update: { stock: newStock },
+    });
+
+    await syncProductStockFromBranches(id);
+
+    const updatedProduct = await prisma.product.findFirst({
+      where: { id },
       include: {
-        brand: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
+        brand: { select: { id: true, name: true } },
       },
     });
 
@@ -74,18 +92,21 @@ export async function PATCH(
     const metadata = getRequestMetadata(request);
     await auditLogger.stockAdded(
       ctx.userId,
-      updatedProduct.id,
-      updatedProduct.name,
+      currentProduct.id,
+      currentProduct.name,
       {
-        quantityAdded: parseInt(quantity),
-        previousStock: currentProduct.stock,
-        newStock: newStock,
+        quantityAdded: qty,
+        previousStock,
+        newStock: updatedBranchProduct.stock,
         notes: notes || null,
       },
       metadata
     );
 
-    return NextResponse.json(updatedProduct);
+    return NextResponse.json({
+      ...updatedProduct,
+      stock: updatedBranchProduct.stock,
+    });
   } catch (error) {
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });

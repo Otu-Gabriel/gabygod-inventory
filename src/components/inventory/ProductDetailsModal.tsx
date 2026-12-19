@@ -17,6 +17,7 @@ import { History, Info, ShoppingBag } from "lucide-react";
 import { ProductSalesPanel } from "@/components/inventory/ProductSalesPanel";
 import { ProductHistoryPanel } from "@/components/history/ProductHistoryPanel";
 import { cn } from "@/lib/utils";
+import { BranchProductPricingPanel } from "@/components/branch/BranchProductPricingPanel";
 
 export interface ProductDetailsProduct {
   id: string;
@@ -69,6 +70,10 @@ export function ProductDetailsModal({
   const canViewHistory = hasPermission(
     session?.user?.permissions ?? [],
     Permission.VIEW_AUDIT_LOGS
+  );
+  const canEditInventory = hasPermission(
+    session?.user?.permissions ?? [],
+    Permission.EDIT_INVENTORY
   );
 
   const availableTabs = useMemo(() => {
@@ -197,6 +202,13 @@ export function ProductDetailsModal({
                   </span>
                 </div>
               </div>
+
+              {canEditInventory ? (
+                <BranchProductPricingPanel
+                  productId={product.id}
+                  catalogPrice={product.price}
+                />
+              ) : null}
 
               {Array.isArray(product.variations) &&
                 product.variations.length > 0 && (

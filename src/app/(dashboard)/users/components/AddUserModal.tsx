@@ -24,6 +24,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Permission, Role } from "@prisma/client";
 import { permissionGroups, formatPermissionLabel } from "@/lib/permission-groups";
+import { UserBranchFields } from "@/components/branch/UserBranchFields";
 
 interface AddUserModalProps {
   open: boolean;
@@ -43,6 +44,7 @@ export function AddUserModal({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [role, setRole] = useState<Role>(Role.EMPLOYEE);
   const [permissions, setPermissions] = useState<Permission[]>([]);
+  const [branchIds, setBranchIds] = useState<string[]>([]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,6 +74,7 @@ export function AddUserModal({
           password,
           role,
           permissions,
+          branchIds: role === Role.ADMIN ? undefined : branchIds,
         }),
       });
 
@@ -83,6 +86,7 @@ export function AddUserModal({
         setConfirmPassword("");
         setRole(Role.EMPLOYEE);
         setPermissions([]);
+        setBranchIds([]);
         onUserCreated?.();
       } else {
         const error = await response.json();
@@ -218,6 +222,11 @@ export function AddUserModal({
               />
             </div>
           </div>
+          <UserBranchFields
+            role={role}
+            value={branchIds}
+            onChange={setBranchIds}
+          />
           <div className="space-y-2">
             <Label htmlFor="role">Role *</Label>
             <div className="flex gap-2">

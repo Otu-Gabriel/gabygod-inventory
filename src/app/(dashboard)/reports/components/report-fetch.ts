@@ -5,12 +5,14 @@ export type ReportFetchResult<T> =
 export async function fetchReportData<T = Record<string, unknown>>(
   type: string,
   startDate: string,
-  endDate: string
+  endDate: string,
+  branchId?: string
 ): Promise<ReportFetchResult<T>> {
   try {
     const params = new URLSearchParams({ type });
     if (startDate) params.append("startDate", startDate);
     if (endDate) params.append("endDate", endDate);
+    if (branchId) params.append("branchId", branchId);
 
     const response = await fetch(`/api/reports?${params.toString()}`);
     const result = await response.json();

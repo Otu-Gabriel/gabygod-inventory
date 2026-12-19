@@ -112,14 +112,21 @@ export function parseReportDateRange(
 
 export function buildSaleDateFilterFromRange(
   organizationId: string,
-  range: ReportDateRange
+  range: ReportDateRange,
+  branchId?: string | null
 ): Prisma.SaleWhereInput {
+  const branchPart =
+    branchId != null && branchId !== ""
+      ? { branchId }
+      : {};
+
   if (!range.start && !range.end) {
-    return { organizationId };
+    return { organizationId, ...branchPart };
   }
 
   return {
     organizationId,
+    ...branchPart,
     saleDate: {
       ...(range.start ? { gte: range.start } : {}),
       ...(range.end ? { lte: range.end } : {}),

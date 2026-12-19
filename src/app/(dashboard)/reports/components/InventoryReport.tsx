@@ -64,9 +64,14 @@ import { ReportLoadError } from "./ReportLoadError";
 interface InventoryReportProps {
   startDate: string;
   endDate: string;
+  branchId?: string;
 }
 
-export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
+export function InventoryReport({
+  startDate,
+  endDate,
+  branchId,
+}: InventoryReportProps) {
   const { data: session } = useSession();
   const formatCurrency = useCurrency();
   const [data, setData] = useState<any>(null);
@@ -83,12 +88,18 @@ export function InventoryReport({ startDate, endDate }: InventoryReportProps) {
 
   useEffect(() => {
     fetchData();
-  }, [startDate, endDate]);
+  }, [startDate, endDate, branchId]);
 
   const fetchData = async () => {
+    if (!branchId) return;
     setLoading(true);
     setError(null);
-    const result = await fetchReportData("inventory", startDate, endDate);
+    const result = await fetchReportData(
+      "inventory",
+      startDate,
+      endDate,
+      branchId
+    );
     if (result.ok) {
       setData(result.data);
     } else {

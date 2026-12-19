@@ -46,6 +46,7 @@ import { hasPermission } from "@/lib/permissions";
 interface FinancialReportProps {
   startDate: string;
   endDate: string;
+  branchId?: string;
 }
 
 function formatPercent(value: number | null | undefined): string {
@@ -53,7 +54,11 @@ function formatPercent(value: number | null | undefined): string {
   return `${value.toFixed(2)}%`;
 }
 
-export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
+export function FinancialReport({
+  startDate,
+  endDate,
+  branchId,
+}: FinancialReportProps) {
   const formatCurrency = useCurrency();
   const { data: session, status: sessionStatus } = useSession();
   const [data, setData] = useState<any>(null);
@@ -67,12 +72,18 @@ export function FinancialReport({ startDate, endDate }: FinancialReportProps) {
 
   useEffect(() => {
     fetchData();
-  }, [startDate, endDate]);
+  }, [startDate, endDate, branchId]);
 
   const fetchData = async () => {
+    if (!branchId) return;
     setLoading(true);
     setError(null);
-    const result = await fetchReportData("financial", startDate, endDate);
+    const result = await fetchReportData(
+      "financial",
+      startDate,
+      endDate,
+      branchId
+    );
     if (result.ok) {
       setData(result.data);
     } else {

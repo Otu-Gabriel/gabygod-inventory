@@ -70,6 +70,10 @@ export const permissionGroups: Record<string, Permission[]> = {
     Permission.VIEW_SETTINGS,
     Permission.MANAGE_SYSTEM_SETTINGS,
   ],
+  Branches: [
+    Permission.MANAGE_BRANCHES,
+    Permission.VIEW_ALL_BRANCHES,
+  ],
   Users: [Permission.MANAGE_USERS],
   Administrative: [Permission.FULL_ACCESS],
 };
@@ -81,6 +85,8 @@ export const permissionLabels: Partial<Record<Permission, string>> = {
   [Permission.DELETE_INVENTORY_SNAPSHOT]: "Delete snapshots",
   [Permission.VIEW_REPORTS]: "View reports",
   [Permission.EXPORT_REPORTS]: "Export reports",
+  [Permission.MANAGE_BRANCHES]: "Manage branches",
+  [Permission.VIEW_ALL_BRANCHES]: "View all branches & consolidated reports",
   [Permission.FULL_ACCESS]: "Full access",
   [Permission.TOGGLE_RECEIPT_DISCOUNT]: "Toggle receipt discount/markup",
 };

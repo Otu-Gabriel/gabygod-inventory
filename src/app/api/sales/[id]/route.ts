@@ -23,6 +23,10 @@ import {
   saleStatusDeductsStock,
 } from "@/lib/installment-plan-sync";
 import { roundMoney } from "@/lib/utils";
+import {
+  ensureOrganizationBranches,
+  syncProductStockFromBranches,
+} from "@/lib/branch-bootstrap";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -534,15 +538,30 @@ export async function DELETE(
     }
 
     const stockRestored = saleStatusDeductsStock(sale.status);
+    const fallbackBranch = sale.branchId
+      ? null
+      : await ensureOrganizationBranches(orgId);
+    const branchId = sale.branchId ?? fallbackBranch!.id;
 
     await prisma.$transaction(async (tx) => {
       if (stockRestored) {
         for (const item of sale.items) {
           const qty = item.baseQuantity || item.quantity;
           if (qty <= 0) continue;
-          await tx.product.update({
-            where: { id: item.productId },
-            data: {
+          await tx.branchProduct.upsert({
+            where: {
+              branchId_productId: {
+                branchId,
+                productId: item.productId,
+              },
+            },
+            create: {
+              branchId,
+              productId: item.productId,
+              stock: qty,
+              minStock: 0,
+            },
+            update: {
               stock: { increment: qty },
             },
           });
@@ -551,6 +570,12 @@ export async function DELETE(
 
       await tx.sale.delete({ where: { id: id } });
     });
+
+    if (stockRestored) {
+      for (const item of sale.items) {
+        await syncProductStockFromBranches(item.productId);
+      }
+    }
 
     const metadata = getRequestMetadata(request);
     await auditLogger.saleDeleted(

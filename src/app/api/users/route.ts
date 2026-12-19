@@ -9,6 +9,7 @@ import { validateUserAssignment } from "@/lib/user-assignment-policy";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { requireLimit } from "@/lib/entitlements";
 import { sendUserVerificationEmail } from "@/lib/email-verification";
+import { replaceUserBranchAccess } from "@/lib/branch";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -140,7 +141,7 @@ export async function POST(request: NextRequest) {
     await requireLimit(ctx.organizationId, "users");
 
     const body = await request.json();
-    const { name, email, password, role, permissions } = body;
+    const { name, email, password, role, permissions, branchIds } = body;
 
     if (!name || !email || !password || !role) {
       return NextResponse.json(
@@ -187,6 +188,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: assignment.error }, { status: 403 });
     }
 
+    if (assignment.role !== Role.ADMIN) {
+      if (!Array.isArray(branchIds) || branchIds.length === 0) {
+        return NextResponse.json(
+          { error: "Select at least one branch for this user" },
+          { status: 400 }
+        );
+      }
+    }
+
     const user = await prisma.user.create({
       data: {
         name,
@@ -212,6 +222,10 @@ export async function POST(request: NextRequest) {
         },
       },
     });
+
+    if (assignment.role !== Role.ADMIN && Array.isArray(branchIds)) {
+      await replaceUserBranchAccess(ctx.organizationId, user.id, branchIds);
+    }
 
     const metadata = getRequestMetadata(request);
     await auditLogger.userCreated(
