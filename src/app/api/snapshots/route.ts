@@ -18,13 +18,14 @@ import {
   defaultCombinedSnapshotName,
   resolveSnapshotPeriod,
 } from "@/lib/snapshot-period";
+import { resolveBranchScope } from "@/lib/branch";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     const permissions = ctx.session.user.permissions ?? [];
 
     if (!userCanViewSnapshots(permissions)) {
@@ -45,6 +46,8 @@ export async function GET() {
         periodLabel: true,
         summary: true,
         salesSummary: true,
+        branchId: true,
+        branch: { select: { id: true, name: true } },
         createdBy: {
           select: { id: true, name: true },
         },
@@ -92,9 +95,18 @@ export async function GET() {
   }
 }
 
+function requestWithBranchQuery(
+  request: NextRequest,
+  branchId: string
+): NextRequest {
+  const url = new URL(request.url);
+  url.searchParams.set("branchId", branchId);
+  return new NextRequest(url, { headers: request.headers });
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     const permissions = ctx.session.user.permissions ?? [];
 
     if (!userCanCreateSnapshot(permissions)) {
@@ -118,6 +130,21 @@ export async function POST(request: NextRequest) {
       Permission.VIEW_PRODUCT_COST
     );
 
+    const bodyBranchId =
+      typeof body.branchId === "string" ? body.branchId.trim() : "";
+    const branchScope = await resolveBranchScope({
+      organizationId: ctx.organizationId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request: bodyBranchId
+        ? requestWithBranchQuery(request, bodyBranchId)
+        : request,
+      allowConsolidated: true,
+    });
+    const snapshotBranchId =
+      branchScope.mode === "branch" ? branchScope.branchId : null;
+
     if (snapshotType === ReportSnapshotType.COMBINED) {
       const period = resolveSnapshotPeriod({ startDate, endDate });
       const resolvedName =
@@ -131,6 +158,7 @@ export async function POST(request: NextRequest) {
         note: note || null,
         includeCost,
         periodInput: { startDate, endDate },
+        branchId: snapshotBranchId,
       });
 
       return NextResponse.json({ snapshot }, { status: 201 });
@@ -146,6 +174,7 @@ export async function POST(request: NextRequest) {
       name,
       note: note || null,
       includeCost,
+      branchId: snapshotBranchId,
     });
 
     return NextResponse.json({ snapshot }, { status: 201 });

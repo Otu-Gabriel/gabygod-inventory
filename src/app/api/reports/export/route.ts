@@ -9,9 +9,11 @@ import {
   fetchSalesForReport,
 } from "@/lib/report-snapshot";
 import { getLiveFinancialReport } from "@/lib/report-live-queries";
+import { resolveBranchScope } from "@/lib/branch";
+import { mergeProductsWithBranch } from "@/lib/branch-inventory";
 
-export const dynamic = 'force-dynamic';
-export const runtime = 'nodejs';
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 function convertToCSV(data: any[], headers: string[]): string {
   const rows = data.map((row) =>
@@ -33,7 +35,7 @@ function convertToCSV(data: any[], headers: string[]): string {
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.EXPORT_REPORTS)
     ) {
@@ -42,6 +44,16 @@ export async function GET(request: NextRequest) {
 
     const orgId = ctx.organizationId;
 
+    const branchScope = await resolveBranchScope({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+      allowConsolidated: true,
+    });
+    const reportBranchId =
+      branchScope.mode === "branch" ? branchScope.branchId : null;
 
     await requireLimit(orgId, "exports");
     const canViewProductCost = hasPermission(
@@ -64,7 +76,7 @@ export async function GET(request: NextRequest) {
 
     switch (reportType) {
       case "sales": {
-        const sales = await fetchSalesForReport(orgId, range);
+        const sales = await fetchSalesForReport(orgId, range, reportBranchId);
 
         const exportData = sales.flatMap((sale) => {
           const catalogSum = sale.items.reduce(
@@ -72,6 +84,7 @@ export async function GET(request: NextRequest) {
             0
           );
           return sale.items.map((item) => ({
+            Branch: sale.branch?.name ?? "",
             "Sale Number": sale.saleNumber,
             "Sale Date": sale.saleDate.toISOString().split("T")[0],
             "Customer Name": sale.customerName,
@@ -79,23 +92,25 @@ export async function GET(request: NextRequest) {
             "Customer Phone": sale.customerPhone || "",
             "Product Name": item.product.name,
             "Product SKU": item.product.sku,
-            "Category": item.product.categoryRecord?.name || item.product.category,
-            "Quantity": item.quantity,
+            Category:
+              item.product.categoryRecord?.name || item.product.category,
+            Quantity: item.quantity,
             "Unit Price": item.price,
-            "Discount": item.discount,
-            "Subtotal":
+            Discount: item.discount,
+            Subtotal:
               catalogSum > 0
                 ? (item.subtotal * sale.totalAmount) / catalogSum
                 : item.subtotal,
             "Total Amount": sale.totalAmount,
             "Payment Method": sale.paymentMethod || "",
-            "Status": sale.status,
+            Status: sale.status,
             "Sales Person": sale.user.name,
             "Sales Person Email": sale.user.email,
           }));
         });
 
         csvContent = convertToCSV(exportData, [
+          "Branch",
           "Sale Number",
           "Sale Date",
           "Customer Name",
@@ -119,7 +134,7 @@ export async function GET(request: NextRequest) {
       }
 
       case "inventory": {
-        const products = await prisma.product.findMany({
+        let products = await prisma.product.findMany({
           where: { organizationId: orgId },
           include: {
             brand: {
@@ -133,18 +148,27 @@ export async function GET(request: NextRequest) {
           },
         });
 
+        if (reportBranchId) {
+          products = await mergeProductsWithBranch(reportBranchId, products);
+        }
+
         const exportData = products.map((product) => ({
           "Product Name": product.name,
-          "SKU": product.sku,
-          "Category": product.categoryRecord?.name || product.category,
-          "Brand": product.brand?.name || "",
-          "Price": product.price,
+          SKU: product.sku,
+          Category: product.categoryRecord?.name || product.category,
+          Brand: product.brand?.name || "",
+          Price: product.price,
           ...(canViewProductCost ? { Cost: product.cost ?? 0 } : {}),
-          "Stock": product.stock,
+          Stock: product.stock,
           "Min Stock": product.minStock,
-          "Unit": product.unit,
+          Unit: product.unit,
           "Stock Value": product.price * product.stock,
-          "Status": product.stock === 0 ? "Out of Stock" : product.stock <= product.minStock ? "Low Stock" : "In Stock",
+          Status:
+            product.stock === 0
+              ? "Out of Stock"
+              : product.stock <= product.minStock
+                ? "Low Stock"
+                : "In Stock",
         }));
 
         const headers = [
@@ -178,15 +202,15 @@ export async function GET(request: NextRequest) {
         });
 
         const exportData = employees.map((employee) => ({
-          "Name": employee.name,
-          "Email": employee.email,
-          "Phone": employee.phone || "",
-          "Position": employee.position,
-          "Department": employee.department || "",
-          "Status": employee.status,
+          Name: employee.name,
+          Email: employee.email,
+          Phone: employee.phone || "",
+          Position: employee.position,
+          Department: employee.department || "",
+          Status: employee.status,
           "Hire Date": employee.hireDate.toISOString().split("T")[0],
-          "Salary": employee.salary || 0,
-          "Address": employee.address || "",
+          Salary: employee.salary || 0,
+          Address: employee.address || "",
         }));
 
         csvContent = convertToCSV(exportData, [
@@ -209,10 +233,10 @@ export async function GET(request: NextRequest) {
           orgId,
           range,
           canViewProductCost,
-          canViewExpenses
+          canViewExpenses,
+          reportBranchId
         );
-        const showExpenses =
-          canViewProductCost && canViewExpenses;
+        const showExpenses = canViewProductCost && canViewExpenses;
 
         const exportDataFull = report.monthlyBreakdown.map((row) => ({
           Month: row.month,
@@ -235,19 +259,16 @@ export async function GET(request: NextRequest) {
             : {}),
         }));
 
-        csvContent = convertToCSV(
-          exportDataFull,
-          [
-            "Month",
-            "Revenue",
-            ...(canViewProductCost
-              ? (["Cost", "Gross Profit", "Gross Margin"] as const)
-              : []),
-            ...(showExpenses
-              ? (["Expenses", "Net Profit", "Net Margin"] as const)
-              : []),
-          ]
-        );
+        csvContent = convertToCSV(exportDataFull, [
+          "Month",
+          "Revenue",
+          ...(canViewProductCost
+            ? (["Cost", "Gross Profit", "Gross Margin"] as const)
+            : []),
+          ...(showExpenses
+            ? (["Expenses", "Net Profit", "Net Margin"] as const)
+            : []),
+        ]);
         filename = `financial-report-${new Date().toISOString().split("T")[0]}.csv`;
         break;
       }
@@ -273,4 +294,3 @@ export async function GET(request: NextRequest) {
     );
   }
 }
-

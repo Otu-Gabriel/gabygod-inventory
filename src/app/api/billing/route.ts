@@ -223,6 +223,9 @@ export async function GET() {
     const needsPayment =
       summary.needsBilling ||
       summary.subscriptionStatus === "TRIALING";
+    const activeBranchCount = await prisma.branch.count({
+      where: { organizationId: ctx.organizationId, isActive: true },
+    });
 
     return NextResponse.json({
       subscriptionStatus: summary.subscriptionStatus,
@@ -238,6 +241,7 @@ export async function GET() {
       needsPayment,
       isFreeTier: summary.isFreeTier,
       organizationName: ctx.session.user.organizationName,
+      activeBranchCount,
     });
   } catch (error) {
     if (error instanceof TenantAccessError) {

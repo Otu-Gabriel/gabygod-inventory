@@ -70,7 +70,13 @@ export async function GET(request: NextRequest) {
       case "sales": {
         const [report, drawerCash] = await Promise.all([
           getLiveSalesReport(orgId, range, reportBranchId),
-          getDrawerCashSummary(orgId, range, canViewInstallments),
+          getDrawerCashSummary(
+            orgId,
+            range,
+            canViewInstallments,
+            false,
+            reportBranchId
+          ),
         ]);
         return NextResponse.json({
           type: "sales",
@@ -145,6 +151,7 @@ export async function GET(request: NextRequest) {
           by: ["userId"],
           where: {
             organizationId: orgId,
+            ...(reportBranchId ? { branchId: reportBranchId } : {}),
             ...(dateFilter && { saleDate: dateFilter }),
           },
           _count: {
@@ -204,6 +211,7 @@ export async function GET(request: NextRequest) {
 
         const responseData = {
           type: "employees",
+          branchScope,
           summary: {
             totalEmployees,
             activeEmployees,
@@ -243,7 +251,8 @@ export async function GET(request: NextRequest) {
             orgId,
             range,
             canViewInstallments,
-            canViewExpenses
+            canViewExpenses,
+            reportBranchId
           ),
         ]);
 

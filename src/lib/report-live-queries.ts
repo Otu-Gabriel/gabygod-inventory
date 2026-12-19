@@ -8,6 +8,7 @@ import type {
   SalesSnapshotSummary,
 } from "@/lib/report-snapshot";
 import { buildSaleDateFilterFromRange } from "@/lib/report-snapshot";
+import { saleBranchSql } from "@/lib/branch-sql";
 import { productStockCostValue } from "@/lib/product-variations";
 import {
   getMonthlyExpenseTotals,
@@ -267,10 +268,10 @@ export async function getLiveFinancialReport(
         ORDER BY month ASC
       `,
       showOperatingExpenses
-        ? getPeriodExpenseTotal(organizationId, range)
+        ? getPeriodExpenseTotal(organizationId, range, branchId)
         : Promise.resolve(0),
       showOperatingExpenses
-        ? getMonthlyExpenseTotals(organizationId, range)
+        ? getMonthlyExpenseTotals(organizationId, range, branchId)
         : Promise.resolve([] as Array<{ month: string; expenses: number }>),
     ]);
 
@@ -361,6 +362,16 @@ export async function getLiveInventoryReport(
   branchId?: string | null
 ) {
   const itemSql = saleItemDateWhereSql(organizationId, range, branchId);
+  const branchJoin = branchId
+    ? Prisma.sql`INNER JOIN "BranchProduct" bp ON bp."productId" = p.id AND bp."branchId" = ${branchId}`
+    : Prisma.empty;
+  const stockCol = branchId ? Prisma.sql`bp.stock` : Prisma.sql`p.stock`;
+  const minStockCol = branchId
+    ? Prisma.sql`bp."minStock"`
+    : Prisma.sql`p."minStock"`;
+  const priceCol = branchId
+    ? Prisma.sql`COALESCE(bp.price, p.price)`
+  : Prisma.sql`p.price`;
 
   const [
     summaryRows,
@@ -382,19 +393,21 @@ export async function getLiveInventoryReport(
       }>
     >`
       SELECT COUNT(*)::int AS "totalProducts",
-             COALESCE(SUM(GREATEST(p.stock, 0)), 0)::float AS "totalStockOnHand",
-             COALESCE(SUM(p.price * p.stock), 0)::float AS "totalStockValue",
-             COUNT(*) FILTER (WHERE p.stock > p."minStock")::int AS "inStockCount",
-             COUNT(*) FILTER (WHERE p.stock > 0 AND p.stock <= p."minStock")::int AS "lowStockCount",
-             COUNT(*) FILTER (WHERE p.stock = 0)::int AS "outOfStockCount"
+             COALESCE(SUM(GREATEST(${stockCol}, 0)), 0)::float AS "totalStockOnHand",
+             COALESCE(SUM(${priceCol} * ${stockCol}), 0)::float AS "totalStockValue",
+             COUNT(*) FILTER (WHERE ${stockCol} > ${minStockCol})::int AS "inStockCount",
+             COUNT(*) FILTER (WHERE ${stockCol} > 0 AND ${stockCol} <= ${minStockCol})::int AS "lowStockCount",
+             COUNT(*) FILTER (WHERE ${stockCol} = 0)::int AS "outOfStockCount"
       FROM "Product" p
+      ${branchJoin}
       WHERE p."organizationId" = ${organizationId}
     `,
     prisma.$queryRaw<Array<{ category: string; count: number; value: number }>>`
       SELECT COALESCE(c.name, p.category) AS category,
              COUNT(*)::int AS count,
-             COALESCE(SUM(p.price * p.stock), 0)::float AS value
+             COALESCE(SUM(${priceCol} * ${stockCol}), 0)::float AS value
       FROM "Product" p
+      ${branchJoin}
       LEFT JOIN "Category" c ON c.id = p."categoryId"
       WHERE p."organizationId" = ${organizationId}
       GROUP BY COALESCE(c.name, p.category)
@@ -410,15 +423,16 @@ export async function getLiveInventoryReport(
     >`
       SELECT p.id,
              p.name,
-             p.stock::float AS stock,
-             p."minStock"::float AS "minStock",
+             ${stockCol}::float AS stock,
+             ${minStockCol}::float AS "minStock",
              COALESCE(c.name, p.category) AS category
       FROM "Product" p
+      ${branchJoin}
       LEFT JOIN "Category" c ON c.id = p."categoryId"
       WHERE p."organizationId" = ${organizationId}
-        AND p.stock > 0
-        AND p.stock <= p."minStock"
-      ORDER BY p.stock ASC, p.name ASC
+        AND ${stockCol} > 0
+        AND ${stockCol} <= ${minStockCol}
+      ORDER BY ${stockCol} ASC, p.name ASC
     `,
     prisma.category.count({ where: { organizationId } }),
     prisma.brand.count({ where: { organizationId } }),
@@ -444,10 +458,29 @@ export async function getLiveInventoryReport(
       LIMIT 10
     `,
     canViewProductCost
-      ? prisma.product.findMany({
-          where: { organizationId },
-          select: { stock: true, cost: true, variations: true },
-        })
+      ? branchId
+        ? prisma.branchProduct
+            .findMany({
+              where: {
+                branchId,
+                product: { organizationId },
+              },
+              select: {
+                stock: true,
+                product: { select: { cost: true, variations: true } },
+              },
+            })
+            .then((rows) =>
+              rows.map((r) => ({
+                stock: r.stock,
+                cost: r.product.cost,
+                variations: r.product.variations,
+              }))
+            )
+        : prisma.product.findMany({
+            where: { organizationId },
+            select: { stock: true, cost: true, variations: true },
+          })
       : Promise.resolve([]),
   ]);
 
@@ -495,7 +528,10 @@ export async function getLiveInventoryReport(
   };
 }
 
-export async function getTodayCategorySales(organizationId: string) {
+export async function getTodayCategorySales(
+  organizationId: string,
+  branchId?: string | null
+) {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -522,6 +558,7 @@ export async function getTodayCategorySales(organizationId: string) {
       AND s.status IN ('completed', 'installment')
       AND s."saleDate" >= ${todayStart}
       AND s."saleDate" <= ${todayEnd}
+      ${saleBranchSql(branchId)}
     GROUP BY COALESCE(c.name, p.category)
   `;
 
@@ -542,7 +579,8 @@ export async function getTodayCategorySales(organizationId: string) {
 export async function getDayGrossProfit(
   organizationId: string,
   dayStart: Date,
-  dayEnd: Date
+  dayEnd: Date,
+  branchId?: string | null
 ): Promise<number> {
   const result = await prisma.$queryRaw<Array<{ profit: number }>>`
     SELECT COALESCE(SUM(s."totalAmount" - COALESCE(cogs.cost, 0)), 0)::float AS profit
@@ -555,6 +593,7 @@ export async function getDayGrossProfit(
     WHERE s."organizationId" = ${organizationId}
       AND s.status IN ('completed', 'installment')
       AND s."saleDate" >= ${dayStart} AND s."saleDate" <= ${dayEnd}
+      ${saleBranchSql(branchId)}
   `;
   return Number(result[0]?.profit ?? 0);
 }
@@ -562,7 +601,8 @@ export async function getDayGrossProfit(
 /** Cash mix for full-payment sales in the range. Installment downs belong on installment cash. */
 export async function getFullPaymentMix(
   organizationId: string,
-  range: ReportDateRange
+  range: ReportDateRange,
+  branchId?: string | null
 ) {
   const dateSql =
     range.start && range.end
@@ -580,6 +620,7 @@ export async function getFullPaymentMix(
       WHERE s."organizationId" = ${organizationId}
         AND s.status = 'completed'
         ${dateSql}
+        ${saleBranchSql(branchId)}
         AND NOT EXISTS (
           SELECT 1 FROM "InstallmentPlan" ip WHERE ip."saleId" = s.id
         )
@@ -618,9 +659,14 @@ export async function getFullPaymentMix(
 export async function getTodayPaymentMix(
   organizationId: string,
   dayStart: Date,
-  dayEnd: Date
+  dayEnd: Date,
+  branchId?: string | null
 ) {
-  return getFullPaymentMix(organizationId, { start: dayStart, end: dayEnd });
+  return getFullPaymentMix(
+    organizationId,
+    { start: dayStart, end: dayEnd },
+    branchId
+  );
 }
 
 export { roundPaymentMix } from "@/lib/payment-mix";

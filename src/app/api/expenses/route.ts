@@ -15,6 +15,7 @@ import {
   parseExpenseNotes,
 } from "@/lib/expenses";
 import { isSalePaymentMethod } from "@/lib/sale-payments";
+import { resolveOperationalBranchId } from "@/lib/branch";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -32,12 +33,20 @@ function parsePaymentMethod(raw: unknown): string | null | false {
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_EXPENSES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const branchId = await resolveOperationalBranchId({
+      organizationId: ctx.organizationId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
 
     const searchParams = request.nextUrl.searchParams;
     const { page, limit, skip } = parsePageLimit(searchParams);
@@ -49,7 +58,7 @@ export async function GET(request: NextRequest) {
     );
 
     const conditions: Prisma.ExpenseWhereInput[] = [
-      expenseDateWhere(ctx.organizationId, range),
+      expenseDateWhere(ctx.organizationId, range, branchId),
     ];
 
     if (category && category !== "all") {
@@ -73,13 +82,17 @@ export async function GET(request: NextRequest) {
         skip,
         take: limit,
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-        include: { user: { select: expenseUserSelect } },
+        include: {
+          user: { select: expenseUserSelect },
+          branch: { select: { id: true, name: true } },
+        },
       }),
       prisma.expense.count({ where }),
     ]);
 
     return NextResponse.json({
       expenses,
+      branchId,
       pagination: {
         page,
         limit,
@@ -101,12 +114,20 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.CREATE_EXPENSES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const branchId = await resolveOperationalBranchId({
+      organizationId: ctx.organizationId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
 
     const body = await request.json();
     const category = normalizeExpenseCategory(body.category);
@@ -150,6 +171,7 @@ export async function POST(request: NextRequest) {
     const expense = await prisma.expense.create({
       data: {
         organizationId: ctx.organizationId,
+        branchId,
         userId: ctx.userId,
         date,
         amount,
@@ -157,7 +179,10 @@ export async function POST(request: NextRequest) {
         notes,
         paymentMethod,
       },
-      include: { user: { select: expenseUserSelect } },
+      include: {
+        user: { select: expenseUserSelect },
+        branch: { select: { id: true, name: true } },
+      },
     });
 
     const metadata = getRequestMetadata(request);

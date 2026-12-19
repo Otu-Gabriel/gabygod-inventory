@@ -102,10 +102,19 @@ export async function resolveBranchScope(options: {
   role: Role;
   permissions: Permission[];
   request?: NextRequest;
+  /** Cookie / server override when no request (e.g. RSC dashboard). */
+  preferredBranchId?: string | null;
   /** Reports etc. — consolidated when branchId=all */
   allowConsolidated?: boolean;
 }): Promise<BranchScope> {
-  const requested = readBranchScopeFromRequest(options.request);
+  let requested = readBranchScopeFromRequest(options.request);
+  if (
+    options.preferredBranchId &&
+    options.preferredBranchId !== "all" &&
+    !requested
+  ) {
+    requested = options.preferredBranchId;
+  }
 
   if (requested === "all") {
     if (
@@ -170,6 +179,7 @@ export async function resolveOperationalBranchId(options: {
   role: Role;
   permissions: Permission[];
   request?: NextRequest;
+  preferredBranchId?: string | null;
 }): Promise<string> {
   const scope = await resolveBranchScope({
     ...options,

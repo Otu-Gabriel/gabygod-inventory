@@ -27,6 +27,8 @@ import { getPeriodExpenseMix, getPeriodExpenseTotal } from "@/lib/expenses";
 import { getInstallmentCashReceived } from "@/lib/installment-collections";
 import { formatPaymentMethodLabel } from "@/lib/sale-payments";
 import { roundMoney } from "@/lib/utils";
+import { resolveDashboardBranchId } from "@/lib/branch-server";
+import { saleBranchSql } from "@/lib/branch-sql";
 
 function percentChange(today: number, yesterday: number) {
   if (yesterday > 0) {
@@ -35,7 +37,10 @@ function percentChange(today: number, yesterday: number) {
   return today > 0 ? 100 : 0;
 }
 
-async function getDashboardStats(organizationId: string) {
+async function getDashboardStats(
+  organizationId: string,
+  branchId: string
+) {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -48,18 +53,20 @@ async function getDashboardStats(organizationId: string) {
 
   const [todayAgg, yesterdayAgg] = await Promise.all([
     prisma.sale.aggregate({
-      where: dashboardSaleWhere(organizationId, {
-        gte: todayStart,
-        lte: todayEnd,
-      }),
+      where: dashboardSaleWhere(
+        organizationId,
+        { gte: todayStart, lte: todayEnd },
+        branchId
+      ),
       _sum: { totalAmount: true },
       _count: { _all: true },
     }),
     prisma.sale.aggregate({
-      where: dashboardSaleWhere(organizationId, {
-        gte: yesterdayStart,
-        lte: yesterdayEnd,
-      }),
+      where: dashboardSaleWhere(
+        organizationId,
+        { gte: yesterdayStart, lte: yesterdayEnd },
+        branchId
+      ),
       _sum: { totalAmount: true },
       _count: { _all: true },
     }),
@@ -107,7 +114,7 @@ async function getDashboardStats(organizationId: string) {
   };
 }
 
-async function getSalesOverview(organizationId: string) {
+async function getSalesOverview(organizationId: string, branchId: string) {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -121,6 +128,7 @@ async function getSalesOverview(organizationId: string) {
     WHERE s."organizationId" = ${organizationId}
       AND s.status IN ('completed', 'installment')
       AND s."saleDate" >= ${todayStart} AND s."saleDate" <= ${todayEnd}
+      ${saleBranchSql(branchId)}
     GROUP BY EXTRACT(HOUR FROM s."saleDate")
     ORDER BY hour ASC
   `;
@@ -140,11 +148,11 @@ async function getSalesOverview(organizationId: string) {
   return data;
 }
 
-async function getCategorySales(organizationId: string) {
-  return getTodayCategorySales(organizationId);
+async function getCategorySales(organizationId: string, branchId: string) {
+  return getTodayCategorySales(organizationId, branchId);
 }
 
-async function getTopProductsSoldToday(organizationId: string) {
+async function getTopProductsSoldToday(organizationId: string, branchId: string) {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -154,10 +162,11 @@ async function getTopProductsSoldToday(organizationId: string) {
   const grouped = await prisma.saleItem.groupBy({
     by: ["productId"],
     where: {
-      sale: dashboardSaleWhere(organizationId, {
-        gte: todayStart,
-        lte: todayEnd,
-      }),
+      sale: dashboardSaleWhere(
+        organizationId,
+        { gte: todayStart, lte: todayEnd },
+        branchId
+      ),
     },
     _sum: { quantity: true },
     orderBy: { _sum: { quantity: "desc" } },
@@ -195,6 +204,7 @@ export default async function DashboardPage() {
   }
 
   const organizationId = session.user.organizationId;
+  const branchId = await resolveDashboardBranchId(session);
 
   const now = new Date();
   const todayStart = new Date(now);
@@ -225,8 +235,13 @@ export default async function DashboardPage() {
 
   const profitPromise = canSeeProfit
     ? Promise.all([
-        getDayGrossProfit(organizationId, todayStart, todayEnd),
-        getDayGrossProfit(organizationId, yesterdayStart, yesterdayEnd),
+        getDayGrossProfit(organizationId, todayStart, todayEnd, branchId),
+        getDayGrossProfit(
+          organizationId,
+          yesterdayStart,
+          yesterdayEnd,
+          branchId
+        ),
       ]).then(([todayProfit, yesterdayProfit]) => {
         return {
           todayProfit,
@@ -238,14 +253,16 @@ export default async function DashboardPage() {
 
   const expensesPromise = canSeeNet
     ? Promise.all([
-        getPeriodExpenseTotal(organizationId, {
-          start: todayStart,
-          end: todayEnd,
-        }),
-        getPeriodExpenseTotal(organizationId, {
-          start: yesterdayStart,
-          end: yesterdayEnd,
-        }),
+        getPeriodExpenseTotal(
+          organizationId,
+          { start: todayStart, end: todayEnd },
+          branchId
+        ),
+        getPeriodExpenseTotal(
+          organizationId,
+          { start: yesterdayStart, end: yesterdayEnd },
+          branchId
+        ),
       ]).then(([todayTotal, yesterdayTotal]) => ({
         todayTotal,
         yesterdayTotal,
@@ -254,10 +271,11 @@ export default async function DashboardPage() {
     : Promise.resolve(undefined);
 
   const expenseMixPromise = canSeeExpenses
-    ? getPeriodExpenseMix(organizationId, {
-        start: todayStart,
-        end: todayEnd,
-      })
+    ? getPeriodExpenseMix(
+        organizationId,
+        { start: todayStart, end: todayEnd },
+        branchId
+      )
     : Promise.resolve(undefined);
 
   const [
@@ -271,15 +289,20 @@ export default async function DashboardPage() {
     installmentCash,
     expenseMix,
   ] = await Promise.all([
-    getDashboardStats(organizationId),
-    getSalesOverview(organizationId),
-    getCategorySales(organizationId),
-    getTopProductsSoldToday(organizationId),
+    getDashboardStats(organizationId, branchId),
+    getSalesOverview(organizationId, branchId),
+    getCategorySales(organizationId, branchId),
+    getTopProductsSoldToday(organizationId, branchId),
     profitPromise,
     expensesPromise,
-    getTodayPaymentMix(organizationId, todayStart, todayEnd),
+    getTodayPaymentMix(organizationId, todayStart, todayEnd, branchId),
     canSeeInstallmentCash
-      ? getInstallmentCashReceived(organizationId, todayStart, todayEnd)
+      ? getInstallmentCashReceived(
+          organizationId,
+          todayStart,
+          todayEnd,
+          branchId
+        )
       : Promise.resolve(null),
     expenseMixPromise,
   ]);

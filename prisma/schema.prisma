@@ -144,6 +144,7 @@ model Organization {
   inventorySnapshots       InventorySnapshot[]
   expenses                 Expense[]
   branches                 Branch[]
+  stockTransfers           StockTransfer[]
 
   @@index([status])
   @@index([subscriptionStatus])
@@ -272,6 +273,7 @@ model User {
   lastActiveBranchId     String?
   lastActiveBranch       Branch?              @relation("UserLastActiveBranch", fields: [lastActiveBranchId], references: [id], onDelete: SetNull)
   branchAccess           UserBranch[]
+  stockTransfersCreated  StockTransfer[]
 
   @@index([organizationId])
   @@index([lastActiveBranchId])
@@ -293,6 +295,9 @@ model Branch {
   expenses       Expense[]
   userAccess     UserBranch[]
   activeForUsers User[]       @relation("UserLastActiveBranch")
+  inventorySnapshots InventorySnapshot[]
+  stockTransfersFrom StockTransfer[] @relation("StockTransferFrom")
+  stockTransfersTo   StockTransfer[] @relation("StockTransferTo")
 
   @@unique([organizationId, name])
   @@index([organizationId])
@@ -361,6 +366,7 @@ model Product {
   updatedAt      DateTime     @updatedAt
   saleItems      SaleItem[]
   branchStocks   BranchProduct[]
+  stockTransfers StockTransfer[]
 
   @@unique([organizationId, sku])
   @@index([organizationId])
@@ -740,10 +746,35 @@ enum ReportSnapshotType {
   COMBINED
 }
 
+model StockTransfer {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  fromBranchId   String
+  fromBranch     Branch       @relation("StockTransferFrom", fields: [fromBranchId], references: [id], onDelete: Restrict)
+  toBranchId     String
+  toBranch       Branch       @relation("StockTransferTo", fields: [toBranchId], references: [id], onDelete: Restrict)
+  productId      String
+  product        Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity       Int
+  note           String?
+  createdById    String
+  createdBy      User         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId])
+  @@index([organizationId, createdAt])
+  @@index([fromBranchId])
+  @@index([toBranchId])
+  @@index([productId])
+}
+
 model InventorySnapshot {
   id                String                  @id @default(cuid())
   organizationId    String
   organization      Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branchId          String?
+  branch            Branch?                 @relation(fields: [branchId], references: [id], onDelete: SetNull)
   name              String
   note              String?
   snapshotType      ReportSnapshotType      @default(INVENTORY)
@@ -765,6 +796,8 @@ model InventorySnapshot {
   @@index([organizationId])
   @@index([organizationId, capturedAt])
   @@index([organizationId, snapshotType])
+  @@index([organizationId, branchId])
+  @@index([branchId])
   @@index([createdById])
 }
 

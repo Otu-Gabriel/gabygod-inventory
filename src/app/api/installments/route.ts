@@ -5,13 +5,14 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { redactSaleForClient } from "@/lib/product-cost-access";
 import { parsePageLimit } from "@/lib/api-pagination";
+import { resolveOperationalBranchId } from "@/lib/branch";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_INSTALLMENTS)
     ) {
@@ -19,6 +20,13 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
+    const branchId = await resolveOperationalBranchId({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
     const canViewCost = hasPermission(
       ctx.session.user.permissions,
       Permission.VIEW_PRODUCT_COST
@@ -32,6 +40,7 @@ export async function GET(request: NextRequest) {
     const where: Record<string, unknown> = {
       sale: {
         organizationId: orgId,
+        branchId,
         ...(search && {
           OR: [
             { customerName: { contains: search, mode: "insensitive" as const } },
@@ -64,6 +73,7 @@ export async function GET(request: NextRequest) {
               totalAmount: true,
               saleDate: true,
               status: true,
+              branch: { select: { id: true, name: true } },
             },
           },
           payments: {

@@ -3,7 +3,8 @@
 import { InventoryTable } from "./InventoryTable";
 import { AddItemModal } from "./AddItemModal";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { ArrowRightLeft, Plus } from "lucide-react";
+import { StockTransferDialog } from "./StockTransferDialog";
 import {
   dashboardPageHeaderClass,
   dashboardPageHeaderActionsClass,
@@ -11,6 +12,7 @@ import {
 
 interface InventoryTableWithAddButtonProps {
   canCreate: boolean;
+  canEditInventory?: boolean;
   canViewProductCost: boolean;
   canEditProductCost: boolean;
   initialData?: {
@@ -25,6 +27,7 @@ interface InventoryTableWithAddButtonProps {
 
 export function InventoryTableWithAddButton({
   canCreate,
+  canEditInventory = false,
   canViewProductCost,
   canEditProductCost,
   initialData,
@@ -44,17 +47,27 @@ export function InventoryTableWithAddButton({
         </h1>
           <p className="text-muted-foreground">Manage your product inventory</p>
         </div>
-        {canCreate && (
+        {(canCreate || canEditInventory) && (
           <div className={dashboardPageHeaderActionsClass}>
-          <AddItemModal
-            onSuccess={refreshTable}
-            canEditProductCost={canEditProductCost}
-          >
-            <Button className="w-full sm:w-auto">
-              <Plus className="mr-2 h-4 w-4" />
-              Add Item
-            </Button>
-          </AddItemModal>
+          {canEditInventory ? (
+            <StockTransferDialog onSuccess={refreshTable}>
+              <Button variant="outline" className="w-full sm:w-auto">
+                <ArrowRightLeft className="mr-2 h-4 w-4" />
+                Transfer stock
+              </Button>
+            </StockTransferDialog>
+          ) : null}
+          {canCreate ? (
+            <AddItemModal
+              onSuccess={refreshTable}
+              canEditProductCost={canEditProductCost}
+            >
+              <Button className="w-full sm:w-auto">
+                <Plus className="mr-2 h-4 w-4" />
+                Add Item
+              </Button>
+            </AddItemModal>
+          ) : null}
           </div>
         )}
       </div>

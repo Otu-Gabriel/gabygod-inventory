@@ -5,6 +5,7 @@ import {
   ReportSnapshotType,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { mergeProductsWithBranch } from "@/lib/branch-inventory";
 import {
   derivePrimaryCostFromVariations,
   getProductVariations,
@@ -76,9 +77,10 @@ function unitCostFromProduct(product: {
 
 export async function buildLiveInventorySnapshot(
   organizationId: string,
-  includeCost: boolean
+  includeCost: boolean,
+  branchId?: string | null
 ): Promise<LiveInventorySnapshotPayload> {
-  const [products, totalCategories, totalBrands] = await Promise.all([
+  const [catalogProducts, totalCategories, totalBrands] = await Promise.all([
     prisma.product.findMany({
       where: { organizationId },
       include: {
@@ -90,6 +92,11 @@ export async function buildLiveInventorySnapshot(
     prisma.category.count({ where: { organizationId } }),
     prisma.brand.count({ where: { organizationId } }),
   ]);
+
+  const products =
+    branchId != null && branchId !== ""
+      ? await mergeProductsWithBranch(branchId, catalogProducts)
+      : catalogProducts;
 
   const lines: InventorySnapshotLineData[] = products.map((product) => {
     const stock = Math.max(0, product.stock);
@@ -185,15 +192,18 @@ export async function createInventorySnapshot(input: {
   name: string;
   note?: string | null;
   includeCost: boolean;
+  branchId?: string | null;
 }) {
   const payload = await buildLiveInventorySnapshot(
     input.organizationId,
-    input.includeCost
+    input.includeCost,
+    input.branchId
   );
 
   return prisma.inventorySnapshot.create({
     data: {
       organizationId: input.organizationId,
+      branchId: input.branchId || null,
       name: input.name.trim(),
       note: input.note?.trim() || null,
       createdById: input.createdById,

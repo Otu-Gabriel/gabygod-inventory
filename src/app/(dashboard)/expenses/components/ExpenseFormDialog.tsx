@@ -41,6 +41,7 @@ export type ExpenseRecord = {
   paymentMethod: string | null;
   createdAt: string;
   user: { id: string; name: string };
+  branch?: { id: string; name: string } | null;
 };
 
 type ExpenseFormDialogProps = {

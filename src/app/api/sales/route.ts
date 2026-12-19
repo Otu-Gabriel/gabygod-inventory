@@ -160,6 +160,7 @@ export async function GET(request: NextRequest) {
               name: true,
             },
           },
+          branch: { select: { id: true, name: true } },
           installmentPlan: {
             select: {
               id: true,

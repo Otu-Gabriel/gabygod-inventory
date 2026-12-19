@@ -4,13 +4,14 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { expenseDateWhere } from "@/lib/expenses";
+import { resolveOperationalBranchId } from "@/lib/branch";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_DASHBOARD) ||
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_EXPENSES)
@@ -32,10 +33,19 @@ export async function GET(request: NextRequest) {
     const todayEnd = new Date(now);
     todayEnd.setHours(23, 59, 59, 999);
 
-    const where = expenseDateWhere(ctx.organizationId, {
-      start: todayStart,
-      end: todayEnd,
+    const branchId = await resolveOperationalBranchId({
+      organizationId: ctx.organizationId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
     });
+
+    const where = expenseDateWhere(
+      ctx.organizationId,
+      { start: todayStart, end: todayEnd },
+      branchId
+    );
 
     const [expenses, total] = await Promise.all([
       prisma.expense.findMany({

@@ -56,6 +56,7 @@ export interface BillingInfo {
   needsPayment: boolean;
   isFreeTier: boolean;
   organizationName: string | null;
+  activeBranchCount?: number;
 }
 
 function formatLimit(value: number | null, label: string) {
@@ -221,7 +222,18 @@ export function SubscriptionBillingPanel({
           <Badge variant="secondary" className="capitalize">
             {formatStatus(status)}
           </Badge>
+          {(info?.activeBranchCount ?? 0) > 0 ? (
+            <Badge variant="outline">
+              {info!.activeBranchCount} active branch
+              {info!.activeBranchCount === 1 ? "" : "es"}
+            </Badge>
+          ) : null}
         </div>
+        {(info?.activeBranchCount ?? 0) > 1 ? (
+          <p className="text-sm text-muted-foreground">
+            One subscription covers every branch in your organization.
+          </p>
+        ) : null}
         {endDate ? (
           <div
             className={cn(

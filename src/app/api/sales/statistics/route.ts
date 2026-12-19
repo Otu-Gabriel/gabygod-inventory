@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { resolveOperationalBranchId } from "@/lib/branch";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
@@ -11,9 +12,9 @@ import { getDrawerCashSummary } from "@/lib/cash-drawer";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_SALES)
     ) {
@@ -36,10 +37,19 @@ export async function GET() {
     const todayEnd = new Date(now);
     todayEnd.setHours(23, 59, 59, 999);
 
-    const todayWhere = dashboardSaleWhere(orgId, {
-      gte: todayStart,
-      lte: todayEnd,
+    const branchId = await resolveOperationalBranchId({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
     });
+
+    const todayWhere = dashboardSaleWhere(
+      orgId,
+      { gte: todayStart, lte: todayEnd },
+      branchId
+    );
 
     const saleSummarySelect = {
       id: true,
@@ -69,10 +79,12 @@ export async function GET() {
         getDrawerCashSummary(
           orgId,
           { start: todayStart, end: todayEnd },
-          canViewInstallments
+          canViewInstallments,
+          false,
+          branchId
         ),
         canSeeProfit
-          ? getDayGrossProfit(orgId, todayStart, todayEnd)
+          ? getDayGrossProfit(orgId, todayStart, todayEnd, branchId)
           : Promise.resolve(0),
         prisma.sale.groupBy({
           by: ["status"],

@@ -60,6 +60,10 @@ interface Sale {
     name: string;
     email: string;
   };
+  branch?: {
+    id: string;
+    name: string;
+  } | null;
   installmentPlan?: {
     catalogTotal: number;
     pricingAdjustment: InstallmentPricingAdjustment;
@@ -239,6 +243,7 @@ export function SaleDetailsModal({
             <div class="info-row">
               <strong>Status:</strong> ${sale.status}
             </div>
+            ${sale.branch?.name ? `<div class="info-row"><strong>Branch:</strong> ${sale.branch.name}</div>` : ""}
             ${visiblePayments.length
               ? `<div class="info-row"><strong>Payment:</strong></div>
                 ${visiblePayments
@@ -320,6 +325,9 @@ export function SaleDetailsModal({
               <h3 className="font-semibold mb-2">Sale Information</h3>
               <div className="space-y-1 text-sm">
                 <p><strong>Date:</strong> {formatDate(sale.saleDate)}</p>
+                {sale.branch?.name ? (
+                  <p><strong>Branch:</strong> {sale.branch.name}</p>
+                ) : null}
                 <p><strong>Status:</strong>
                   <span
                     className={`ml-2 inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${

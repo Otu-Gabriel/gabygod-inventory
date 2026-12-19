@@ -4,6 +4,7 @@ import { roundMoney } from "@/lib/utils";
 import { formatPaymentMethodLabel } from "@/lib/sale-payments";
 import { roundPaymentMix } from "@/lib/payment-mix";
 import type { SalePaymentRecord } from "@/lib/sale-payments";
+import { saleBranchSql } from "@/lib/branch-sql";
 
 export type InstallmentCashMixRow = {
   method: string;
@@ -21,7 +22,8 @@ export type InstallmentCashReceived = {
 export async function getInstallmentCashReceived(
   organizationId: string,
   dayStart?: Date,
-  dayEnd?: Date
+  dayEnd?: Date,
+  branchId?: string | null
 ): Promise<InstallmentCashReceived> {
   const downDateSql =
     dayStart && dayEnd
@@ -48,6 +50,7 @@ export async function getInstallmentCashReceived(
       WHERE s."organizationId" = ${organizationId}
         AND sp.amount > 0
         ${downDateSql}
+        ${saleBranchSql(branchId)}
       GROUP BY sp.method
     `,
     prisma.$queryRaw<Array<{ method: string; amount: number }>>`
@@ -59,6 +62,7 @@ export async function getInstallmentCashReceived(
       WHERE s."organizationId" = ${organizationId}
         AND l.amount > 0
         ${collectionDateSql}
+        ${saleBranchSql(branchId)}
       GROUP BY l.method
     `,
   ]);

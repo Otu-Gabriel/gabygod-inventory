@@ -27,6 +27,14 @@ import {
   ensureOrganizationBranches,
   syncProductStockFromBranches,
 } from "@/lib/branch-bootstrap";
+import {
+  assertItemsAvailableOnBranch,
+  deductItemsFromBranchStock,
+  quantityByProductId,
+  resolveSaleBranchId,
+  restoreItemsToBranchStock,
+  syncCatalogStockForProducts,
+} from "@/lib/branch-sale-stock";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -79,6 +87,7 @@ export async function GET(
             name: true,
           },
         },
+        branch: { select: { id: true, name: true } },
         installmentPlan: {
           select: {
             id: true,
@@ -176,6 +185,11 @@ export async function PUT(
     if (!existingSale) {
       return NextResponse.json({ error: "Sale not found" }, { status: 404 });
     }
+
+    const saleBranchId = await resolveSaleBranchId(
+      orgId,
+      existingSale.branchId
+    );
 
     const body = await request.json();
     const {
@@ -277,17 +291,16 @@ export async function PUT(
       const newDeductsStock = saleStatusDeductsStock(newStatus);
 
       if (newDeductsStock) {
-        for (const newItem of saleItems) {
-          const product = await prisma.product.findFirst({ where: { id: newItem.productId, organizationId: orgId },
-          });
-          if (product && product.stock < (newItem.baseQuantity || newItem.quantity)) {
-            return NextResponse.json(
-              {
-                error: `Insufficient stock for ${product.name}. Available: ${product.stock}, Required: ${newItem.baseQuantity || newItem.quantity}`,
-              },
-              { status: 400 }
-            );
-          }
+        const credit = oldDeductsStock
+          ? quantityByProductId(existingSale.items)
+          : new Map<string, number>();
+        const stockCheck = await assertItemsAvailableOnBranch(
+          saleBranchId,
+          saleItems,
+          credit
+        );
+        if (!stockCheck.ok) {
+          return NextResponse.json({ error: stockCheck.message }, { status: 400 });
         }
       }
 
@@ -308,17 +321,13 @@ export async function PUT(
         );
       }
 
+      const touchedProducts = new Set<string>();
       if (oldDeductsStock) {
-        for (const oldItem of existingSale.items) {
-          await prisma.product.update({
-            where: { id: oldItem.productId },
-            data: {
-              stock: {
-                increment: oldItem.baseQuantity || oldItem.quantity,
-              },
-            },
-          });
-        }
+        const restored = await restoreItemsToBranchStock(
+          saleBranchId,
+          existingSale.items
+        );
+        restored.forEach((id) => touchedProducts.add(id));
       }
 
       await prisma.saleItem.deleteMany({
@@ -326,17 +335,19 @@ export async function PUT(
       });
 
       if (newDeductsStock) {
-        for (const newItem of saleItems) {
-          await prisma.product.update({
-            where: { id: newItem.productId },
-            data: {
-              stock: {
-                decrement: newItem.baseQuantity || newItem.quantity,
-              },
+        const deduct = await deductItemsFromBranchStock(saleBranchId, saleItems);
+        if (!deduct.ok) {
+          return NextResponse.json(
+            {
+              error: `Insufficient stock for ${deduct.productName}. Available: ${deduct.available}, Required: ${deduct.required}`,
             },
-          });
+            { status: 400 }
+          );
         }
+        saleItems.forEach((item) => touchedProducts.add(item.productId));
       }
+
+      await syncCatalogStockForProducts(touchedProducts);
 
       // Update sale with new items
       const sale = await prisma.sale.update({ where: { id: id },
@@ -399,43 +410,41 @@ export async function PUT(
       const oldDeductsStock = saleStatusDeductsStock(oldStatus);
       const newDeductsStock = saleStatusDeductsStock(newStatus);
 
+      const statusTouched = new Set<string>();
       if (oldDeductsStock && !newDeductsStock) {
-        for (const item of existingSale.items) {
-          await prisma.product.update({
-            where: { id: item.productId },
-            data: {
-              stock: {
-                increment: item.baseQuantity || item.quantity,
-              },
-            },
-          });
-        }
+        const restored = await restoreItemsToBranchStock(
+          saleBranchId,
+          existingSale.items
+        );
+        restored.forEach((id) => statusTouched.add(id));
       }
 
       if (!oldDeductsStock && newDeductsStock) {
-        for (const item of existingSale.items) {
-          const product = await prisma.product.findFirst({ where: { id: item.productId, organizationId: orgId },
-          });
-          if (product && product.stock < (item.baseQuantity || item.quantity)) {
-            return NextResponse.json(
-              {
-                error: `Insufficient stock for ${product.name}. Available: ${product.stock}, Required: ${item.baseQuantity || item.quantity}`,
-              },
-              { status: 400 }
-            );
-          }
+        const stockCheck = await assertItemsAvailableOnBranch(
+          saleBranchId,
+          existingSale.items,
+          new Map()
+        );
+        if (!stockCheck.ok) {
+          return NextResponse.json({ error: stockCheck.message }, { status: 400 });
         }
-
-        for (const item of existingSale.items) {
-          await prisma.product.update({
-            where: { id: item.productId },
-            data: {
-              stock: {
-                decrement: item.baseQuantity || item.quantity,
-              },
+        const deduct = await deductItemsFromBranchStock(
+          saleBranchId,
+          existingSale.items
+        );
+        if (!deduct.ok) {
+          return NextResponse.json(
+            {
+              error: `Insufficient stock for ${deduct.productName}. Available: ${deduct.available}, Required: ${deduct.required}`,
             },
-          });
+            { status: 400 }
+          );
         }
+        existingSale.items.forEach((item) => statusTouched.add(item.productId));
+      }
+
+      if (statusTouched.size > 0) {
+        await syncCatalogStockForProducts(statusTouched);
       }
 
       // Update sale without changing items

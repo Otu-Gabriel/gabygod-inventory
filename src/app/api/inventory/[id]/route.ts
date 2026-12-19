@@ -18,6 +18,8 @@ import {
   isProductSaleRelationError,
   productSoldDeleteMessage,
 } from "@/lib/inventory-product-errors";
+import { resolveOperationalBranchId } from "@/lib/branch";
+import { getBranchMergedProduct } from "@/lib/branch-inventory";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -28,7 +30,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_INVENTORY)
     ) {
@@ -36,8 +38,16 @@ export async function GET(
     }
 
     const orgId = ctx.organizationId;
+    const branchId = await resolveOperationalBranchId({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
 
-    const product = await prisma.product.findFirst({ where: { id: id, organizationId: orgId },
+    const catalogProduct = await prisma.product.findFirst({
+      where: { id: id, organizationId: orgId },
       include: {
         brand: {
           select: {
@@ -54,9 +64,12 @@ export async function GET(
       },
     });
 
-    if (!product) {
+    if (!catalogProduct) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
+
+    const merged = await getBranchMergedProduct(branchId, catalogProduct);
+    const product = { ...catalogProduct, ...merged };
 
     const canViewCost = hasPermission(
       ctx.session.user.permissions,

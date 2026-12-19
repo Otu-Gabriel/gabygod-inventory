@@ -41,6 +41,10 @@ export default async function InventoryPage() {
     session.user.permissions,
     Permission.EDIT_PRODUCT_COST
   );
+  const canEditInventory = hasPermission(
+    session.user.permissions,
+    Permission.EDIT_INVENTORY
+  );
 
   const [productsPayload, categoriesPayload] = await Promise.all([
     fetchWithSessionCookies<InventoryListPayload>(
@@ -61,6 +65,7 @@ export default async function InventoryPage() {
   return (
     <InventoryTableWithAddButton
       canCreate={canCreate}
+      canEditInventory={canEditInventory}
       canViewProductCost={canViewProductCost}
       canEditProductCost={canEditProductCost}
       initialData={initialData}

@@ -1,21 +1,30 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { Permission } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { hasPermission } from "@/lib/auth";
 import { roundMoney } from "@/lib/utils";
+import { resolveOperationalBranchId } from "@/lib/branch";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_EXPENSES)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const branchId = await resolveOperationalBranchId({
+      organizationId: ctx.organizationId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
 
     const now = new Date();
     const todayStart = new Date(now);
@@ -24,7 +33,7 @@ export async function GET() {
     todayEnd.setHours(23, 59, 59, 999);
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
 
-    const orgFilter = { organizationId: ctx.organizationId };
+    const orgFilter = { organizationId: ctx.organizationId, branchId };
     const todayFilter = {
       ...orgFilter,
       date: { gte: todayStart, lte: todayEnd },
@@ -67,6 +76,7 @@ export async function GET() {
             amount: roundMoney(topCategory._sum.amount ?? 0),
           }
         : null,
+      branchId,
     });
   } catch (error) {
     if (error instanceof TenantAccessError) {

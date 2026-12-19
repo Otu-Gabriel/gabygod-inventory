@@ -63,6 +63,7 @@ const EXPENSE_TABLE_COLUMN_LABELS = [
   "Amount",
   "Paid with",
   "Notes",
+  "Branch",
   "Recorded by",
   "Actions",
 ];
@@ -363,6 +364,7 @@ export function ExpensesTable({
                     <TableCell className="max-w-[16rem] truncate text-muted-foreground">
                       {expense.notes || "—"}
                     </TableCell>
+                    <TableCell>{expense.branch?.name ?? "—"}</TableCell>
                     <TableCell>{expense.user?.name ?? "—"}</TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center gap-1">

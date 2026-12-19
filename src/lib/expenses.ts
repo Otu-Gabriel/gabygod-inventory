@@ -92,13 +92,16 @@ export function parseExpenseNotes(raw: unknown): string | null | undefined {
 
 export function expenseDateWhere(
   organizationId: string,
-  range: ExpenseDateRange
+  range: ExpenseDateRange,
+  branchId?: string | null
 ): Prisma.ExpenseWhereInput {
+  const branchPart = branchId ? { branchId } : {};
   if (!range.start && !range.end) {
-    return { organizationId };
+    return { organizationId, ...branchPart };
   }
   return {
     organizationId,
+    ...branchPart,
     date: {
       ...(range.start ? { gte: range.start } : {}),
       ...(range.end ? { lte: range.end } : {}),
@@ -108,10 +111,11 @@ export function expenseDateWhere(
 
 export async function getPeriodExpenseTotal(
   organizationId: string,
-  range: ExpenseDateRange
+  range: ExpenseDateRange,
+  branchId?: string | null
 ): Promise<number> {
   const agg = await prisma.expense.aggregate({
-    where: expenseDateWhere(organizationId, range),
+    where: expenseDateWhere(organizationId, range, branchId),
     _sum: { amount: true },
   });
   return roundMoney(agg._sum.amount ?? 0);
@@ -119,11 +123,12 @@ export async function getPeriodExpenseTotal(
 
 export async function getPeriodExpenseMix(
   organizationId: string,
-  range: ExpenseDateRange
+  range: ExpenseDateRange,
+  branchId?: string | null
 ): Promise<PaymentMixRow[]> {
   const grouped = await prisma.expense.groupBy({
     by: ["paymentMethod"],
-    where: expenseDateWhere(organizationId, range),
+    where: expenseDateWhere(organizationId, range, branchId),
     _sum: { amount: true },
   });
 
@@ -142,11 +147,15 @@ export async function getPeriodExpenseMix(
 
 export async function getMonthlyExpenseTotals(
   organizationId: string,
-  range: ExpenseDateRange
+  range: ExpenseDateRange,
+  branchId?: string | null
 ): Promise<Array<{ month: string; expenses: number }>> {
   const parts: Prisma.Sql[] = [
     Prisma.sql`e."organizationId" = ${organizationId}`,
   ];
+  if (branchId) {
+    parts.push(Prisma.sql`e."branchId" = ${branchId}`);
+  }
   if (range.start) {
     parts.push(Prisma.sql`e."date" >= ${range.start}`);
   }

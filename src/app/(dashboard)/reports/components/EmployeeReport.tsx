@@ -41,13 +41,19 @@ import {
   REPORT_PIE_COLORS,
   ScrollablePieLegend,
 } from "./report-pie-chart";
+import { fetchReportData } from "./report-fetch";
 
 interface EmployeeReportProps {
   startDate: string;
   endDate: string;
+  branchId?: string;
 }
 
-export function EmployeeReport({ startDate, endDate }: EmployeeReportProps) {
+export function EmployeeReport({
+  startDate,
+  endDate,
+  branchId,
+}: EmployeeReportProps) {
   const formatCurrency = useCurrency();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -56,46 +62,39 @@ export function EmployeeReport({ startDate, endDate }: EmployeeReportProps) {
   useEffect(() => {
     fetchData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startDate, endDate]);
+  }, [startDate, endDate, branchId]);
 
   const fetchData = async () => {
+    if (!branchId) return;
     setLoading(true);
     setError(null);
-    try {
-      const params = new URLSearchParams({ type: "employees" });
-      if (startDate) params.append("startDate", startDate);
-      if (endDate) params.append("endDate", endDate);
-
-      const response = await fetch(`/api/reports?${params.toString()}`);
-
-      if (!response.ok) {
-        throw new Error(
-          `Failed to fetch employee report: ${response.statusText}`,
-        );
-      }
-
-      const result = await response.json();
-
-      // Verify we got valid data from the database
-      if (!result || typeof result !== "object") {
-        throw new Error("Invalid data received from server");
-      }
-
-      // Ensure summary data exists
-      if (!result.summary) {
-        throw new Error("Invalid report data: missing summary");
-      }
-
-      setData(result);
-    } catch (error) {
-      console.error("Error fetching employee report:", error);
-      setError(
-        error instanceof Error ? error.message : "Failed to load employee data",
-      );
+    const result = await fetchReportData(
+      "employees",
+      startDate,
+      endDate,
+      branchId
+    );
+    if (!result.ok) {
       setData(null);
-    } finally {
+      setError(result.error);
       setLoading(false);
+      return;
     }
+
+    const reportResult = result.data;
+    if (!reportResult || typeof reportResult !== "object") {
+      setData(null);
+      setError("Invalid data received from server");
+    } else if (
+      !("summary" in reportResult) ||
+      !reportResult.summary
+    ) {
+      setData(null);
+      setError("Invalid report data: missing summary");
+    } else {
+      setData(reportResult);
+    }
+    setLoading(false);
   };
 
   if (loading) {

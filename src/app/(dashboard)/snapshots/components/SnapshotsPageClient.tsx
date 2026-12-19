@@ -43,6 +43,8 @@ interface SnapshotListItem {
   summary: InventorySnapshotSummary;
   salesSummary: SalesSnapshotSummary | null;
   createdBy: { id: string; name: string; email: string };
+  branch?: { id: string; name: string } | null;
+  branchId?: string | null;
   _count: { lines: number };
 }
 
@@ -194,9 +196,14 @@ export function SnapshotsPageClient() {
                         {snapshot.createdBy.name}
                       </TableCell>
                       <TableCell className="hidden max-w-[220px] truncate xl:table-cell">
-                        {snapshot.snapshotType === "COMBINED"
-                          ? snapshot.periodLabel ?? "—"
-                          : `${snapshot._count.lines} products`}
+                        <span className="block truncate">
+                          {snapshot.branch?.name ?? "All branches"}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {snapshot.snapshotType === "COMBINED"
+                            ? snapshot.periodLabel ?? "—"
+                            : `${snapshot._count.lines} products`}
+                        </span>
                       </TableCell>
                       <TableCell>
                         {snapshot.summary.totalStockOnHand.toLocaleString()}

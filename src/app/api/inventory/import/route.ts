@@ -11,6 +11,8 @@ import {
   validateImportRowCount,
 } from "@/lib/file-upload-limits";
 import * as XLSX from "xlsx";
+import { resolveOperationalBranchId } from "@/lib/branch";
+import { createBranchProductRowsForProduct } from "@/lib/branch-bootstrap";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -57,7 +59,7 @@ type ParsedRow = { rowIndex: number; map: Map<string, string> };
 
 export async function POST(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.CREATE_INVENTORY)
     ) {
@@ -65,6 +67,13 @@ export async function POST(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
+    const branchId = await resolveOperationalBranchId({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
 
 
     await requireLimit(orgId, "products");
@@ -407,7 +416,7 @@ export async function POST(request: NextRequest) {
 
         const product = await prisma.product.create({
           data: {
-        organizationId: orgId,
+            organizationId: orgId,
             name: productName,
             sku,
             category: category.name,
@@ -424,6 +433,14 @@ export async function POST(request: NextRequest) {
             imageUrl: imageUrl || null,
           },
         });
+
+        await createBranchProductRowsForProduct(
+          orgId,
+          product.id,
+          stock,
+          minStock,
+          branchId
+        );
 
         await auditLogger.productCreated(
           ctx.userId,

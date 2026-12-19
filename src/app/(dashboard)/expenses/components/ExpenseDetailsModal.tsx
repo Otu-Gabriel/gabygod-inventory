@@ -64,6 +64,10 @@ export function ExpenseDetailsModal({
             }
           />
           <DetailTile
+            label="Branch"
+            value={expense.branch?.name ?? "—"}
+          />
+          <DetailTile
             label="Recorded by"
             value={expense.user?.name ?? "—"}
           />

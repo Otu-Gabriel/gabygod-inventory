@@ -14,13 +14,26 @@ import {
   getCachedNotificationPayload,
   setCachedNotificationPayload,
 } from "@/lib/notifications/cache";
+import { resolveOperationalBranchId } from "@/lib/branch";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
-    const cacheKey = `tenant:${ctx.organizationId}:${ctx.userId}:${ctx.session.user.role}:${String(ctx.session.user.emailVerified)}`;
+    const ctx = await requireTenantSession({ request });
+    let branchId: string | null = null;
+    try {
+      branchId = await resolveOperationalBranchId({
+        organizationId: ctx.organizationId,
+        userId: ctx.userId,
+        role: ctx.userRole,
+        permissions: ctx.userPermissions,
+        request,
+      });
+    } catch {
+      branchId = null;
+    }
+    const cacheKey = `tenant:${ctx.organizationId}:${ctx.userId}:${branchId ?? "none"}:${ctx.session.user.role}:${String(ctx.session.user.emailVerified)}`;
     let all = getCachedNotificationPayload<AppNotification[]>(cacheKey);
     if (!all) {
       all = await buildTenantNotifications({
@@ -30,6 +43,7 @@ export async function GET() {
           emailVerified: ctx.session.user.emailVerified,
         },
         organizationId: ctx.organizationId,
+        branchId,
       });
       setCachedNotificationPayload(cacheKey, all);
     }
@@ -58,7 +72,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     const body = await request.json();
     const keys = Array.isArray(body.keys) ? body.keys : [];
 
@@ -66,6 +80,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "No notification keys provided" }, { status: 400 });
     }
 
+    let branchId: string | null = null;
+    try {
+      branchId = await resolveOperationalBranchId({
+        organizationId: ctx.organizationId,
+        userId: ctx.userId,
+        role: ctx.userRole,
+        permissions: ctx.userPermissions,
+        request,
+      });
+    } catch {
+      branchId = null;
+    }
     const all = await buildTenantNotifications({
       user: {
         role: ctx.session.user.role,
@@ -73,6 +99,7 @@ export async function POST(request: NextRequest) {
         emailVerified: ctx.session.user.emailVerified,
       },
       organizationId: ctx.organizationId,
+      branchId,
     });
     const dismissible = new Set(
       all.filter((n) => n.dismissible).map((n) => n.id)

@@ -26,8 +26,10 @@ export async function buildTenantNotifications(input: {
     emailVerified: boolean;
   };
   organizationId: string;
+  /** Active branch for inventory / installment branch-scoped alerts. */
+  branchId?: string | null;
 }): Promise<AppNotification[]> {
-  const { user, organizationId } = input;
+  const { user, organizationId, branchId } = input;
   const notifications: AppNotification[] = [];
   const now = new Date();
 
@@ -122,18 +124,27 @@ export async function buildTenantNotifications(input: {
     hasPermission(user.permissions, Permission.VIEW_DASHBOARD) ||
     hasPermission(user.permissions, Permission.VIEW_INVENTORY)
   ) {
-    const lowStockResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
-      SELECT COUNT(*)::bigint AS count
-      FROM "Product" p
-      WHERE p."organizationId" = ${organizationId} AND p.stock <= p."minStock"
-    `;
+    const lowStockResult = branchId
+      ? await prisma.$queryRaw<Array<{ count: bigint }>>`
+          SELECT COUNT(*)::bigint AS count
+          FROM "BranchProduct" bp
+          INNER JOIN "Product" p ON p.id = bp."productId"
+          WHERE p."organizationId" = ${organizationId}
+            AND bp."branchId" = ${branchId}
+            AND bp.stock <= bp."minStock"
+        `
+      : await prisma.$queryRaw<Array<{ count: bigint }>>`
+          SELECT COUNT(*)::bigint AS count
+          FROM "Product" p
+          WHERE p."organizationId" = ${organizationId} AND p.stock <= p."minStock"
+        `;
     const lowStock = Number(lowStockResult[0]?.count ?? 0);
 
     if (lowStock > 0) {
       notifications.push({
         id: "inventory:low-stock",
         title: "Low stock alert",
-        message: `${lowStock} product${lowStock === 1 ? "" : "s"} at or below minimum stock level.`,
+        message: `${lowStock} product${lowStock === 1 ? "" : "s"} at or below minimum stock level${branchId ? " at your active branch" : ""}.`,
         href: "/inventory",
         severity: lowStock >= 5 ? "warning" : "info",
         category: "Inventory",
@@ -144,6 +155,10 @@ export async function buildTenantNotifications(input: {
   }
 
   if (hasPermission(user.permissions, Permission.VIEW_INSTALLMENTS)) {
+    const saleBranchFilter =
+      branchId != null && branchId !== ""
+        ? { organizationId, branchId }
+        : { organizationId };
     const [overdueCount, dueSoonCount] = await Promise.all([
       prisma.installmentPayment.count({
         where: {
@@ -151,7 +166,7 @@ export async function buildTenantNotifications(input: {
           dueDate: { lt: now },
           installmentPlan: {
             status: "active",
-            sale: { organizationId },
+            sale: saleBranchFilter,
           },
         },
       }),
@@ -161,7 +176,7 @@ export async function buildTenantNotifications(input: {
           dueDate: { gte: now, lte: new Date(now.getTime() + 7 * MS_DAY) },
           installmentPlan: {
             status: "active",
-            sale: { organizationId },
+            sale: saleBranchFilter,
           },
         },
       }),

@@ -58,6 +58,9 @@ interface TakeSnapshotDialogProps {
 
   onCreated?: (snapshotId: string) => void;
 
+  /** Branch id or `all` for consolidated; defaults to active branch on server. */
+  branchId?: string;
+
 }
 
 
@@ -111,6 +114,8 @@ export function TakeSnapshotDialog({
   endDate,
 
   onCreated,
+
+  branchId,
 
 }: TakeSnapshotDialogProps) {
 
@@ -183,6 +188,8 @@ export function TakeSnapshotDialog({
           startDate: startDate || undefined,
 
           endDate: endDate || undefined,
+
+          branchId: branchId || undefined,
 
         }),
 

@@ -140,15 +140,7 @@ export async function GET(request: NextRequest) {
       where.AND = andFilters;
     }
     
-    // Filter by stock status
-    if (stockStatus === "out_of_stock") {
-      where.stock = 0;
-    }
-
-    const needsRawSql =
-      stockStatus === "low_stock" ||
-      stockStatus === "in_stock" ||
-      Boolean(pricingFilter);
+    const needsRawSql = Boolean(stockStatus) || Boolean(pricingFilter);
 
     let products: any[];
     let total: number;
@@ -156,15 +148,16 @@ export async function GET(request: NextRequest) {
     if (needsRawSql) {
       const conditions: Prisma.Sql[] = [
         Prisma.sql`p."organizationId" = ${orgId}`,
+        Prisma.sql`bp."branchId" = ${branchId}`,
       ];
       if (stockStatus === "low_stock") {
         conditions.push(
-          Prisma.sql`p.stock > 0 AND p.stock <= p."minStock"`
+          Prisma.sql`bp.stock > 0 AND bp.stock <= bp."minStock"`
         );
       } else if (stockStatus === "in_stock") {
-        conditions.push(Prisma.sql`p.stock > p."minStock"`);
+        conditions.push(Prisma.sql`bp.stock > bp."minStock"`);
       } else if (stockStatus === "out_of_stock") {
-        conditions.push(Prisma.sql`p.stock = 0`);
+        conditions.push(Prisma.sql`bp.stock = 0`);
       }
 
       if (search) {
@@ -186,13 +179,21 @@ export async function GET(request: NextRequest) {
       const countResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
         SELECT COUNT(*)::int as count
         FROM "Product" p
+        INNER JOIN "BranchProduct" bp ON bp."productId" = p.id
         LEFT JOIN "Category" cat ON p."categoryId" = cat.id
         WHERE ${whereClause}
       `;
       total = Number(countResult[0]?.count || 0);
       const rawProducts = await prisma.$queryRaw<Array<any>>`
-        SELECT p.*, b.id as "brandId", b.name as "brandName", cat.name as "categoryRelName"
+        SELECT p.*,
+               bp.stock as stock,
+               bp."minStock" as "minStock",
+               COALESCE(bp.price, p.price) as price,
+               b.id as "brandId",
+               b.name as "brandName",
+               cat.name as "categoryRelName"
         FROM "Product" p
+        INNER JOIN "BranchProduct" bp ON bp."productId" = p.id
         LEFT JOIN "Brand" b ON p."brandId" = b.id
         LEFT JOIN "Category" cat ON p."categoryId" = cat.id
         WHERE ${whereClause}

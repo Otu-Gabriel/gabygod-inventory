@@ -120,6 +120,7 @@ export function ReportsPageClient({
               kind="combined"
               startDate={startDate}
               endDate={endDate}
+              branchId={reportBranchId || undefined}
             >
               <Button variant="brandOutline" className="w-full sm:w-auto">
                 <Camera className="mr-2 h-4 w-4" />
@@ -213,7 +214,11 @@ export function ReportsPageClient({
         </TabsContent>
 
         <TabsContent value="employees" className="mt-6">
-          <EmployeeReport startDate={startDate} endDate={endDate} />
+          <EmployeeReport
+            startDate={startDate}
+            endDate={endDate}
+            branchId={reportBranchId}
+          />
         </TabsContent>
       </Tabs>
     </div>

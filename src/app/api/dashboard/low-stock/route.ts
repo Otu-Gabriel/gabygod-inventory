@@ -3,13 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { resolveOperationalBranchId } from "@/lib/branch";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_DASHBOARD)
     ) {
@@ -17,6 +18,14 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
+    const branchId = await resolveOperationalBranchId({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+    });
+
     const searchParams = request.nextUrl.searchParams;
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
     const limit = Math.min(
@@ -27,8 +36,11 @@ export async function GET(request: NextRequest) {
 
     const countResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
       SELECT COUNT(*)::bigint AS count
-      FROM "Product" p
-      WHERE p."organizationId" = ${orgId} AND p.stock <= p."minStock"
+      FROM "BranchProduct" bp
+      INNER JOIN "Product" p ON p.id = bp."productId"
+      WHERE p."organizationId" = ${orgId}
+        AND bp."branchId" = ${branchId}
+        AND bp.stock <= bp."minStock"
     `;
     const total = Number(countResult[0]?.count ?? 0);
 
@@ -42,10 +54,13 @@ export async function GET(request: NextRequest) {
         category: string;
       }>
     >`
-      SELECT p.id, p.name, p.sku, p.stock, p."minStock" AS "minStock", p.category
-      FROM "Product" p
-      WHERE p."organizationId" = ${orgId} AND p.stock <= p."minStock"
-      ORDER BY p.stock ASC, p.name ASC
+      SELECT p.id, p.name, p.sku, bp.stock, bp."minStock" AS "minStock", p.category
+      FROM "BranchProduct" bp
+      INNER JOIN "Product" p ON p.id = bp."productId"
+      WHERE p."organizationId" = ${orgId}
+        AND bp."branchId" = ${branchId}
+        AND bp.stock <= bp."minStock"
+      ORDER BY bp.stock ASC, p.name ASC
       LIMIT ${limit} OFFSET ${skip}
     `;
 
@@ -60,6 +75,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       products,
+      branchId,
       pagination: {
         page,
         limit,

@@ -4,13 +4,14 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { dashboardSaleWhere } from "@/lib/dashboard-sales-filter";
+import { resolveOperationalBranchId } from "@/lib/branch";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_DASHBOARD)
     ) {
@@ -33,10 +34,19 @@ export async function GET(request: NextRequest) {
     const todayEnd = new Date(now);
     todayEnd.setHours(23, 59, 59, 999);
 
-    const where = dashboardSaleWhere(ctx.organizationId, {
-      gte: todayStart,
-      lte: todayEnd,
+    const branchId = await resolveOperationalBranchId({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
     });
+
+    const where = dashboardSaleWhere(
+      ctx.organizationId,
+      { gte: todayStart, lte: todayEnd },
+      branchId
+    );
 
     const [transactions, total] = await Promise.all([
       prisma.sale.findMany({

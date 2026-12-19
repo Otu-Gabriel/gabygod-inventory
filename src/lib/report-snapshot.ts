@@ -136,10 +136,16 @@ export function buildSaleDateFilterFromRange(
 
 async function fetchSalesForPeriod(
   organizationId: string,
-  period: ResolvedSnapshotPeriod
+  period: ResolvedSnapshotPeriod,
+  branchId?: string | null
 ) {
+  const branchPart =
+    branchId != null && branchId !== "" ? { branchId } : {};
   return prisma.sale.findMany({
-    where: buildSaleDateFilter(organizationId, period),
+    where: {
+      ...buildSaleDateFilter(organizationId, period),
+      ...branchPart,
+    },
     include: {
       items: {
         include: {
@@ -163,11 +169,13 @@ export type ReportSale = Awaited<ReturnType<typeof fetchSalesForPeriod>>[number]
 
 export async function fetchSalesForReport(
   organizationId: string,
-  range: ReportDateRange
+  range: ReportDateRange,
+  branchId?: string | null
 ) {
   return prisma.sale.findMany({
-    where: buildSaleDateFilterFromRange(organizationId, range),
+    where: buildSaleDateFilterFromRange(organizationId, range, branchId),
     include: {
+      branch: { select: { id: true, name: true } },
       items: {
         include: {
           product: {
@@ -431,14 +439,15 @@ export async function buildCombinedSnapshotPayload(
   organizationId: string,
   periodInput: SnapshotPeriodInput,
   includeCost: boolean,
-  capturedAt: Date = new Date()
+  capturedAt: Date = new Date(),
+  branchId?: string | null
 ): Promise<CombinedSnapshotPayload> {
   const period = resolveSnapshotPeriod(periodInput, capturedAt);
   const range = { start: period.start ?? undefined, end: period.end };
   const [inventoryPayload, sales, totalExpenses] = await Promise.all([
-    buildLiveInventorySnapshot(organizationId, includeCost),
-    fetchSalesForPeriod(organizationId, period),
-    getPeriodExpenseTotal(organizationId, range),
+    buildLiveInventorySnapshot(organizationId, includeCost, branchId),
+    fetchSalesForPeriod(organizationId, period, branchId),
+    getPeriodExpenseTotal(organizationId, range, branchId),
   ]);
 
   const financialSummary = withOperatingExpenseMetrics(
@@ -464,18 +473,21 @@ export async function createCombinedSnapshot(input: {
   note?: string | null;
   includeCost: boolean;
   periodInput: SnapshotPeriodInput;
+  branchId?: string | null;
 }) {
   const capturedAt = new Date();
   const payload = await buildCombinedSnapshotPayload(
     input.organizationId,
     input.periodInput,
     input.includeCost,
-    capturedAt
+    capturedAt,
+    input.branchId
   );
 
   return prisma.inventorySnapshot.create({
     data: {
       organizationId: input.organizationId,
+      branchId: input.branchId || null,
       name: input.name.trim(),
       note: input.note?.trim() || null,
       createdById: input.createdById,

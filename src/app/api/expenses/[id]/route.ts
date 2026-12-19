@@ -96,7 +96,10 @@ export async function PUT(
         notes,
         paymentMethod,
       },
-      include: { user: { select: expenseUserSelect } },
+      include: {
+        user: { select: expenseUserSelect },
+        branch: { select: { id: true, name: true } },
+      },
     });
 
     const metadata = getRequestMetadata(request);

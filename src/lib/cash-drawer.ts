@@ -35,15 +35,21 @@ export async function getDrawerCashSummary(
   organizationId: string,
   range: ReportDateRange,
   includeInstallments: boolean,
-  includeExpenseLeftover = false
+  includeExpenseLeftover = false,
+  branchId?: string | null
 ): Promise<DrawerCashSummary> {
   const [fullRows, installmentCash, expenseMix] = await Promise.all([
-    getFullPaymentMix(organizationId, range),
+    getFullPaymentMix(organizationId, range, branchId),
     includeInstallments
-      ? getInstallmentCashReceived(organizationId, range.start, range.end)
+      ? getInstallmentCashReceived(
+          organizationId,
+          range.start,
+          range.end,
+          branchId
+        )
       : Promise.resolve(null),
     includeExpenseLeftover
-      ? getPeriodExpenseMix(organizationId, range)
+      ? getPeriodExpenseMix(organizationId, range, branchId)
       : Promise.resolve(undefined),
   ]);
 
