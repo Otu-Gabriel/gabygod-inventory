@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select";
 import { Building2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { ACTIVE_BRANCH_CHANGED_EVENT } from "@/lib/branch-client";
 
 type BranchRow = {
   id: string;
@@ -57,6 +58,7 @@ export function BranchSwitcher() {
       if (!res.ok) throw new Error(data.error || "Failed to switch branch");
       setActiveBranchId(branchId);
       toast.success("Branch switched");
+      window.dispatchEvent(new Event(ACTIVE_BRANCH_CHANGED_EVENT));
       window.location.reload();
     } catch (err) {
       toast.error(
@@ -67,10 +69,19 @@ export function BranchSwitcher() {
     }
   };
 
+  const activeLabel =
+    activeBranchId === "all"
+      ? "All branches (consolidated)"
+      : (branches.find((b) => b.id === activeBranchId)?.name ?? "Branch");
+
   if (loading) {
     return (
-      <div className="hidden items-center gap-1 text-xs text-muted-foreground sm:flex">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      <div
+        className="flex h-11 w-11 shrink-0 items-center justify-center text-muted-foreground sm:h-auto sm:w-auto sm:gap-1"
+        aria-busy="true"
+        aria-label="Loading branches"
+      >
+        <Loader2 className="h-4 w-4 animate-spin sm:h-3.5 sm:w-3.5" />
       </div>
     );
   }
@@ -81,9 +92,13 @@ export function BranchSwitcher() {
   if (!showSwitcher) {
     if (branches.length === 1 && activeBranchId !== "all") {
       return (
-        <div className="hidden max-w-[140px] truncate text-xs text-muted-foreground sm:block">
-          <Building2 className="mr-1 inline h-3.5 w-3.5" />
-          {branches[0].name}
+        <div
+          className="flex h-11 w-11 shrink-0 items-center justify-center text-muted-foreground sm:block sm:h-auto sm:w-auto sm:max-w-[140px] sm:truncate sm:text-xs"
+          title={branches[0].name}
+          aria-label={`Branch: ${branches[0].name}`}
+        >
+          <Building2 className="h-5 w-5 sm:mr-1 sm:inline sm:h-3.5 sm:w-3.5" />
+          <span className="hidden truncate sm:inline">{branches[0].name}</span>
         </div>
       );
     }
@@ -96,9 +111,14 @@ export function BranchSwitcher() {
       onValueChange={(v) => void onSwitch(v)}
       disabled={switching}
     >
-      <SelectTrigger className="hidden h-9 w-[min(11rem,28vw)] border-border/60 bg-background text-xs sm:flex">
-        <Building2 className="mr-1.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <SelectValue placeholder="Branch" />
+      <SelectTrigger
+        aria-label={`Switch branch. Current: ${activeLabel}`}
+        className="flex h-11 w-11 shrink-0 justify-center gap-0 border-border/60 bg-background px-0 text-xs max-sm:[&>svg:last-child]:hidden sm:h-9 sm:w-[min(11rem,28vw)] sm:justify-between sm:gap-2 sm:px-3"
+      >
+        <span className="flex min-w-0 items-center sm:min-w-0 sm:flex-1">
+          <Building2 className="h-5 w-5 shrink-0 text-muted-foreground sm:mr-1.5 sm:h-3.5 sm:w-3.5" />
+          <SelectValue placeholder="Branch" className="sr-only sm:not-sr-only sm:line-clamp-1" />
+        </span>
       </SelectTrigger>
       <SelectContent>
         {canViewConsolidated ? (
