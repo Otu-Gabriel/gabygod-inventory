@@ -18,8 +18,11 @@ import {
   isProductSaleRelationError,
   productSoldDeleteMessage,
 } from "@/lib/inventory-product-errors";
-import { resolveOperationalBranchId } from "@/lib/branch";
-import { getBranchMergedProduct } from "@/lib/branch-inventory";
+import { resolveBranchScope } from "@/lib/branch";
+import {
+  getBranchMergedProduct,
+  getConsolidatedMergedProduct,
+} from "@/lib/branch-inventory";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -38,12 +41,13 @@ export async function GET(
     }
 
     const orgId = ctx.organizationId;
-    const branchId = await resolveOperationalBranchId({
+    const branchScope = await resolveBranchScope({
       organizationId: orgId,
       userId: ctx.userId,
       role: ctx.userRole,
       permissions: ctx.userPermissions,
       request,
+      allowConsolidated: true,
     });
 
     const catalogProduct = await prisma.product.findFirst({
@@ -68,7 +72,10 @@ export async function GET(
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
-    const merged = await getBranchMergedProduct(branchId, catalogProduct);
+    const merged =
+      branchScope.mode === "all"
+        ? await getConsolidatedMergedProduct(orgId, catalogProduct)
+        : await getBranchMergedProduct(branchScope.branchId, catalogProduct);
     const product = { ...catalogProduct, ...merged };
 
     const canViewCost = hasPermission(
@@ -76,16 +83,19 @@ export async function GET(
       Permission.VIEW_PRODUCT_COST
     );
 
-    return NextResponse.json(
-      canViewCost
-        ? withLiveProductCategory(product)
-        : redactProductCostFields({
-            ...(withLiveProductCategory(product) as unknown as Record<
-              string,
-              unknown
-            >),
-          })
-    );
+    const payload = canViewCost
+      ? withLiveProductCategory(product)
+      : redactProductCostFields({
+          ...(withLiveProductCategory(product) as unknown as Record<
+            string,
+            unknown
+          >),
+        });
+
+    return NextResponse.json({
+      ...payload,
+      branchScope,
+    });
   } catch (error) {
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });

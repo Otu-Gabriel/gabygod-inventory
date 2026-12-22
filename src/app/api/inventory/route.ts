@@ -25,8 +25,13 @@ import {
   parseInventoryPricingFilter,
   inventoryPricingSql,
 } from "@/lib/inventory-pricing-filter";
-import { resolveOperationalBranchId } from "@/lib/branch";
-import { mergeProductsWithBranch } from "@/lib/branch-inventory";
+import { resolveBranchScope, resolveOperationalBranchId } from "@/lib/branch";
+import { applyInventoryBranchMerge } from "@/lib/branch-inventory";
+import {
+  branchProductPriceSelectSql,
+  consolidatedBranchProductJoinSql,
+  singleBranchProductJoinSql,
+} from "@/lib/branch-inventory-sql";
 import { createBranchProductRowsForProduct } from "@/lib/branch-bootstrap";
 
 function mapRawInventoryRow(p: {
@@ -85,13 +90,17 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
-    const branchId = await resolveOperationalBranchId({
+    const branchScope = await resolveBranchScope({
       organizationId: orgId,
       userId: ctx.userId,
       role: ctx.userRole,
       permissions: ctx.userPermissions,
       request,
+      allowConsolidated: true,
     });
+    const isConsolidated = branchScope.mode === "all";
+    const branchId =
+      branchScope.mode === "branch" ? branchScope.branchId : null;
 
     const canViewCost = hasPermission(
       ctx.session.user.permissions,
@@ -148,7 +157,6 @@ export async function GET(request: NextRequest) {
     if (needsRawSql) {
       const conditions: Prisma.Sql[] = [
         Prisma.sql`p."organizationId" = ${orgId}`,
-        Prisma.sql`bp."branchId" = ${branchId}`,
       ];
       if (stockStatus === "low_stock") {
         conditions.push(
@@ -175,11 +183,16 @@ export async function GET(request: NextRequest) {
         conditions.push(inventoryPricingSql(pricingFilter));
       }
 
+      const branchJoin = isConsolidated
+        ? consolidatedBranchProductJoinSql(orgId)
+        : singleBranchProductJoinSql(branchId!);
+      const priceExpr = branchProductPriceSelectSql(isConsolidated);
+
       const whereClause = Prisma.join(conditions, " AND ");
       const countResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
         SELECT COUNT(*)::int as count
         FROM "Product" p
-        INNER JOIN "BranchProduct" bp ON bp."productId" = p.id
+        ${branchJoin}
         LEFT JOIN "Category" cat ON p."categoryId" = cat.id
         WHERE ${whereClause}
       `;
@@ -188,12 +201,12 @@ export async function GET(request: NextRequest) {
         SELECT p.*,
                bp.stock as stock,
                bp."minStock" as "minStock",
-               COALESCE(bp.price, p.price) as price,
+               ${priceExpr} as price,
                b.id as "brandId",
                b.name as "brandName",
                cat.name as "categoryRelName"
         FROM "Product" p
-        INNER JOIN "BranchProduct" bp ON bp."productId" = p.id
+        ${branchJoin}
         LEFT JOIN "Brand" b ON p."brandId" = b.id
         LEFT JOIN "Category" cat ON p."categoryId" = cat.id
         WHERE ${whereClause}
@@ -221,9 +234,10 @@ export async function GET(request: NextRequest) {
       total = await prisma.product.count({ where });
     }
 
-    const branchProducts = await mergeProductsWithBranch(
-      branchId,
-      products as Parameters<typeof mergeProductsWithBranch>[1]
+    const branchProducts = await applyInventoryBranchMerge(
+      branchScope,
+      orgId,
+      products as Parameters<typeof applyInventoryBranchMerge>[2]
     );
 
     return NextResponse.json({
@@ -231,7 +245,8 @@ export async function GET(request: NextRequest) {
         branchProducts as Record<string, unknown>[],
         canViewCost
       ),
-      branchId,
+      branchScope,
+      branchId: branchId ?? "all",
       pagination: {
         page,
         limit,

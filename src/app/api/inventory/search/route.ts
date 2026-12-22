@@ -5,8 +5,8 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { redactProductsCosts } from "@/lib/product-cost-access";
 import { withLiveProductCategory } from "@/lib/product-category";
-import { resolveOperationalBranchId } from "@/lib/branch";
-import { mergeProductsWithBranch } from "@/lib/branch-inventory";
+import { resolveBranchScope } from "@/lib/branch";
+import { applyInventoryBranchMerge } from "@/lib/branch-inventory";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -21,12 +21,13 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
-    const branchId = await resolveOperationalBranchId({
+    const branchScope = await resolveBranchScope({
       organizationId: orgId,
       userId: ctx.userId,
       role: ctx.userRole,
       permissions: ctx.userPermissions,
       request,
+      allowConsolidated: true,
     });
 
     const canViewCost = hasPermission(
@@ -101,7 +102,11 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    let branchMerged = await mergeProductsWithBranch(branchId, allProducts);
+    let branchMerged = await applyInventoryBranchMerge(
+      branchScope,
+      orgId,
+      allProducts
+    );
     if (inStockOnly) {
       branchMerged = branchMerged.filter((p) => p.stock > 0);
     }
@@ -182,6 +187,7 @@ export async function GET(request: NextRequest) {
         rankedProducts as Record<string, unknown>[],
         canViewCost
       ),
+      branchScope,
     });
   } catch (error) {
     if (error instanceof TenantAccessError) {

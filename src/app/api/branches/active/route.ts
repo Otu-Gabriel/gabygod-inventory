@@ -21,19 +21,27 @@ export async function GET(request: NextRequest) {
       ctx.userRole,
       ctx.userPermissions
     );
+    const canViewConsolidated = userSeesAllBranches(
+      ctx.userRole,
+      ctx.userPermissions
+    );
     const cookieBranch = request.cookies.get(ACTIVE_BRANCH_COOKIE)?.value;
-    const active =
-      cookieBranch && branches.some((b) => b.id === cookieBranch)
-        ? cookieBranch
-        : branches[0]?.id ?? null;
+    let active: string | null = null;
+    if (cookieBranch === "all" && canViewConsolidated) {
+      active = "all";
+    } else if (
+      cookieBranch &&
+      branches.some((b) => b.id === cookieBranch)
+    ) {
+      active = cookieBranch;
+    } else {
+      active = branches[0]?.id ?? null;
+    }
 
     return NextResponse.json({
       branches,
       activeBranchId: active,
-      canViewConsolidated: userSeesAllBranches(
-        ctx.userRole,
-        ctx.userPermissions
-      ),
+      canViewConsolidated,
     });
   } catch (error) {
     if (error instanceof TenantAccessError) {
@@ -53,13 +61,27 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "branchId is required" }, { status: 400 });
     }
 
-    await setUserActiveBranch(
-      ctx.organizationId,
-      ctx.userId,
+    const canViewConsolidated = userSeesAllBranches(
       ctx.userRole,
-      ctx.userPermissions,
-      branchId
+      ctx.userPermissions
     );
+
+    if (branchId === "all") {
+      if (!canViewConsolidated) {
+        return NextResponse.json(
+          { error: "Consolidated view requires access to all branches" },
+          { status: 403 }
+        );
+      }
+    } else {
+      await setUserActiveBranch(
+        ctx.organizationId,
+        ctx.userId,
+        ctx.userRole,
+        ctx.userPermissions,
+        branchId
+      );
+    }
 
     const response = NextResponse.json({ activeBranchId: branchId, ok: true });
     response.cookies.set(ACTIVE_BRANCH_COOKIE, branchId, {

@@ -27,6 +27,98 @@ export async function mergeProductsWithBranch<
   );
 }
 
+function effectiveConsolidatedPrice(
+  product: CatalogProduct,
+  rows: Array<{ price: number | null }>
+): number {
+  if (rows.length === 0) return Number(product.price);
+  const effective = rows.map((r) =>
+    r.price != null ? Number(r.price) : Number(product.price)
+  );
+  const unique = new Set(effective);
+  if (unique.size === 1) return Array.from(unique)[0]!;
+  return Number(product.price);
+}
+
+export async function mergeProductsConsolidated<
+  T extends CatalogProduct,
+>(organizationId: string, products: T[]): Promise<T[]> {
+  if (products.length === 0) return products;
+  const rows = await prisma.branchProduct.findMany({
+    where: {
+      productId: { in: products.map((p) => p.id) },
+      branch: { organizationId, isActive: true },
+    },
+    select: {
+      productId: true,
+      stock: true,
+      minStock: true,
+      price: true,
+    },
+  });
+  const byProduct = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const list = byProduct.get(row.productId) ?? [];
+    list.push(row);
+    byProduct.set(row.productId, list);
+  }
+  return products.map((product) => {
+    const branchRows = byProduct.get(product.id) ?? [];
+    if (branchRows.length === 0) return product;
+    const stock = branchRows.reduce((sum, r) => sum + r.stock, 0);
+    const minStock = Math.max(
+      ...branchRows.map((r) => r.minStock),
+      product.minStock ?? 0
+    );
+    const price = effectiveConsolidatedPrice(product, branchRows);
+    return {
+      ...product,
+      stock,
+      minStock,
+      price,
+    };
+  });
+}
+
+export async function getConsolidatedMergedProduct(
+  organizationId: string,
+  product: CatalogProduct
+) {
+  const rows = await prisma.branchProduct.findMany({
+    where: {
+      productId: product.id,
+      branch: { organizationId, isActive: true },
+    },
+    select: { stock: true, minStock: true, price: true },
+  });
+  if (rows.length === 0) return product;
+  const stock = rows.reduce((sum, r) => sum + r.stock, 0);
+  const minStock = Math.max(
+    ...rows.map((r) => r.minStock),
+    product.minStock ?? 0
+  );
+  const price = effectiveConsolidatedPrice(product, rows);
+  return applyBranchProductToCatalog(product, {
+    stock,
+    minStock,
+    price,
+    variations: null,
+  });
+}
+
+export async function applyInventoryBranchMerge<
+  T extends CatalogProduct,
+>(
+  scope: { mode: "all" } | { mode: "branch"; branchId: string },
+  organizationId: string,
+  products: T[]
+): Promise<T[]> {
+  if (scope.mode === "all") {
+    return mergeProductsConsolidated(organizationId, products);
+  }
+  return mergeProductsWithBranch(scope.branchId, products);
+}
+
 export async function getBranchMergedProduct(
   branchId: string,
   product: CatalogProduct

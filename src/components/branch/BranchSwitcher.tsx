@@ -22,6 +22,7 @@ export function BranchSwitcher() {
   const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [switching, setSwitching] = useState(false);
+  const [canViewConsolidated, setCanViewConsolidated] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -31,6 +32,7 @@ export function BranchSwitcher() {
       if (!res.ok) throw new Error(data.error || "Failed to load branches");
       setBranches(data.branches ?? []);
       setActiveBranchId(data.activeBranchId ?? null);
+      setCanViewConsolidated(Boolean(data.canViewConsolidated));
     } catch (err) {
       console.error(err);
     } finally {
@@ -73,8 +75,11 @@ export function BranchSwitcher() {
     );
   }
 
-  if (branches.length <= 1) {
-    if (branches.length === 1) {
+  const showSwitcher =
+    branches.length > 1 || (canViewConsolidated && branches.length >= 1);
+
+  if (!showSwitcher) {
+    if (branches.length === 1 && activeBranchId !== "all") {
       return (
         <div className="hidden max-w-[140px] truncate text-xs text-muted-foreground sm:block">
           <Building2 className="mr-1 inline h-3.5 w-3.5" />
@@ -96,6 +101,9 @@ export function BranchSwitcher() {
         <SelectValue placeholder="Branch" />
       </SelectTrigger>
       <SelectContent>
+        {canViewConsolidated ? (
+          <SelectItem value="all">All branches (consolidated)</SelectItem>
+        ) : null}
         {branches.map((b) => (
           <SelectItem key={b.id} value={b.id}>
             {b.name}

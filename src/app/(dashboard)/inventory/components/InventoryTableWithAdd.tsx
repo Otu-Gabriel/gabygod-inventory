@@ -35,6 +35,7 @@ export function InventoryTableWithAddButton({
   initialData,
 }: InventoryTableWithAddButtonProps) {
   const [transferHistoryKey, setTransferHistoryKey] = useState(0);
+  const [consolidatedView, setConsolidatedView] = useState(false);
   const refreshTable = () => {
     (
       window as unknown as { refreshInventoryTable?: () => void }
@@ -79,10 +80,21 @@ export function InventoryTableWithAddButton({
           </div>
         )}
       </div>
+      {consolidatedView ? (
+        <p className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+          <strong className="font-medium text-foreground">Consolidated view</strong>
+          {" — "}
+          Stock totals and prices reflect all branches. Pick a single branch in
+          the navbar to restock or edit branch stock.
+        </p>
+      ) : null}
       <InventoryTable
         canViewProductCost={canViewProductCost}
         canEditProductCost={canEditProductCost}
         initialData={initialData as never}
+        onBranchScopeChange={(scope) =>
+          setConsolidatedView(scope.mode === "all")
+        }
       />
       {canEditInventory ? (
         <StockTransfersHistory refreshKey={transferHistoryKey} />

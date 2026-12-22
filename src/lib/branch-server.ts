@@ -14,11 +14,13 @@ export async function resolveDashboardBranchId(
     throw new Error("No organization on session");
   }
   const preferred = await getPreferredBranchIdFromCookies();
+  const operationalPreferred =
+    preferred === "all" ? null : preferred;
   return resolveOperationalBranchId({
     organizationId: session.user.organizationId,
     userId: session.user.id,
     role: session.user.role,
     permissions: session.user.permissions,
-    preferredBranchId: preferred,
+    preferredBranchId: operationalPreferred,
   });
 }

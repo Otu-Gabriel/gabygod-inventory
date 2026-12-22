@@ -122,6 +122,9 @@ interface InventoryTableProps {
     };
     categories?: string[];
   } | null;
+  onBranchScopeChange?: (
+    scope: { mode: "all" } | { mode: "branch"; branchId: string }
+  ) => void;
 }
 
 const STOCK_PART_CHIP = [
@@ -208,6 +211,7 @@ export function InventoryTable({
   canViewProductCost,
   canEditProductCost,
   initialData,
+  onBranchScopeChange,
 }: InventoryTableProps) {
   const getBaseVariationPrice = (product: Product) => {
     if (!Array.isArray(product.variations) || product.variations.length === 0) {
@@ -254,6 +258,7 @@ export function InventoryTable({
     null
   );
   const [addStockOpen, setAddStockOpen] = useState(false);
+  const [consolidatedView, setConsolidatedView] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -322,6 +327,10 @@ export function InventoryTable({
       setProducts(data.products || []);
       setTotalPages(nextTotalPages);
       setTotalCount(data.pagination?.total || 0);
+      if (data.branchScope) {
+        onBranchScopeChange?.(data.branchScope);
+        setConsolidatedView(data.branchScope.mode === "all");
+      }
       if (page > nextTotalPages && nextTotalPages >= 1) {
         setPage(nextTotalPages);
       }
@@ -332,7 +341,15 @@ export function InventoryTable({
       setIsRefreshing(false);
       isFirstFetch.current = false;
     }
-  }, [page, pageSize, search, category, stockStatus, pricingFilter]);
+  }, [
+    page,
+    pageSize,
+    search,
+    category,
+    stockStatus,
+    pricingFilter,
+    onBranchScopeChange,
+  ]);
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -885,15 +902,19 @@ export function InventoryTable({
                           </Button>
                           {canEdit && (
                             <>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={(e) => handleAddStockClick(e, product)}
-                                title="Add Stock"
-                                className="text-green-600 hover:text-green-700 hover:bg-green-50"
-                              >
-                                <Plus className="h-4 w-4" />
-                              </Button>
+                              {!consolidatedView ? (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={(e) =>
+                                    handleAddStockClick(e, product)
+                                  }
+                                  title="Add Stock"
+                                  className="text-green-600 hover:text-green-700 hover:bg-green-50"
+                                >
+                                  <Plus className="h-4 w-4" />
+                                </Button>
+                              ) : null}
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -940,6 +961,7 @@ export function InventoryTable({
         open={detailsOpen}
         onOpenChange={setDetailsOpen}
         canViewProductCost={canViewProductCost}
+        consolidatedInventoryView={consolidatedView}
       />
       <EditItemModal
         product={editingProduct}

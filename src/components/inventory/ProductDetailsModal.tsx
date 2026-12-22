@@ -49,6 +49,7 @@ interface ProductDetailsModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   canViewProductCost: boolean;
+  consolidatedInventoryView?: boolean;
 }
 
 type ProductTab = "details" | "sales" | "history";
@@ -58,6 +59,7 @@ export function ProductDetailsModal({
   open,
   onOpenChange,
   canViewProductCost,
+  consolidatedInventoryView = false,
 }: ProductDetailsModalProps) {
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
@@ -149,6 +151,12 @@ export function ProductDetailsModal({
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
             <TabsContent value="details" className="mt-0 space-y-4 focus-visible:ring-0">
+              {consolidatedInventoryView ? (
+                <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground sm:text-sm">
+                  Totals across all branches. Use the navbar branch switcher to
+                  edit stock for one location.
+                </p>
+              ) : null}
               {product.imageUrl && (
                 <div className="relative mx-auto h-44 w-full max-w-md overflow-hidden rounded-lg bg-muted sm:h-56">
                   <img
@@ -203,7 +211,7 @@ export function ProductDetailsModal({
                 </div>
               </div>
 
-              {canEditInventory ? (
+              {canEditInventory && !consolidatedInventoryView ? (
                 <BranchProductPricingPanel
                   productId={product.id}
                   catalogPrice={product.price}

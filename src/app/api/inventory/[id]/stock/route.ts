@@ -109,7 +109,12 @@ export async function PATCH(
     });
   } catch (error) {
     if (error instanceof TenantAccessError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
+      const message =
+        error.status === 400 &&
+        error.message.includes("single branch is required")
+          ? "Select a specific branch in the navbar to add stock (consolidated view is read-only for restock)."
+          : error.message;
+      return NextResponse.json({ error: message }, { status: error.status });
     }
     console.error("Error adding stock:", error);
     return NextResponse.json(
