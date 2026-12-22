@@ -124,7 +124,9 @@ interface InventoryTableProps {
     categories?: string[];
   } | null;
   onBranchScopeChange?: (scope: BranchScope) => void;
-  initialActiveBranchId?: string;
+  branchId?: string;
+  /** When navbar branch diverges from SSR baseline, force a client refetch. */
+  reconcileBranchAfterSeed?: boolean;
 }
 
 const STOCK_PART_CHIP = [
@@ -212,7 +214,8 @@ export function InventoryTable({
   canEditProductCost,
   initialData,
   onBranchScopeChange,
-  initialActiveBranchId = "",
+  branchId = "",
+  reconcileBranchAfterSeed = false,
 }: InventoryTableProps) {
   const getBaseVariationPrice = (product: Product) => {
     if (!Array.isArray(product.variations) || product.variations.length === 0) {
@@ -231,7 +234,7 @@ export function InventoryTable({
   const isFirstFetch = useRef(true);
   const seededFromServer = useRef(Boolean(initialData?.products?.length));
   const skipSeededProducts = useRef(Boolean(initialData));
-  const prevActiveBranchId = useRef(initialActiveBranchId);
+  const seededBranchRef = useRef(branchId);
   const [initialLoading, setInitialLoading] = useState(!initialData);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [page, setPage] = useState(1);
@@ -370,20 +373,26 @@ export function InventoryTable({
   }, []);
 
   useEffect(() => {
-    if (prevActiveBranchId.current === initialActiveBranchId) return;
-    prevActiveBranchId.current = initialActiveBranchId;
+    if (!branchId || branchId === seededBranchRef.current) return;
+    seededBranchRef.current = branchId;
     skipSeededProducts.current = false;
     setPage(1);
-    void fetchProducts();
-  }, [initialActiveBranchId, fetchProducts]);
+  }, [branchId]);
 
   useEffect(() => {
+    if (!branchId) return;
     if (skipSeededProducts.current) {
       skipSeededProducts.current = false;
       return;
     }
-    fetchProducts();
-  }, [fetchProducts]);
+    void fetchProducts();
+  }, [branchId, fetchProducts]);
+
+  useEffect(() => {
+    if (!reconcileBranchAfterSeed) return;
+    skipSeededProducts.current = false;
+    void fetchProducts();
+  }, [reconcileBranchAfterSeed, fetchProducts]);
 
   useEffect(() => {
     fetchCategories();

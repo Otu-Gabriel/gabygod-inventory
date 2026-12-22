@@ -12,6 +12,7 @@ import {
   dashboardPageHeaderActionsClass,
 } from "@/lib/dashboard-card";
 import type { BranchScope } from "@/lib/branch-scope";
+import { useBranchScope } from "@/hooks/useBranchScope";
 
 interface InventoryTableWithAddButtonProps {
   canCreate: boolean;
@@ -39,9 +40,16 @@ export function InventoryTableWithAddButton({
   branchScope,
   initialActiveBranchId = "",
 }: InventoryTableWithAddButtonProps) {
+  const scope = useBranchScope({
+    branchScope: branchScope ?? {
+      mode: "branch",
+      branchId: initialActiveBranchId,
+    },
+    activeBranchId: initialActiveBranchId,
+  });
   const [transferHistoryKey, setTransferHistoryKey] = useState(0);
   const [consolidatedView, setConsolidatedView] = useState(
-    branchScope?.mode === "all"
+    scope.branchScope.mode === "all"
   );
   const refreshTable = () => {
     (
@@ -99,10 +107,11 @@ export function InventoryTableWithAddButton({
         canViewProductCost={canViewProductCost}
         canEditProductCost={canEditProductCost}
         initialData={initialData as never}
-        initialActiveBranchId={initialActiveBranchId}
-        onBranchScopeChange={(scope) =>
-          setConsolidatedView(scope.mode === "all")
-        }
+        branchId={scope.activeBranchId}
+        reconcileBranchAfterSeed={scope.hasChangedFromServerBaseline}
+        onBranchScopeChange={(nextScope) => {
+          setConsolidatedView(nextScope.mode === "all");
+        }}
       />
       {canEditInventory ? (
         <StockTransfersHistory refreshKey={transferHistoryKey} />
