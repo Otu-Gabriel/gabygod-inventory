@@ -17,6 +17,7 @@ import {
 } from "./InstallmentStatisticsCards";
 import { Search, X } from "lucide-react";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
+import { ReportBranchFilter } from "@/app/(dashboard)/reports/components/ReportBranchFilter";
 
 export function InstallmentsPageClient({
   initialPlans,
@@ -30,12 +31,23 @@ export function InstallmentsPageClient({
   } | null;
 } = {}) {
   const statisticsCardsRef = useRef<InstallmentStatisticsCardsRef>(null);
+  const [scopeBranchId, setScopeBranchId] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [filters, setFilters] = useState({
     search: "",
     status: "",
   });
+
+  useEffect(() => {
+    void (async () => {
+      const res = await fetch("/api/branches/active");
+      const data = await res.json();
+      if (res.ok && data.activeBranchId) {
+        setScopeBranchId(data.activeBranchId);
+      }
+    })();
+  }, []);
 
   useEffect(() => {
     setFilters({
@@ -64,10 +76,19 @@ export function InstallmentsPageClient({
         </p>
       </div>
 
-      <InstallmentStatisticsCards ref={statisticsCardsRef} />
+      <InstallmentStatisticsCards
+        ref={statisticsCardsRef}
+        branchId={scopeBranchId}
+      />
 
       <CollapsibleFilterPanel activeCount={activeFilterCount}>
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:flex-wrap">
+          <div className="flex flex-col gap-4 md:flex-row md:items-end md:flex-wrap">
+            {scopeBranchId ? (
+              <ReportBranchFilter
+                value={scopeBranchId}
+                onChange={setScopeBranchId}
+              />
+            ) : null}
             <div className="relative flex-1 max-w-md w-full">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -105,6 +126,8 @@ export function InstallmentsPageClient({
 
       <InstallmentsTable
         filters={filters}
+        branchId={scopeBranchId}
+        consolidatedView={scopeBranchId === "all"}
         onDataChanged={() => statisticsCardsRef.current?.refresh()}
         initialData={initialPlans as never}
       />

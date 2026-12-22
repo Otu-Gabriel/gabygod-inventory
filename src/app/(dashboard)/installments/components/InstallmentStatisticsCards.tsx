@@ -35,15 +35,23 @@ export interface InstallmentStatisticsCardsRef {
   refresh: () => void;
 }
 
-export const InstallmentStatisticsCards = forwardRef<InstallmentStatisticsCardsRef>(
-  (props, ref) => {
+export const InstallmentStatisticsCards = forwardRef<
+  InstallmentStatisticsCardsRef,
+  { branchId?: string }
+>(({ branchId }, ref) => {
     const formatCurrency = useCurrency();
     const [stats, setStats] = useState<Statistics | null>(null);
     const [loading, setLoading] = useState(true);
 
     const fetchStatistics = async () => {
+      if (!branchId) return;
       try {
-        const response = await fetch("/api/installments/statistics");
+        setLoading(true);
+        const params = new URLSearchParams();
+        if (branchId) params.set("branchId", branchId);
+        const response = await fetch(
+          `/api/installments/statistics?${params.toString()}`
+        );
         if (response.ok) {
           const data = await response.json();
           setStats(data);
@@ -57,7 +65,7 @@ export const InstallmentStatisticsCards = forwardRef<InstallmentStatisticsCardsR
 
     useEffect(() => {
       fetchStatistics();
-    }, []);
+    }, [branchId]);
 
     useImperativeHandle(ref, () => ({
       refresh: fetchStatistics,
@@ -166,7 +174,6 @@ export const InstallmentStatisticsCards = forwardRef<InstallmentStatisticsCardsR
         </Card>
       </div>
     );
-  }
-);
+});
 
 InstallmentStatisticsCards.displayName = "InstallmentStatisticsCards";

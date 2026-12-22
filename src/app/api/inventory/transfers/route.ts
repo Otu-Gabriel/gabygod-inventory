@@ -9,6 +9,7 @@ import {
   StockTransferError,
 } from "@/lib/stock-transfer";
 import { parsePageLimit } from "@/lib/api-pagination";
+import { auditLogger, getRequestMetadata } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -101,6 +102,24 @@ export async function POST(request: NextRequest) {
       quantity,
       note,
     });
+
+    const metadata = getRequestMetadata(request);
+    await auditLogger.stockTransferred(
+      ctx.userId,
+      transfer.id,
+      {
+        productId: transfer.product.id,
+        productName: transfer.product.name,
+        sku: transfer.product.sku,
+        quantity: transfer.quantity,
+        fromBranchId: transfer.fromBranch.id,
+        fromBranchName: transfer.fromBranch.name,
+        toBranchId: transfer.toBranch.id,
+        toBranchName: transfer.toBranch.name,
+        note: transfer.note,
+      },
+      metadata
+    );
 
     return NextResponse.json({ transfer }, { status: 201 });
   } catch (error) {

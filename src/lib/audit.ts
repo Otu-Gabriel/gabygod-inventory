@@ -505,6 +505,37 @@ export const auditLogger = {
     });
   },
 
+  async stockTransferred(
+    userId: string,
+    transferId: string,
+    details: {
+      productId: string;
+      productName: string;
+      sku: string;
+      quantity: number;
+      fromBranchId: string;
+      fromBranchName: string;
+      toBranchId: string;
+      toBranchName: string;
+      note?: string | null;
+    },
+    metadata?: { ipAddress?: string; userAgent?: string }
+  ) {
+    await createAuditLog({
+      userId,
+      action: AuditAction.UPDATE,
+      entity: AuditEntity.PRODUCT,
+      entityId: details.productId,
+      description: `Transferred ${details.quantity} × ${details.productName} (${details.sku}) from ${details.fromBranchName} to ${details.toBranchName}`,
+      details: {
+        type: "stock_transfer",
+        transferId,
+        ...details,
+      },
+      ...metadata,
+    });
+  },
+
   async reportExported(userId: string, reportType: string) {
     await createAuditLog({
       userId,

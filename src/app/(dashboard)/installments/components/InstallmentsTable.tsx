@@ -52,6 +52,7 @@ interface InstallmentPlan {
     customerEmail: string | null;
     customerPhone: string | null;
     totalAmount: number;
+    branch?: { id: string; name: string } | null;
   };
   totalAmount: number;
   downPayment: number;
@@ -76,6 +77,8 @@ interface InstallmentsTableProps {
     search: string;
     status: string;
   };
+  branchId?: string;
+  consolidatedView?: boolean;
   onDataChanged?: () => void;
   initialData?: {
     plans: InstallmentPlan[];
@@ -88,6 +91,8 @@ interface InstallmentsTableProps {
 
 export function InstallmentsTable({
   filters,
+  branchId,
+  consolidatedView = false,
   onDataChanged,
   initialData,
 }: InstallmentsTableProps) {
@@ -98,6 +103,12 @@ export function InstallmentsTable({
   );
   const [loading, setLoading] = useState(!initialData);
   const skipSeededFetch = useRef(Boolean(initialData));
+
+  useEffect(() => {
+    if (!branchId) return;
+    skipSeededFetch.current = false;
+    setPage(1);
+  }, [branchId]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(
@@ -116,12 +127,13 @@ export function InstallmentsTable({
     hasPermission(session.user.permissions, Permission.RECORD_PAYMENTS);
 
   useEffect(() => {
+    if (!branchId) return;
     if (skipSeededFetch.current) {
       skipSeededFetch.current = false;
       return;
     }
     fetchPlans();
-  }, [page, pageSize, filters]);
+  }, [page, pageSize, filters, branchId]);
 
   const fetchPlans = async () => {
     try {
@@ -133,6 +145,7 @@ export function InstallmentsTable({
       });
       if (filters.search) params.append("search", filters.search);
       if (filters.status) params.append("status", filters.status);
+      if (branchId) params.append("branchId", branchId);
 
       const response = await fetch(`/api/installments?${params.toString()}`);
       const data = await response.json();
@@ -182,12 +195,33 @@ export function InstallmentsTable({
     setDetailsOpen(true);
   };
 
+  const showBranchColumn = consolidatedView;
+  const tableColCount = showBranchColumn ? 10 : 9;
+
+  if (loading && !branchId) {
+    return (
+      <CardTableSkeleton
+        columnCount={tableColCount}
+        rowCount={8}
+        columnLabels={
+          showBranchColumn
+            ? [...INSTALLMENT_COLUMN_LABELS.slice(0, 2), "Branch", ...INSTALLMENT_COLUMN_LABELS.slice(2)]
+            : INSTALLMENT_COLUMN_LABELS
+        }
+      />
+    );
+  }
+
   if (loading) {
     return (
       <CardTableSkeleton
-        columnCount={9}
+        columnCount={tableColCount}
         rowCount={8}
-        columnLabels={INSTALLMENT_COLUMN_LABELS}
+        columnLabels={
+          showBranchColumn
+            ? [...INSTALLMENT_COLUMN_LABELS.slice(0, 2), "Branch", ...INSTALLMENT_COLUMN_LABELS.slice(2)]
+            : INSTALLMENT_COLUMN_LABELS
+        }
       />
     );
   }
@@ -201,6 +235,7 @@ export function InstallmentsTable({
               <TableRow>
                 <TableHead>Sale Number</TableHead>
                 <TableHead>Customer</TableHead>
+                {showBranchColumn ? <TableHead>Branch</TableHead> : null}
                 <TableHead>Total Amount</TableHead>
                 <TableHead>Paid</TableHead>
                 <TableHead>Remaining</TableHead>
@@ -213,7 +248,7 @@ export function InstallmentsTable({
             <TableBody>
               {plans.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={tableColCount} className="text-center py-8 text-muted-foreground">
                     {error || "No installment plans found"}
                   </TableCell>
                 </TableRow>
@@ -236,6 +271,9 @@ export function InstallmentsTable({
                         )}
                       </div>
                     </TableCell>
+                    {showBranchColumn ? (
+                      <TableCell>{plan.sale.branch?.name ?? "—"}</TableCell>
+                    ) : null}
                     <TableCell>{formatCurrency(plan.totalAmount)}</TableCell>
                     <TableCell>
                       {formatCurrency(plan.statistics.totalPaid)}

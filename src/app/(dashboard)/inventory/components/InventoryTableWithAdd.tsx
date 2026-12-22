@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { InventoryTable } from "./InventoryTable";
 import { AddItemModal } from "./AddItemModal";
 import { Button } from "@/components/ui/button";
 import { ArrowRightLeft, Plus } from "lucide-react";
 import { StockTransferDialog } from "./StockTransferDialog";
+import { StockTransfersHistory } from "./StockTransfersHistory";
 import {
   dashboardPageHeaderClass,
   dashboardPageHeaderActionsClass,
@@ -32,6 +34,7 @@ export function InventoryTableWithAddButton({
   canEditProductCost,
   initialData,
 }: InventoryTableWithAddButtonProps) {
+  const [transferHistoryKey, setTransferHistoryKey] = useState(0);
   const refreshTable = () => {
     (
       window as unknown as { refreshInventoryTable?: () => void }
@@ -50,7 +53,12 @@ export function InventoryTableWithAddButton({
         {(canCreate || canEditInventory) && (
           <div className={dashboardPageHeaderActionsClass}>
           {canEditInventory ? (
-            <StockTransferDialog onSuccess={refreshTable}>
+            <StockTransferDialog
+              onSuccess={() => {
+                refreshTable();
+                setTransferHistoryKey((k) => k + 1);
+              }}
+            >
               <Button variant="outline" className="w-full sm:w-auto">
                 <ArrowRightLeft className="mr-2 h-4 w-4" />
                 Transfer stock
@@ -76,6 +84,9 @@ export function InventoryTableWithAddButton({
         canEditProductCost={canEditProductCost}
         initialData={initialData as never}
       />
+      {canEditInventory ? (
+        <StockTransfersHistory refreshKey={transferHistoryKey} />
+      ) : null}
     </>
   );
 }
