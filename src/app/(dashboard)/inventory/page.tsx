@@ -6,6 +6,10 @@ import { hasPermission } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { DEFAULT_PAGE_SIZE } from "@/lib/api-pagination";
 import { fetchWithSessionCookies } from "@/lib/rsc-session-fetch";
+import {
+  branchScopeToActiveId,
+  resolveServerBranchScope,
+} from "@/lib/branch-server";
 
 type InventoryListPayload = {
   products: unknown[];
@@ -46,6 +50,8 @@ export default async function InventoryPage() {
     Permission.EDIT_INVENTORY
   );
 
+  const branchScope = await resolveServerBranchScope(session);
+
   const [productsPayload, categoriesPayload] = await Promise.all([
     fetchWithSessionCookies<InventoryListPayload>(
       `/api/inventory?page=1&limit=${DEFAULT_PAGE_SIZE}`
@@ -69,6 +75,8 @@ export default async function InventoryPage() {
       canViewProductCost={canViewProductCost}
       canEditProductCost={canEditProductCost}
       initialData={initialData}
+      branchScope={branchScope}
+      initialActiveBranchId={branchScopeToActiveId(branchScope)}
     />
   );
 }

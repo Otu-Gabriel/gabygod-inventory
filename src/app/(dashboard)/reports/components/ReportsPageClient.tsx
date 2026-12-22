@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useBranchScope } from "@/hooks/useBranchScope";
+import type { BranchScope } from "@/lib/branch-scope";
 import { ReportBranchFilter } from "./ReportBranchFilter";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
@@ -36,10 +38,14 @@ export function ReportsPageClient({
   initialSalesReport,
   initialStartDate,
   initialEndDate,
+  branchScope,
+  initialReportBranchId = "",
 }: {
   initialSalesReport?: unknown | null;
   initialStartDate?: string;
   initialEndDate?: string;
+  branchScope?: BranchScope;
+  initialReportBranchId?: string;
 } = {}) {
   const { data: session } = useSession();
   const [activeTab, setActiveTab] = useState<ReportType>("sales");
@@ -47,17 +53,16 @@ export function ReportsPageClient({
     initialStartDate ?? localYmdToday()
   );
   const [endDate, setEndDate] = useState(initialEndDate ?? localYmdToday());
-  const [reportBranchId, setReportBranchId] = useState<string>("");
+  const scope = useBranchScope({
+    branchScope: branchScope ?? {
+      mode: "branch",
+      branchId: initialReportBranchId,
+    },
+    activeBranchId: initialReportBranchId,
+  });
+  const reportBranchId = scope.activeBranchId;
+  const setReportBranchId = scope.setActiveBranchId;
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    void (async () => {
-      const res = await fetch("/api/branches/active");
-      const data = await res.json();
-      if (!res.ok) return;
-      setReportBranchId(data.activeBranchId ?? "");
-    })();
-  }, []);
 
   const canExport = session?.user?.permissions &&
     hasPermission(session.user.permissions, Permission.EXPORT_REPORTS);
@@ -171,7 +176,7 @@ export function ReportsPageClient({
               setEndDate("");
             }}
           />
-          {reportBranchId ? (
+          {scope.resolved && reportBranchId ? (
             <ReportBranchFilter
               value={reportBranchId}
               onChange={setReportBranchId}

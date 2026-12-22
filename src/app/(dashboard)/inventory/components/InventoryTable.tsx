@@ -63,7 +63,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { ACTIVE_BRANCH_CHANGED_EVENT } from "@/lib/branch-client";
+import type { BranchScope } from "@/lib/branch-scope";
 
 const INVENTORY_TABLE_COLUMN_LABELS = [
   "Image",
@@ -123,9 +123,8 @@ interface InventoryTableProps {
     };
     categories?: string[];
   } | null;
-  onBranchScopeChange?: (
-    scope: { mode: "all" } | { mode: "branch"; branchId: string }
-  ) => void;
+  onBranchScopeChange?: (scope: BranchScope) => void;
+  initialActiveBranchId?: string;
 }
 
 const STOCK_PART_CHIP = [
@@ -213,6 +212,7 @@ export function InventoryTable({
   canEditProductCost,
   initialData,
   onBranchScopeChange,
+  initialActiveBranchId = "",
 }: InventoryTableProps) {
   const getBaseVariationPrice = (product: Product) => {
     if (!Array.isArray(product.variations) || product.variations.length === 0) {
@@ -230,8 +230,8 @@ export function InventoryTable({
   );
   const isFirstFetch = useRef(true);
   const seededFromServer = useRef(Boolean(initialData?.products?.length));
-  const prevActiveBranchKey = useRef<string | null>(null);
-  const [activeBranchKey, setActiveBranchKey] = useState<string | null>(null);
+  const skipSeededProducts = useRef(Boolean(initialData));
+  const prevActiveBranchId = useRef(initialActiveBranchId);
   const [initialLoading, setInitialLoading] = useState(!initialData);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [page, setPage] = useState(1);
@@ -369,42 +369,21 @@ export function InventoryTable({
     }
   }, []);
 
-  const syncActiveBranchKey = useCallback(async () => {
-    try {
-      const res = await fetch("/api/branches/active");
-      const data = await res.json();
-      if (res.ok) {
-        setActiveBranchKey(data.activeBranchId ?? "");
-      }
-    } catch (error) {
-      console.error("Error reading active branch:", error);
+  useEffect(() => {
+    if (prevActiveBranchId.current === initialActiveBranchId) return;
+    prevActiveBranchId.current = initialActiveBranchId;
+    skipSeededProducts.current = false;
+    setPage(1);
+    void fetchProducts();
+  }, [initialActiveBranchId, fetchProducts]);
+
+  useEffect(() => {
+    if (skipSeededProducts.current) {
+      skipSeededProducts.current = false;
+      return;
     }
-  }, []);
-
-  useEffect(() => {
-    void syncActiveBranchKey();
-    const onBranchChanged = () => {
-      void syncActiveBranchKey();
-    };
-    window.addEventListener(ACTIVE_BRANCH_CHANGED_EVENT, onBranchChanged);
-    return () => {
-      window.removeEventListener(ACTIVE_BRANCH_CHANGED_EVENT, onBranchChanged);
-    };
-  }, [syncActiveBranchKey]);
-
-  useEffect(() => {
-    if (activeBranchKey === null) return;
-    const prev = prevActiveBranchKey.current;
-    if (prev !== null && prev !== activeBranchKey) {
-      setPage(1);
-    }
-    prevActiveBranchKey.current = activeBranchKey;
-  }, [activeBranchKey]);
-
-  useEffect(() => {
-    if (activeBranchKey === null) return;
     fetchProducts();
-  }, [fetchProducts, activeBranchKey]);
+  }, [fetchProducts]);
 
   useEffect(() => {
     fetchCategories();

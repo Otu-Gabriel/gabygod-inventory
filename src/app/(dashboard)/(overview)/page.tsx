@@ -27,7 +27,7 @@ import { getPeriodExpenseMix, getPeriodExpenseTotal } from "@/lib/expenses";
 import { getInstallmentCashReceived } from "@/lib/installment-collections";
 import { formatPaymentMethodLabel } from "@/lib/sale-payments";
 import { roundMoney } from "@/lib/utils";
-import { resolveDashboardBranchId } from "@/lib/branch-server";
+import { resolveDashboardReportBranchId } from "@/lib/branch-server";
 import { saleBranchSql } from "@/lib/branch-sql";
 
 function percentChange(today: number, yesterday: number) {
@@ -39,7 +39,7 @@ function percentChange(today: number, yesterday: number) {
 
 async function getDashboardStats(
   organizationId: string,
-  branchId: string
+  branchId: string | null
 ) {
   const now = new Date();
   const todayStart = new Date(now);
@@ -114,7 +114,10 @@ async function getDashboardStats(
   };
 }
 
-async function getSalesOverview(organizationId: string, branchId: string) {
+async function getSalesOverview(
+  organizationId: string,
+  branchId: string | null
+) {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -148,11 +151,17 @@ async function getSalesOverview(organizationId: string, branchId: string) {
   return data;
 }
 
-async function getCategorySales(organizationId: string, branchId: string) {
+async function getCategorySales(
+  organizationId: string,
+  branchId: string | null
+) {
   return getTodayCategorySales(organizationId, branchId);
 }
 
-async function getTopProductsSoldToday(organizationId: string, branchId: string) {
+async function getTopProductsSoldToday(
+  organizationId: string,
+  branchId: string | null
+) {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -204,7 +213,7 @@ export default async function DashboardPage() {
   }
 
   const organizationId = session.user.organizationId;
-  const branchId = await resolveDashboardBranchId(session);
+  const branchId = await resolveDashboardReportBranchId(session);
 
   const now = new Date();
   const todayStart = new Date(now);

@@ -5,6 +5,7 @@ import {
   useEffect,
   useImperativeHandle,
   forwardRef,
+  useRef,
   type ReactNode,
 } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,11 +38,15 @@ export interface InstallmentStatisticsCardsRef {
 
 export const InstallmentStatisticsCards = forwardRef<
   InstallmentStatisticsCardsRef,
-  { branchId?: string }
->(({ branchId }, ref) => {
+  { branchId?: string; initialStatistics?: Statistics | null }
+>(({ branchId, initialStatistics }, ref) => {
     const formatCurrency = useCurrency();
-    const [stats, setStats] = useState<Statistics | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [stats, setStats] = useState<Statistics | null>(
+      initialStatistics ?? null
+    );
+    const [loading, setLoading] = useState(!initialStatistics);
+    const skipSeededFetch = useRef(Boolean(initialStatistics));
+    const seededBranchRef = useRef(branchId ?? "");
 
     const fetchStatistics = async () => {
       if (!branchId) return;
@@ -64,7 +69,15 @@ export const InstallmentStatisticsCards = forwardRef<
     };
 
     useEffect(() => {
-      fetchStatistics();
+      if (!branchId) return;
+      if (skipSeededFetch.current && branchId === seededBranchRef.current) {
+        skipSeededFetch.current = false;
+        return;
+      }
+      if (branchId !== seededBranchRef.current) {
+        seededBranchRef.current = branchId;
+      }
+      void fetchStatistics();
     }, [branchId]);
 
     useImperativeHandle(ref, () => ({

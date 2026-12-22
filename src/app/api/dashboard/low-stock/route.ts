@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
-import { resolveOperationalBranchId } from "@/lib/branch";
+import { resolveBranchScope } from "@/lib/branch";
+import { Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,13 +19,19 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
-    const branchId = await resolveOperationalBranchId({
+    const branchScope = await resolveBranchScope({
       organizationId: orgId,
       userId: ctx.userId,
       role: ctx.userRole,
       permissions: ctx.userPermissions,
       request,
+      allowConsolidated: true,
     });
+    const branchId =
+      branchScope.mode === "branch" ? branchScope.branchId : null;
+    const branchFilter = branchId
+      ? Prisma.sql`AND bp."branchId" = ${branchId}`
+      : Prisma.empty;
 
     const searchParams = request.nextUrl.searchParams;
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
@@ -39,7 +46,7 @@ export async function GET(request: NextRequest) {
       FROM "BranchProduct" bp
       INNER JOIN "Product" p ON p.id = bp."productId"
       WHERE p."organizationId" = ${orgId}
-        AND bp."branchId" = ${branchId}
+        ${branchFilter}
         AND bp.stock <= bp."minStock"
     `;
     const total = Number(countResult[0]?.count ?? 0);
@@ -58,7 +65,7 @@ export async function GET(request: NextRequest) {
       FROM "BranchProduct" bp
       INNER JOIN "Product" p ON p.id = bp."productId"
       WHERE p."organizationId" = ${orgId}
-        AND bp."branchId" = ${branchId}
+        ${branchFilter}
         AND bp.stock <= bp."minStock"
       ORDER BY bp.stock ASC, p.name ASC
       LIMIT ${limit} OFFSET ${skip}

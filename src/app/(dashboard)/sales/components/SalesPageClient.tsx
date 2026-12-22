@@ -11,6 +11,7 @@ import {
   dashboardPageHeaderClass,
   dashboardPageHeaderActionsClass,
 } from "@/lib/dashboard-card";
+import type { BranchScope } from "@/lib/branch-scope";
 
 interface SalesPageClientProps {
   canCreate: boolean;
@@ -22,11 +23,16 @@ interface SalesPageClientProps {
       totalPages?: number;
     };
   } | null;
+  initialStatistics?: Record<string, unknown> | null;
+  branchScope?: BranchScope;
+  initialActiveBranchId?: string;
 }
 
 export function SalesPageClient({
   canCreate,
   initialSales,
+  initialStatistics,
+  branchScope,
 }: SalesPageClientProps) {
   const salesTableRef = useRef<SalesTableRef>(null);
   const statisticsCardsRef = useRef<SalesStatisticsCardsRef>(null);
@@ -35,14 +41,13 @@ export function SalesPageClient({
     status: "",
     productId: "",
   });
-  const [consolidatedView, setConsolidatedView] = useState(false);
-
-  const handleBranchScopeChange = useCallback(
-    (scope: { mode: "all" } | { mode: "branch"; branchId: string }) => {
-      setConsolidatedView(scope.mode === "all");
-    },
-    []
+  const [consolidatedView, setConsolidatedView] = useState(
+    branchScope?.mode === "all"
   );
+
+  const handleBranchScopeChange = useCallback((scope: BranchScope) => {
+    setConsolidatedView(scope.mode === "all");
+  }, []);
 
   const handleSaleCreated = () => {
     salesTableRef.current?.refresh();
@@ -95,6 +100,7 @@ export function SalesPageClient({
         ref={statisticsCardsRef}
         onFocusSale={(saleId) => salesTableRef.current?.focusSale(saleId)}
         onBranchScopeChange={handleBranchScopeChange}
+        initialStatistics={initialStatistics as never}
       />
       <Filters onFilterChange={handleFilterChange} />
       <SalesTable

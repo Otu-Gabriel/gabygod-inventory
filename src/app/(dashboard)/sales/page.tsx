@@ -6,6 +6,10 @@ import { hasPermission } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { DEFAULT_PAGE_SIZE } from "@/lib/api-pagination";
 import { fetchWithSessionCookies } from "@/lib/rsc-session-fetch";
+import {
+  branchScopeToActiveId,
+  resolveServerBranchScope,
+} from "@/lib/branch-server";
 
 type SalesListPayload = {
   sales: unknown[];
@@ -31,13 +35,24 @@ export default async function SalesPage() {
     Permission.CREATE_SALES
   );
 
-  const initialSales = await fetchWithSessionCookies<SalesListPayload>(
-    `/api/sales?page=1&limit=${DEFAULT_PAGE_SIZE}`
-  );
+  const branchScope = await resolveServerBranchScope(session);
+
+  const [initialSales, initialStatistics] = await Promise.all([
+    fetchWithSessionCookies<SalesListPayload>(
+      `/api/sales?page=1&limit=${DEFAULT_PAGE_SIZE}`
+    ),
+    fetchWithSessionCookies<Record<string, unknown>>("/api/sales/statistics"),
+  ]);
 
   return (
     <div className="space-y-4">
-      <SalesPageClient canCreate={canCreate} initialSales={initialSales} />
+      <SalesPageClient
+        canCreate={canCreate}
+        initialSales={initialSales}
+        initialStatistics={initialStatistics}
+        branchScope={branchScope}
+        initialActiveBranchId={branchScopeToActiveId(branchScope)}
+      />
     </div>
   );
 }

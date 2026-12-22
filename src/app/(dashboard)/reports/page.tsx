@@ -5,6 +5,10 @@ import { hasPermission } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { ReportsPageClient } from "./components/ReportsPageClient";
 import { fetchWithSessionCookies } from "@/lib/rsc-session-fetch";
+import {
+  branchScopeToActiveId,
+  resolveServerBranchScope,
+} from "@/lib/branch-server";
 
 function localYmdToday() {
   const date = new Date();
@@ -24,9 +28,19 @@ export default async function ReportsPage() {
     redirect("/");
   }
 
+  const branchScope = await resolveServerBranchScope(session);
+  const activeBranchId = branchScopeToActiveId(branchScope);
+
   const today = localYmdToday();
+  const reportParams = new URLSearchParams({
+    type: "sales",
+    startDate: today,
+    endDate: today,
+  });
+  if (activeBranchId) reportParams.set("branchId", activeBranchId);
+
   const initialSalesReport = await fetchWithSessionCookies(
-    `/api/reports?type=sales&startDate=${encodeURIComponent(today)}&endDate=${encodeURIComponent(today)}`
+    `/api/reports?${reportParams.toString()}`
   );
 
   return (
@@ -34,6 +48,8 @@ export default async function ReportsPage() {
       initialSalesReport={initialSalesReport}
       initialStartDate={today}
       initialEndDate={today}
+      branchScope={branchScope}
+      initialReportBranchId={activeBranchId}
     />
   );
 }

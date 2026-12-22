@@ -11,6 +11,7 @@ import {
   dashboardPageHeaderClass,
   dashboardPageHeaderActionsClass,
 } from "@/lib/dashboard-card";
+import type { BranchScope } from "@/lib/branch-scope";
 
 interface InventoryTableWithAddButtonProps {
   canCreate: boolean;
@@ -25,6 +26,8 @@ interface InventoryTableWithAddButtonProps {
     };
     categories?: string[];
   } | null;
+  branchScope?: BranchScope;
+  initialActiveBranchId?: string;
 }
 
 export function InventoryTableWithAddButton({
@@ -33,9 +36,13 @@ export function InventoryTableWithAddButton({
   canViewProductCost,
   canEditProductCost,
   initialData,
+  branchScope,
+  initialActiveBranchId = "",
 }: InventoryTableWithAddButtonProps) {
   const [transferHistoryKey, setTransferHistoryKey] = useState(0);
-  const [consolidatedView, setConsolidatedView] = useState(false);
+  const [consolidatedView, setConsolidatedView] = useState(
+    branchScope?.mode === "all"
+  );
   const refreshTable = () => {
     (
       window as unknown as { refreshInventoryTable?: () => void }
@@ -92,6 +99,7 @@ export function InventoryTableWithAddButton({
         canViewProductCost={canViewProductCost}
         canEditProductCost={canEditProductCost}
         initialData={initialData as never}
+        initialActiveBranchId={initialActiveBranchId}
         onBranchScopeChange={(scope) =>
           setConsolidatedView(scope.mode === "all")
         }

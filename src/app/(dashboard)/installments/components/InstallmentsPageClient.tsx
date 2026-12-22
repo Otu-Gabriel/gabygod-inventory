@@ -18,9 +18,14 @@ import {
 import { Search, X } from "lucide-react";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 import { ReportBranchFilter } from "@/app/(dashboard)/reports/components/ReportBranchFilter";
+import { useBranchScope } from "@/hooks/useBranchScope";
+import type { BranchScope } from "@/lib/branch-scope";
 
 export function InstallmentsPageClient({
   initialPlans,
+  initialStatistics,
+  branchScope,
+  initialActiveBranchId = "",
 }: {
   initialPlans?: {
     plans: unknown[];
@@ -29,25 +34,21 @@ export function InstallmentsPageClient({
       totalPages?: number;
     };
   } | null;
+  initialStatistics?: Record<string, unknown> | null;
+  branchScope?: BranchScope;
+  initialActiveBranchId?: string;
 } = {}) {
   const statisticsCardsRef = useRef<InstallmentStatisticsCardsRef>(null);
-  const [scopeBranchId, setScopeBranchId] = useState("");
+  const scope = useBranchScope({
+    branchScope: branchScope ?? { mode: "branch", branchId: initialActiveBranchId },
+    activeBranchId: initialActiveBranchId,
+  });
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [filters, setFilters] = useState({
     search: "",
     status: "",
   });
-
-  useEffect(() => {
-    void (async () => {
-      const res = await fetch("/api/branches/active");
-      const data = await res.json();
-      if (res.ok && data.activeBranchId) {
-        setScopeBranchId(data.activeBranchId);
-      }
-    })();
-  }, []);
 
   useEffect(() => {
     setFilters({
@@ -76,17 +77,26 @@ export function InstallmentsPageClient({
         </p>
       </div>
 
+      {scope.branchScope.mode === "all" ? (
+        <p className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+          <strong className="font-medium text-foreground">Consolidated view</strong>
+          {" — "}
+          Installment plans from all branches are shown.
+        </p>
+      ) : null}
+
       <InstallmentStatisticsCards
         ref={statisticsCardsRef}
-        branchId={scopeBranchId}
+        branchId={scope.activeBranchId}
+        initialStatistics={initialStatistics as never}
       />
 
       <CollapsibleFilterPanel activeCount={activeFilterCount}>
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:flex-wrap">
-            {scopeBranchId ? (
+            {scope.resolved && scope.activeBranchId ? (
               <ReportBranchFilter
-                value={scopeBranchId}
-                onChange={setScopeBranchId}
+                value={scope.activeBranchId}
+                onChange={scope.setActiveBranchId}
               />
             ) : null}
             <div className="relative flex-1 max-w-md w-full">
@@ -126,12 +136,12 @@ export function InstallmentsPageClient({
 
       <InstallmentsTable
         filters={filters}
-        branchId={scopeBranchId}
-        consolidatedView={scopeBranchId === "all"}
+        branchId={scope.activeBranchId}
+        consolidatedView={scope.branchScope.mode === "all"}
         onDataChanged={() => statisticsCardsRef.current?.refresh()}
         initialData={initialPlans as never}
+        initialActiveBranchId={initialActiveBranchId}
       />
     </div>
   );
 }
-

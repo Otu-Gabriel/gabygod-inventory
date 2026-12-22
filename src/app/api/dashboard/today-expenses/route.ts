@@ -4,7 +4,7 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { expenseDateWhere } from "@/lib/expenses";
-import { resolveOperationalBranchId } from "@/lib/branch";
+import { resolveBranchScope } from "@/lib/branch";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,13 +33,16 @@ export async function GET(request: NextRequest) {
     const todayEnd = new Date(now);
     todayEnd.setHours(23, 59, 59, 999);
 
-    const branchId = await resolveOperationalBranchId({
+    const branchScope = await resolveBranchScope({
       organizationId: ctx.organizationId,
       userId: ctx.userId,
       role: ctx.userRole,
       permissions: ctx.userPermissions,
       request,
+      allowConsolidated: true,
     });
+    const branchId =
+      branchScope.mode === "branch" ? branchScope.branchId : null;
 
     const where = expenseDateWhere(
       ctx.organizationId,

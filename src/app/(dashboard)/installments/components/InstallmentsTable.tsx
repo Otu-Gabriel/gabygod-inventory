@@ -87,6 +87,7 @@ interface InstallmentsTableProps {
       totalPages?: number;
     };
   } | null;
+  initialActiveBranchId?: string;
 }
 
 export function InstallmentsTable({
@@ -95,6 +96,7 @@ export function InstallmentsTable({
   consolidatedView = false,
   onDataChanged,
   initialData,
+  initialActiveBranchId = "",
 }: InstallmentsTableProps) {
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
@@ -104,8 +106,11 @@ export function InstallmentsTable({
   const [loading, setLoading] = useState(!initialData);
   const skipSeededFetch = useRef(Boolean(initialData));
 
+  const seededBranchRef = useRef(initialActiveBranchId);
+
   useEffect(() => {
-    if (!branchId) return;
+    if (!branchId || branchId === seededBranchRef.current) return;
+    seededBranchRef.current = branchId;
     skipSeededFetch.current = false;
     setPage(1);
   }, [branchId]);

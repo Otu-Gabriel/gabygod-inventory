@@ -5,6 +5,7 @@ import {
   useEffect,
   useImperativeHandle,
   forwardRef,
+  useRef,
   type ReactNode,
 } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,6 +28,7 @@ import { formatSaleNumberShort } from "@/lib/sale-number";
 import { CashDrawerCard } from "@/components/charts/cash-drawer-card";
 import type { DrawerCashSummary } from "@/lib/cash-drawer";
 import { toast } from "sonner";
+import type { BranchScope } from "@/lib/branch-scope";
 
 interface SaleSummary {
   id: string;
@@ -56,9 +58,8 @@ export interface SalesStatisticsCardsRef {
 
 interface SalesStatisticsCardsProps {
   onFocusSale?: (saleId: string) => void;
-  onBranchScopeChange?: (
-    scope: { mode: "all" } | { mode: "branch"; branchId: string }
-  ) => void;
+  onBranchScopeChange?: (scope: BranchScope) => void;
+  initialStatistics?: Statistics | null;
 }
 
 function formatSaleTime(value: string) {
@@ -87,13 +88,23 @@ const salesKpiIconClass = "h-5 w-5";
 export const SalesStatisticsCards = forwardRef<
   SalesStatisticsCardsRef,
   SalesStatisticsCardsProps
->(function SalesStatisticsCards({ onFocusSale, onBranchScopeChange }, ref) {
+>(function SalesStatisticsCards(
+  { onFocusSale, onBranchScopeChange, initialStatistics },
+  ref
+) {
   const formatCurrency = useCurrency();
-  const [stats, setStats] = useState<Statistics | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<Statistics | null>(
+    initialStatistics ?? null
+  );
+  const [loading, setLoading] = useState(!initialStatistics);
+  const skipSeededFetch = useRef(Boolean(initialStatistics));
 
   useEffect(() => {
-    fetchStatistics();
+    if (skipSeededFetch.current) {
+      skipSeededFetch.current = false;
+      return;
+    }
+    void fetchStatistics();
   }, []);
 
   const fetchStatistics = async () => {
