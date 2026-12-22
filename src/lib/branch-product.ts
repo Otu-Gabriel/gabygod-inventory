@@ -24,7 +24,13 @@ export type BranchProductRow = {
 export function applyBranchProductToCatalog<
   T extends CatalogProduct,
 >(product: T, branchRow?: BranchProductRow | null): T {
-  if (!branchRow) return product;
+  if (!branchRow) {
+    return {
+      ...product,
+      stock: 0,
+      minStock: product.minStock ?? 0,
+    };
+  }
   const variations =
     branchRow.variations != null ? branchRow.variations : product.variations;
   const price =

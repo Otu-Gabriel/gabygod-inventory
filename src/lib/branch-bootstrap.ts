@@ -67,7 +67,63 @@ export async function ensureOrganizationBranches(organizationId: string) {
     data: { branchId: branch.id },
   });
 
+  await backfillMissingBranchProductRows(organizationId);
+
   return branch;
+}
+
+/** Creates BranchProduct rows at zero stock for every missing branch × product pair. */
+export async function backfillMissingBranchProductRows(organizationId: string) {
+  const [branches, products] = await Promise.all([
+    prisma.branch.findMany({
+      where: { organizationId, isActive: true },
+      select: { id: true },
+    }),
+    prisma.product.findMany({
+      where: { organizationId },
+      select: { id: true },
+    }),
+  ]);
+
+  if (branches.length === 0 || products.length === 0) return;
+
+  const existing = await prisma.branchProduct.findMany({
+    where: {
+      branchId: { in: branches.map((b) => b.id) },
+      productId: { in: products.map((p) => p.id) },
+    },
+    select: { branchId: true, productId: true },
+  });
+  const existingKeys = new Set(
+    existing.map((row) => `${row.branchId}:${row.productId}`)
+  );
+
+  const toCreate: Array<{
+    branchId: string;
+    productId: string;
+    stock: number;
+    minStock: number;
+  }> = [];
+
+  for (const branch of branches) {
+    for (const product of products) {
+      const key = `${branch.id}:${product.id}`;
+      if (existingKeys.has(key)) continue;
+      toCreate.push({
+        branchId: branch.id,
+        productId: product.id,
+        stock: 0,
+        minStock: 0,
+      });
+    }
+  }
+
+  if (toCreate.length > 0) {
+    await prisma.branchProduct.createMany({
+      data: toCreate,
+      skipDuplicates: true,
+    });
+  }
 }
 
 export async function createBranchProductRowsForProduct(

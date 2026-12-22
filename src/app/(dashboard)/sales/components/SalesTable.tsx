@@ -120,6 +120,9 @@ interface SalesTableProps {
       totalPages?: number;
     };
   } | null;
+  onBranchScopeChange?: (
+    scope: { mode: "all" } | { mode: "branch"; branchId: string }
+  ) => void;
 }
 
 export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
@@ -130,6 +133,7 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
       canCreate = false,
       onSaleCreated,
       initialData,
+      onBranchScopeChange,
     },
     ref
   ) => {
@@ -192,9 +196,20 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
 
         const response = await fetch(`/api/sales?${params.toString()}`);
         const data = await response.json();
+        if (!response.ok) {
+          toast.error(
+            typeof data?.error === "string" && data.error.trim()
+              ? data.error
+              : "Failed to load sales"
+          );
+          return;
+        }
         setSales(data.sales || []);
         setTotalPages(data.pagination?.totalPages || 1);
         setTotalCount(data.pagination?.total || 0);
+        if (data.branchScope) {
+          onBranchScopeChange?.(data.branchScope);
+        }
       } catch (error) {
         console.error("Error fetching sales:", error);
       } finally {

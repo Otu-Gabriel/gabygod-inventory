@@ -30,7 +30,7 @@ import {
   parseInstallmentPricingAdjustment,
 } from "@/lib/installment-pricing";
 import { buildInstallmentPaymentSchedule } from "@/lib/installment-plan-schedule";
-import { resolveOperationalBranchId } from "@/lib/branch";
+import { resolveBranchScope, resolveOperationalBranchId } from "@/lib/branch";
 import { getBranchMergedProduct } from "@/lib/branch-inventory";
 import { syncProductStockFromBranches } from "@/lib/branch-bootstrap";
 
@@ -47,13 +47,16 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
-    const branchId = await resolveOperationalBranchId({
+    const branchScope = await resolveBranchScope({
       organizationId: orgId,
       userId: ctx.userId,
       role: ctx.userRole,
       permissions: ctx.userPermissions,
       request,
+      allowConsolidated: true,
     });
+    const reportBranchId =
+      branchScope.mode === "branch" ? branchScope.branchId : null;
 
     const canViewCost = hasPermission(
       ctx.session.user.permissions,
@@ -71,7 +74,10 @@ export async function GET(request: NextRequest) {
     const productId = searchParams.get("productId") || "";
     const locateId = searchParams.get("locateId") || "";
 
-    const where: any = { organizationId: orgId, branchId };
+    const where: any = {
+      organizationId: orgId,
+      ...(reportBranchId ? { branchId: reportBranchId } : {}),
+    };
 
     if (search) {
       where.OR = [
@@ -187,6 +193,8 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json({
+      branchScope,
+      branchId: reportBranchId ?? "all",
       sales: sales.map((s) => {
         const plan = s.installmentPlan;
         let installmentPlan: Record<string, unknown> | null = null;

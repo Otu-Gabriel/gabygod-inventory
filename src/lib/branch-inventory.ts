@@ -64,7 +64,13 @@ export async function mergeProductsConsolidated<
   }
   return products.map((product) => {
     const branchRows = byProduct.get(product.id) ?? [];
-    if (branchRows.length === 0) return product;
+    if (branchRows.length === 0) {
+      return {
+        ...product,
+        stock: 0,
+        minStock: product.minStock ?? 0,
+      };
+    }
     const stock = branchRows.reduce((sum, r) => sum + r.stock, 0);
     const minStock = Math.max(
       ...branchRows.map((r) => r.minStock),
@@ -91,7 +97,9 @@ export async function getConsolidatedMergedProduct(
     },
     select: { stock: true, minStock: true, price: true },
   });
-  if (rows.length === 0) return product;
+  if (rows.length === 0) {
+    return applyBranchProductToCatalog(product, null);
+  }
   const stock = rows.reduce((sum, r) => sum + r.stock, 0);
   const minStock = Math.max(
     ...rows.map((r) => r.minStock),

@@ -35,6 +35,14 @@ export function SalesPageClient({
     status: "",
     productId: "",
   });
+  const [consolidatedView, setConsolidatedView] = useState(false);
+
+  const handleBranchScopeChange = useCallback(
+    (scope: { mode: "all" } | { mode: "branch"; branchId: string }) => {
+      setConsolidatedView(scope.mode === "all");
+    },
+    []
+  );
 
   const handleSaleCreated = () => {
     salesTableRef.current?.refresh();
@@ -75,9 +83,18 @@ export function SalesPageClient({
           </div>
         )}
       </div>
+      {consolidatedView ? (
+        <p className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+          <strong className="font-medium text-foreground">Consolidated view</strong>
+          {" — "}
+          Today&apos;s KPIs and the sales list include all branches. Choose a
+          single branch in the navbar to record a new sale for that location.
+        </p>
+      ) : null}
       <SalesStatisticsCards
         ref={statisticsCardsRef}
         onFocusSale={(saleId) => salesTableRef.current?.focusSale(saleId)}
+        onBranchScopeChange={handleBranchScopeChange}
       />
       <Filters onFilterChange={handleFilterChange} />
       <SalesTable
@@ -87,6 +104,7 @@ export function SalesPageClient({
         canCreate={canCreate}
         onSaleCreated={handleSaleCreated}
         initialData={initialSales as never}
+        onBranchScopeChange={handleBranchScopeChange}
       />
     </div>
   );

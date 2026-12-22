@@ -26,6 +26,7 @@ import { DashboardDrawerStatsSkeleton } from "@/components/ui/table-skeletons";
 import { formatSaleNumberShort } from "@/lib/sale-number";
 import { CashDrawerCard } from "@/components/charts/cash-drawer-card";
 import type { DrawerCashSummary } from "@/lib/cash-drawer";
+import { toast } from "sonner";
 
 interface SaleSummary {
   id: string;
@@ -55,6 +56,9 @@ export interface SalesStatisticsCardsRef {
 
 interface SalesStatisticsCardsProps {
   onFocusSale?: (saleId: string) => void;
+  onBranchScopeChange?: (
+    scope: { mode: "all" } | { mode: "branch"; branchId: string }
+  ) => void;
 }
 
 function formatSaleTime(value: string) {
@@ -83,7 +87,7 @@ const salesKpiIconClass = "h-5 w-5";
 export const SalesStatisticsCards = forwardRef<
   SalesStatisticsCardsRef,
   SalesStatisticsCardsProps
->(function SalesStatisticsCards({ onFocusSale }, ref) {
+>(function SalesStatisticsCards({ onFocusSale, onBranchScopeChange }, ref) {
   const formatCurrency = useCurrency();
   const [stats, setStats] = useState<Statistics | null>(null);
   const [loading, setLoading] = useState(true);
@@ -95,9 +99,18 @@ export const SalesStatisticsCards = forwardRef<
   const fetchStatistics = async () => {
     try {
       const response = await fetch("/api/sales/statistics");
-      if (response.ok) {
-        const data = await response.json();
-        setStats(data);
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(
+          typeof data?.error === "string" && data.error.trim()
+            ? data.error
+            : "Failed to load sales statistics"
+        );
+        return;
+      }
+      setStats(data);
+      if (data.branchScope) {
+        onBranchScopeChange?.(data.branchScope);
       }
     } catch (error) {
       console.error("Error fetching statistics:", error);

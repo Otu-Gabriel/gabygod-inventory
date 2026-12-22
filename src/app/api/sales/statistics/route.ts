@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { resolveOperationalBranchId } from "@/lib/branch";
+import { resolveBranchScope } from "@/lib/branch";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
@@ -37,18 +37,21 @@ export async function GET(request: NextRequest) {
     const todayEnd = new Date(now);
     todayEnd.setHours(23, 59, 59, 999);
 
-    const branchId = await resolveOperationalBranchId({
+    const branchScope = await resolveBranchScope({
       organizationId: orgId,
       userId: ctx.userId,
       role: ctx.userRole,
       permissions: ctx.userPermissions,
       request,
+      allowConsolidated: true,
     });
+    const reportBranchId =
+      branchScope.mode === "branch" ? branchScope.branchId : null;
 
     const todayWhere = dashboardSaleWhere(
       orgId,
       { gte: todayStart, lte: todayEnd },
-      branchId
+      reportBranchId
     );
 
     const saleSummarySelect = {
@@ -81,10 +84,10 @@ export async function GET(request: NextRequest) {
           { start: todayStart, end: todayEnd },
           canViewInstallments,
           false,
-          branchId
+          reportBranchId
         ),
         canSeeProfit
-          ? getDayGrossProfit(orgId, todayStart, todayEnd, branchId)
+          ? getDayGrossProfit(orgId, todayStart, todayEnd, reportBranchId)
           : Promise.resolve(0),
         prisma.sale.groupBy({
           by: ["status"],
@@ -108,6 +111,8 @@ export async function GET(request: NextRequest) {
         : null;
 
     return NextResponse.json({
+      branchScope,
+      branchId: reportBranchId ?? "all",
       today: {
         total: todayAgg._sum.totalAmount ?? 0,
         count: todayAgg._count._all,

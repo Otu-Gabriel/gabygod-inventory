@@ -18,7 +18,8 @@ import {
   isProductSaleRelationError,
   productSoldDeleteMessage,
 } from "@/lib/inventory-product-errors";
-import { resolveBranchScope } from "@/lib/branch";
+import { resolveBranchScope, resolveOperationalBranchId } from "@/lib/branch";
+import { syncProductStockFromBranches } from "@/lib/branch-bootstrap";
 import {
   getBranchMergedProduct,
   getConsolidatedMergedProduct,
@@ -114,7 +115,7 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.EDIT_INVENTORY)
     ) {
@@ -245,6 +246,15 @@ export async function PUT(
       derivedPrice = derivePrimaryPriceFromVariations(normalized);
     }
 
+    const parsedStock =
+      stock !== undefined
+        ? parseInt(String(stock).trim() || "0", 10) || 0
+        : undefined;
+    const parsedMinStock =
+      minStock !== undefined
+        ? parseInt(String(minStock).trim() || "0", 10) || 0
+        : undefined;
+
     const product = await prisma.product.update({ where: { id: id, organizationId: orgId },
       data: {
         ...(name && { name }),
@@ -267,12 +277,7 @@ export async function PUT(
         }),
         ...(variationsPayload !== undefined && { variations: variationsPayload }),
         ...(imageUrl !== undefined && { imageUrl: imageUrl || null }),
-        ...(stock !== undefined && {
-          stock: parseInt(String(stock).trim() || "0", 10) || 0,
-        }),
-        ...(minStock !== undefined && {
-          minStock: parseInt(String(minStock).trim() || "0", 10) || 0,
-        }),
+        ...(parsedMinStock !== undefined && { minStock: parsedMinStock }),
       },
       include: {
         brand: {
@@ -290,16 +295,79 @@ export async function PUT(
       },
     });
 
+    let branchStockBefore: number | undefined;
+    if (parsedStock !== undefined || parsedMinStock !== undefined) {
+      const branchId = await resolveOperationalBranchId({
+        organizationId: orgId,
+        userId: ctx.userId,
+        role: ctx.userRole,
+        permissions: ctx.userPermissions,
+        request,
+      });
+      const existingBranchRow = await prisma.branchProduct.findUnique({
+        where: {
+          branchId_productId: { branchId, productId: id },
+        },
+        select: { stock: true, minStock: true },
+      });
+      branchStockBefore = existingBranchRow?.stock ?? 0;
+
+      await prisma.branchProduct.upsert({
+        where: {
+          branchId_productId: { branchId, productId: id },
+        },
+        create: {
+          branchId,
+          productId: id,
+          stock: parsedStock ?? 0,
+          minStock:
+            parsedMinStock ??
+            existingBranchRow?.minStock ??
+            product.minStock ??
+            0,
+        },
+        update: {
+          ...(parsedStock !== undefined && { stock: parsedStock }),
+          ...(parsedMinStock !== undefined && { minStock: parsedMinStock }),
+        },
+      });
+      await syncProductStockFromBranches(id);
+    }
+
+    const branchScope = await resolveBranchScope({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+      allowConsolidated: true,
+    });
+    const catalogAfter = await prisma.product.findFirst({
+      where: { id, organizationId: orgId },
+      include: {
+        brand: { select: { id: true, name: true } },
+        categoryRecord: { select: { id: true, name: true } },
+      },
+    });
+    const mergedForResponse = catalogAfter
+      ? branchScope.mode === "all"
+        ? await getConsolidatedMergedProduct(orgId, catalogAfter)
+        : await getBranchMergedProduct(branchScope.branchId, catalogAfter)
+      : product;
+    const responseProduct = catalogAfter
+      ? { ...catalogAfter, ...mergedForResponse }
+      : product;
+
     // Log audit
     const metadata = getRequestMetadata(request);
     const changes: Record<string, any> = {};
     if (oldProduct) {
       if (name && name !== oldProduct.name) changes.name = { from: oldProduct.name, to: name };
       if (price !== undefined && parseFloat(price) !== oldProduct.price) changes.price = { from: oldProduct.price, to: parseFloat(price) };
-      if (stock !== undefined) {
-        const nextStock = parseInt(String(stock).trim() || "0", 10) || 0;
-        if (nextStock !== oldProduct.stock)
-          changes.stock = { from: oldProduct.stock, to: nextStock };
+      if (parsedStock !== undefined && branchStockBefore !== undefined) {
+        if (parsedStock !== branchStockBefore) {
+          changes.stock = { from: branchStockBefore, to: parsedStock };
+        }
       }
     }
     await auditLogger.productUpdated(
@@ -312,9 +380,9 @@ export async function PUT(
 
     return NextResponse.json(
       canViewCost
-        ? withLiveProductCategory(product)
+        ? withLiveProductCategory(responseProduct)
         : redactProductCostFields({
-            ...(withLiveProductCategory(product) as unknown as Record<
+            ...(withLiveProductCategory(responseProduct) as unknown as Record<
               string,
               unknown
             >),
