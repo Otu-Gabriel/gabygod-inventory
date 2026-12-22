@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { signOut } from "next-auth/react";
+import { signOutClearingBranch } from "@/lib/auth-client";
 import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -62,7 +62,7 @@ export function PlatformAccountDangerZone() {
       }
       toast.success("Platform admin account deleted");
       setOpen(false);
-      await signOut({ callbackUrl: "/login?accountDeleted=1" });
+      await signOutClearingBranch({ callbackUrl: "/login?accountDeleted=1" });
     } catch {
       toast.error("Could not delete account");
     } finally {

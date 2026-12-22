@@ -3,7 +3,10 @@ import { Permission, Role } from "@prisma/client";
 import { hasPermission } from "./permissions";
 import { prisma } from "./prisma";
 import { ensureOrganizationBranches } from "./branch-bootstrap";
+import { setActiveBranchCookieOnServer } from "./branch-cookie";
 import { TenantAccessError } from "./tenant";
+
+type BranchRequestSource = "query" | "header" | "cookie" | null;
 
 export const ACTIVE_BRANCH_COOKIE = "reneset-active-branch";
 
@@ -79,21 +82,24 @@ export async function assertUserCanAccessBranch(
 
 export type BranchScope = { mode: "branch"; branchId: string } | { mode: "all" };
 
-export function readBranchScopeFromRequest(
-  request?: NextRequest
-): string | null | "all" {
-  if (!request) return null;
-  const candidates = [
-    request.nextUrl.searchParams.get("branchId"),
-    request.headers.get("x-branch-id"),
-    request.cookies.get(ACTIVE_BRANCH_COOKIE)?.value,
-  ];
-  for (const value of candidates) {
-    if (!value) continue;
-    if (value === "all") return "all";
-    return value;
+export function readBranchScopeFromRequest(request?: NextRequest): {
+  scope: string | null | "all";
+  source: BranchRequestSource;
+} {
+  if (!request) return { scope: null, source: null };
+  const query = request.nextUrl.searchParams.get("branchId");
+  if (query) {
+    return { scope: query === "all" ? "all" : query, source: "query" };
   }
-  return null;
+  const header = request.headers.get("x-branch-id");
+  if (header) {
+    return { scope: header === "all" ? "all" : header, source: "header" };
+  }
+  const cookie = request.cookies.get(ACTIVE_BRANCH_COOKIE)?.value;
+  if (cookie) {
+    return { scope: cookie === "all" ? "all" : cookie, source: "cookie" };
+  }
+  return { scope: null, source: null };
 }
 
 export async function resolveBranchScope(options: {
@@ -107,37 +113,63 @@ export async function resolveBranchScope(options: {
   /** Reports etc. — consolidated when branchId=all */
   allowConsolidated?: boolean;
 }): Promise<BranchScope> {
-  let requested = readBranchScopeFromRequest(options.request);
-  if (
-    options.preferredBranchId &&
-    options.preferredBranchId !== "all" &&
-    !requested
-  ) {
+  let requestSource: BranchRequestSource = null;
+  let requested: string | null | "all" = null;
+  if (options.request) {
+    const fromRequest = readBranchScopeFromRequest(options.request);
+    requested = fromRequest.scope;
+    requestSource = fromRequest.source;
+  } else if (options.preferredBranchId) {
     requested = options.preferredBranchId;
+    requestSource = "cookie";
   }
+
+  let resetCookieAfterStaleSelection = false;
+
+  const finalizeScope = async (scope: BranchScope): Promise<BranchScope> => {
+    if (resetCookieAfterStaleSelection && scope.mode === "branch") {
+      await setActiveBranchCookieOnServer(scope.branchId);
+    }
+    return scope;
+  };
 
   if (requested === "all") {
     if (
       !options.allowConsolidated ||
       !userSeesAllBranches(options.role, options.permissions)
     ) {
-      throw new TenantAccessError(
-        "Consolidated view requires access to all branches",
-        403
-      );
+      if (requestSource === "cookie") {
+        resetCookieAfterStaleSelection = true;
+        requested = null;
+      } else {
+        throw new TenantAccessError(
+          "Consolidated view requires access to all branches",
+          403
+        );
+      }
+    } else {
+      return { mode: "all" };
     }
-    return { mode: "all" };
   }
 
   if (requested) {
-    await assertUserCanAccessBranch(
-      options.organizationId,
-      options.userId,
-      options.role,
-      options.permissions,
-      requested
-    );
-    return { mode: "branch", branchId: requested };
+    const fromCookie = requestSource === "cookie";
+    try {
+      await assertUserCanAccessBranch(
+        options.organizationId,
+        options.userId,
+        options.role,
+        options.permissions,
+        requested
+      );
+      return { mode: "branch", branchId: requested };
+    } catch (error) {
+      if (fromCookie && error instanceof TenantAccessError) {
+        resetCookieAfterStaleSelection = true;
+      } else {
+        throw error;
+      }
+    }
   }
 
   const user = await prisma.user.findUnique({
@@ -154,7 +186,10 @@ export async function resolveBranchScope(options: {
         options.permissions,
         user.lastActiveBranchId
       );
-      return { mode: "branch", branchId: user.lastActiveBranchId };
+      return finalizeScope({
+        mode: "branch",
+        branchId: user.lastActiveBranchId,
+      });
     } catch {
       /* fall through */
     }
@@ -170,7 +205,7 @@ export async function resolveBranchScope(options: {
   if (!fallback) {
     throw new TenantAccessError("No branch is available for your account", 403);
   }
-  return { mode: "branch", branchId: fallback.id };
+  return finalizeScope({ mode: "branch", branchId: fallback.id });
 }
 
 export async function resolveOperationalBranchId(options: {

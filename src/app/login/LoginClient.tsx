@@ -19,6 +19,7 @@ import { useSystemSettings } from "@/hooks/useSystemSettings";
 import { SYSTEM_NAME } from "@/lib/branding";
 import { cn } from "@/lib/utils";
 import { getDefaultTenantRoute } from "@/lib/tenant-navigation";
+import { clearActiveBranchCookieOnClient } from "@/lib/branch-cookie";
 
 const EMAIL_NOT_VERIFIED_ERROR = "EMAIL_NOT_VERIFIED";
 
@@ -73,6 +74,7 @@ export function LoginClient({
           setError("Invalid email or password");
         }
       } else {
+        clearActiveBranchCookieOnClient();
         const session = await getSession();
         if (session?.user?.userKind === "PLATFORM_ADMIN") {
           router.push("/platform");

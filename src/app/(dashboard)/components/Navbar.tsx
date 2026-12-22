@@ -3,7 +3,7 @@
 import { Search, LogOut,Menu,ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { signOut } from "next-auth/react";
+import { signOutClearingBranch } from "@/lib/auth-client";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { SubscriptionEndBanner } from "@/components/subscription/SubscriptionEndBanner";
@@ -62,7 +62,7 @@ export function Navbar() {
           variant="ghost"
           size="icon"
           className="rounded-full text-sidebar-foreground hover:bg-foreground/5 hover:text-sidebar-foreground"
-          onClick={() => signOut()}
+          onClick={() => signOutClearingBranch()}
           title="Sign out"
         >
           <LogOut className="h-5 w-5" />

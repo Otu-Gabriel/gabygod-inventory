@@ -6,6 +6,7 @@ import {
   setUserActiveBranch,
   userSeesAllBranches,
 } from "@/lib/branch";
+import { getActiveBranchCookieOptions } from "@/lib/branch-cookie";
 import { ensureOrganizationBranches } from "@/lib/branch-bootstrap";
 
 export const dynamic = "force-dynamic";
@@ -26,23 +27,33 @@ export async function GET(request: NextRequest) {
       ctx.userPermissions
     );
     const cookieBranch = request.cookies.get(ACTIVE_BRANCH_COOKIE)?.value;
+    const cookieIsValid =
+      (cookieBranch === "all" && canViewConsolidated) ||
+      Boolean(
+        cookieBranch &&
+          cookieBranch !== "all" &&
+          branches.some((b) => b.id === cookieBranch)
+      );
+
     let active: string | null = null;
-    if (cookieBranch === "all" && canViewConsolidated) {
-      active = "all";
-    } else if (
-      cookieBranch &&
-      branches.some((b) => b.id === cookieBranch)
-    ) {
-      active = cookieBranch;
+    if (cookieIsValid && cookieBranch) {
+      active = cookieBranch === "all" ? "all" : cookieBranch;
     } else {
       active = branches[0]?.id ?? null;
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       branches,
       activeBranchId: active,
       canViewConsolidated,
     });
+
+    const staleCookie = Boolean(cookieBranch) && !cookieIsValid;
+    if (staleCookie && active && active !== "all") {
+      response.cookies.set(ACTIVE_BRANCH_COOKIE, active, getActiveBranchCookieOptions());
+    }
+
+    return response;
   } catch (error) {
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
@@ -84,12 +95,11 @@ export async function POST(request: NextRequest) {
     }
 
     const response = NextResponse.json({ activeBranchId: branchId, ok: true });
-    response.cookies.set(ACTIVE_BRANCH_COOKIE, branchId, {
-      httpOnly: false,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-    });
+    response.cookies.set(
+      ACTIVE_BRANCH_COOKIE,
+      branchId,
+      getActiveBranchCookieOptions()
+    );
     return response;
   } catch (error) {
     if (error instanceof TenantAccessError) {

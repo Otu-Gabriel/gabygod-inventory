@@ -3,7 +3,8 @@
 import { Search, LogOut, Menu, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
+import { signOutClearingBranch } from "@/lib/auth-client";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { useSidebar } from "@/app/(dashboard)/components/SidebarContext";
@@ -66,7 +67,7 @@ export function PlatformNavbar() {
           variant="ghost"
           size="icon"
           className="rounded-full text-sidebar-foreground hover:bg-foreground/5 hover:text-sidebar-foreground"
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={() => signOutClearingBranch({ callbackUrl: "/login" })}
           title="Sign out"
         >
           <LogOut className="h-5 w-5" />
