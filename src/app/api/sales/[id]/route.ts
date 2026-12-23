@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import {
   computeLineCOGS,
   getBaseQuantity,
@@ -390,7 +390,9 @@ export async function PUT(
       });
 
       // Log audit
-      const metadata = getRequestMetadata(request);
+      const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx), {
+        branchId: existingSale.branchId,
+      });
       const changes: Record<string, any> = {};
       if (oldStatus !== newStatus) changes.status = { from: oldStatus, to: newStatus };
       if (customerName && customerName !== existingSale.customerName) changes.customerName = { from: existingSale.customerName, to: customerName };
@@ -492,7 +494,9 @@ export async function PUT(
       });
 
       // Log audit
-      const metadata = getRequestMetadata(request);
+      const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx), {
+        branchId: existingSale.branchId,
+      });
       const changes: Record<string, any> = {};
       if (oldStatus !== newStatus) changes.status = { from: oldStatus, to: newStatus };
       await auditLogger.saleUpdated(
@@ -586,7 +590,9 @@ export async function DELETE(
       }
     }
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx), {
+      branchId: sale.branchId ?? branchId,
+    });
     await auditLogger.saleDeleted(
       ctx.userId,
       sale.id,

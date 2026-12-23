@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import { resolveOperationalBranchId } from "@/lib/branch";
 import { syncProductStockFromBranches } from "@/lib/branch-bootstrap";
 
@@ -89,7 +89,7 @@ export async function PATCH(
     });
 
     // Log audit with stock addition details
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     await auditLogger.stockAdded(
       ctx.userId,
       currentProduct.id,

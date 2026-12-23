@@ -9,7 +9,7 @@ import {
   StockTransferError,
 } from "@/lib/stock-transfer";
 import { parsePageLimit } from "@/lib/api-pagination";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -103,7 +103,9 @@ export async function POST(request: NextRequest) {
       note,
     });
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx), {
+      branchId: transfer.fromBranch.id,
+    });
     await auditLogger.stockTransferred(
       ctx.userId,
       transfer.id,

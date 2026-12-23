@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requirePlatformAdmin } from "@/lib/tenant";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata } from "@/lib/audit";
 import { validatePassword } from "@/lib/password-policy";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +57,7 @@ export async function PUT(request: NextRequest) {
       data: { password: hashedPassword },
     });
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request);
     await auditLogger.passwordChanged(ctx.userId, metadata);
 
     return NextResponse.json({ message: "Password updated successfully" });

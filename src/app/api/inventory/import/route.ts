@@ -4,7 +4,7 @@ import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { requireLimit } from "@/lib/entitlements";
 import { Permission, Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import { normalizeVariationsForStorage } from "@/lib/product-variations";
 import {
   validateImportFile,
@@ -133,7 +133,7 @@ export async function POST(request: NextRequest) {
       errors: [] as string[],
     };
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
 
     const parsedRows: ParsedRow[] = data.map((raw, i) => ({
       rowIndex: i + 2,

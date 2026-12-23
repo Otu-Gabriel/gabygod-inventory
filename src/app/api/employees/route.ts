@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Permission } from "@prisma/client";
 import { canViewEmployeeCompensation, hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { requireLimit } from "@/lib/entitlements";
 import { parsePageLimit } from "@/lib/api-pagination";
@@ -121,7 +121,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     await auditLogger.employeeCreated(
       ctx.userId,
       employee.id,

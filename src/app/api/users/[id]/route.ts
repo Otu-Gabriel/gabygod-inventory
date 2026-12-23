@@ -4,7 +4,7 @@ import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission, Role, UserKind } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import bcrypt from "bcryptjs";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import { validatePassword } from "@/lib/password-policy";
 import { validateUserAssignment } from "@/lib/user-assignment-policy";
 import {
@@ -231,7 +231,7 @@ export async function PUT(
     }
 
     // Log audit
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     const changes: Record<string, any> = {};
     if (name && name !== existingUser.name) changes.name = { from: existingUser.name, to: name };
     if (emailChangeRequested && normalizedEmail) {
@@ -339,7 +339,7 @@ export async function DELETE(
     }
 
     // Log audit
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     await auditLogger.userDeleted(
       ctx.userId,
       user.id,

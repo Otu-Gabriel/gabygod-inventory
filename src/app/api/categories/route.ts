@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 
 export const dynamic = 'force-dynamic';
@@ -111,15 +111,12 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     await auditLogger.categoryCreated(
       ctx.userId,
       category.id,
       category.name,
-      {
-        ipAddress: metadata.ipAddress ?? undefined,
-        userAgent: metadata.userAgent ?? undefined,
-      }
+      metadata
     );
 
     return NextResponse.json(category, { status: 201 });

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import {
   cancelPendingEmailChange,
   normalizeEmailAddress,
@@ -189,7 +189,7 @@ export async function PUT(request: NextRequest) {
       },
     });
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     const changes: Record<string, { from: string; to: string }> = {};
     if (nameChanged && oldUser.name !== name) {
       changes.name = { from: oldUser.name, to: name };

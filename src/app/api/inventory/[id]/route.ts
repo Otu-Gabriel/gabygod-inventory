@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import {
   applyCostEditPolicyToVariations,
   redactProductCostFields,
@@ -359,7 +359,7 @@ export async function PUT(
       : product;
 
     // Log audit
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     const changes: Record<string, any> = {};
     if (oldProduct) {
       if (name && name !== oldProduct.name) changes.name = { from: oldProduct.name, to: name };
@@ -440,7 +440,7 @@ export async function DELETE(
     await prisma.product.delete({ where: { id: id } });
 
     // Log audit
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     await auditLogger.productDeleted(
       ctx.userId,
       product.id,

@@ -1,10 +1,40 @@
+import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { AuditAction, AuditEntity } from "@prisma/client";
+import { AuditAction, AuditEntity, Permission, Role } from "@prisma/client";
 import { formatCurrencyWithSettings } from "@/lib/formatting";
+import { resolveBranchScope } from "@/lib/branch";
+
+export type AuditMetadata = {
+  ipAddress?: string;
+  userAgent?: string;
+  branchId?: string | null;
+};
+
+export type TenantAuditContext = {
+  organizationId: string;
+  userId: string;
+  role: Role;
+  permissions: Permission[];
+};
+
+export function tenantAuditContext(ctx: {
+  organizationId: string;
+  userId: string;
+  userRole: Role;
+  userPermissions: Permission[];
+}): TenantAuditContext {
+  return {
+    organizationId: ctx.organizationId,
+    userId: ctx.userId,
+    role: ctx.userRole,
+    permissions: ctx.userPermissions,
+  };
+}
 
 interface AuditLogData {
   userId: string;
   organizationId?: string | null;
+  branchId?: string | null;
   action: AuditAction;
   entity: AuditEntity;
   entityId?: string;
@@ -40,6 +70,7 @@ export async function createAuditLog(data: AuditLogData): Promise<void> {
     await prisma.auditLog.create({
       data: {
         organizationId: organizationId ?? null,
+        branchId: data.branchId ?? null,
         userId: data.userId,
         action: data.action,
         entity: data.entity,
@@ -57,8 +88,37 @@ export async function createAuditLog(data: AuditLogData): Promise<void> {
 }
 
 /**
- * Helper to extract IP and user agent from NextRequest
+ * Resolve branch id for audit from active cookie/query scope.
+ * Consolidated (all) scope stores null; single branch stores that branch id.
  */
+export async function buildAuditMetadata(
+  request: Request | undefined,
+  ctx?: TenantAuditContext,
+  options?: { branchId?: string | null }
+): Promise<AuditMetadata> {
+  const base = request ? getRequestMetadata(request) : {};
+  let branchId = options?.branchId;
+  if (branchId === undefined && ctx && request) {
+    try {
+      const scope = await resolveBranchScope({
+        organizationId: ctx.organizationId,
+        userId: ctx.userId,
+        role: ctx.role,
+        permissions: ctx.permissions,
+        request: request as NextRequest,
+        allowConsolidated: true,
+      });
+      branchId = scope.mode === "branch" ? scope.branchId : null;
+    } catch {
+      branchId = null;
+    }
+  }
+  return {
+    ...base,
+    ...(branchId !== undefined ? { branchId: branchId ?? null } : {}),
+  };
+}
+
 export function getRequestMetadata(request: Request): {
   ipAddress: string | undefined;
   userAgent: string | undefined;
@@ -82,7 +142,7 @@ export const auditLogger = {
     userId: string,
     productId: string,
     productName: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -100,7 +160,7 @@ export const auditLogger = {
     productId: string,
     productName: string,
     changes?: Record<string, any>,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -117,7 +177,7 @@ export const auditLogger = {
     userId: string,
     productId: string,
     productName: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -135,7 +195,7 @@ export const auditLogger = {
     saleId: string,
     saleNumber: string,
     totalAmount: number,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     const formattedAmount = await formatAmountForUser(userId, totalAmount);
     await createAuditLog({
@@ -154,7 +214,7 @@ export const auditLogger = {
     saleId: string,
     saleNumber: string,
     changes?: Record<string, any>,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -171,7 +231,7 @@ export const auditLogger = {
     userId: string,
     saleId: string,
     saleNumber: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -188,7 +248,7 @@ export const auditLogger = {
     userId: string,
     employeeId: string,
     employeeName: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -206,7 +266,7 @@ export const auditLogger = {
     employeeId: string,
     employeeName: string,
     changes?: Record<string, any>,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -223,7 +283,7 @@ export const auditLogger = {
     userId: string,
     employeeId: string,
     employeeName: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -240,7 +300,7 @@ export const auditLogger = {
     userId: string,
     newUserId: string,
     userName: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -258,7 +318,7 @@ export const auditLogger = {
     targetUserId: string,
     userName: string,
     changes?: Record<string, any>,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -275,7 +335,7 @@ export const auditLogger = {
     userId: string,
     targetUserId: string,
     userName: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -292,7 +352,7 @@ export const auditLogger = {
     userId: string,
     categoryId: string,
     categoryName: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -310,7 +370,7 @@ export const auditLogger = {
     categoryId: string,
     categoryName: string,
     changes?: Record<string, any>,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -327,7 +387,7 @@ export const auditLogger = {
     userId: string,
     categoryId: string,
     categoryName: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -344,7 +404,7 @@ export const auditLogger = {
     userId: string,
     brandId: string,
     brandName: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -362,7 +422,7 @@ export const auditLogger = {
     brandId: string,
     brandName: string,
     changes?: Record<string, any>,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -379,7 +439,7 @@ export const auditLogger = {
     userId: string,
     brandId: string,
     brandName: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -395,7 +455,7 @@ export const auditLogger = {
   async profileUpdated(
     userId: string,
     changes?: Record<string, any>,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -410,7 +470,7 @@ export const auditLogger = {
 
   async passwordChanged(
     userId: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -428,7 +488,7 @@ export const auditLogger = {
     userName: string,
     oldPermissions: string[],
     newPermissions: string[],
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -460,7 +520,7 @@ export const auditLogger = {
     paymentId: string,
     installmentPlanId: string,
     amount: number,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     const formattedAmount = await formatAmountForUser(userId, amount);
     await createAuditLog({
@@ -484,7 +544,7 @@ export const auditLogger = {
       newStock: number;
       notes?: string | null;
     },
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -519,7 +579,7 @@ export const auditLogger = {
       toBranchName: string;
       note?: string | null;
     },
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -568,7 +628,7 @@ export const auditLogger = {
     userId: string,
     customerId: string,
     customerName: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -586,7 +646,7 @@ export const auditLogger = {
     customerId: string,
     customerName: string,
     changes?: Record<string, any>,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -603,7 +663,7 @@ export const auditLogger = {
     userId: string,
     customerId: string,
     customerName: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     await createAuditLog({
       userId,
@@ -621,7 +681,7 @@ export const auditLogger = {
     expenseId: string,
     amount: number,
     category: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     const formattedAmount = await formatAmountForUser(userId, amount);
     await createAuditLog({
@@ -641,7 +701,7 @@ export const auditLogger = {
     amount: number,
     category: string,
     changes?: Record<string, unknown>,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     const formattedAmount = await formatAmountForUser(userId, amount);
     await createAuditLog({
@@ -660,7 +720,7 @@ export const auditLogger = {
     expenseId: string,
     amount: number,
     category: string,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: AuditMetadata
   ) {
     const formattedAmount = await formatAmountForUser(userId, amount);
     await createAuditLog({

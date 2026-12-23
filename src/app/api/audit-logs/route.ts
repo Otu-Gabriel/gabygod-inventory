@@ -4,13 +4,14 @@ import { Permission, AuditAction, AuditEntity, UserKind } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { requireLimit } from "@/lib/entitlements";
+import { resolveBranchScope } from "@/lib/branch";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_AUDIT_LOGS)
     ) {
@@ -34,7 +35,22 @@ export async function GET(request: NextRequest) {
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
 
+    const branchScope = await resolveBranchScope({
+      organizationId: ctx.organizationId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+      allowConsolidated: true,
+    });
+    const reportBranchId =
+      branchScope.mode === "branch" ? branchScope.branchId : null;
+
     const where: any = { organizationId: ctx.organizationId };
+
+    if (reportBranchId) {
+      where.branchId = reportBranchId;
+    }
 
     if (action) {
       where.action = action;

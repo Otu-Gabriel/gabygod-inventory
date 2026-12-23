@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { Permission, Role, UserKind } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import bcrypt from "bcryptjs";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import { validatePassword } from "@/lib/password-policy";
 import { validateUserAssignment } from "@/lib/user-assignment-policy";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
@@ -227,7 +227,7 @@ export async function POST(request: NextRequest) {
       await replaceUserBranchAccess(ctx.organizationId, user.id, branchIds);
     }
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     await auditLogger.userCreated(
       ctx.userId,
       user.id,

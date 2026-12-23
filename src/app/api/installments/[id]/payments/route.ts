@@ -3,7 +3,7 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import { roundMoney, installmentDue } from "@/lib/utils";
 import {
   isSalePaymentMethod,
@@ -121,6 +121,7 @@ export async function POST(
     const plan = await prisma.installmentPlan.findFirst({
       where: { id, sale: { organizationId: orgId } },
       include: {
+        sale: { select: { branchId: true } },
         payments: {
           orderBy: { installmentNumber: "asc" },
         },
@@ -250,7 +251,9 @@ export async function POST(
       return updatedPayments;
     });
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx), {
+      branchId: plan.sale.branchId,
+    });
     await auditLogger.paymentRecorded(
       ctx.userId,
       id,

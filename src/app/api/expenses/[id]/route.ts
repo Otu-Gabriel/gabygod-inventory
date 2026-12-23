@@ -3,7 +3,7 @@ import { Permission } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import {
   MAX_EXPENSE_NOTES_LENGTH,
   normalizeExpenseCategory,
@@ -102,7 +102,9 @@ export async function PUT(
       },
     });
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx), {
+      branchId: expense.branchId,
+    });
     await auditLogger.expenseUpdated(
       ctx.userId,
       expense.id,
@@ -115,10 +117,7 @@ export async function PUT(
         notes: expense.notes,
         paymentMethod: expense.paymentMethod,
       },
-      {
-        ipAddress: metadata.ipAddress ?? undefined,
-        userAgent: metadata.userAgent ?? undefined,
-      }
+      metadata
     );
 
     return NextResponse.json(expense);
@@ -157,16 +156,15 @@ export async function DELETE(
 
     await prisma.expense.delete({ where: { id } });
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx), {
+      branchId: existing.branchId,
+    });
     await auditLogger.expenseDeleted(
       ctx.userId,
       existing.id,
       existing.amount,
       existing.category,
-      {
-        ipAddress: metadata.ipAddress ?? undefined,
-        userAgent: metadata.userAgent ?? undefined,
-      }
+      metadata
     );
 
     return NextResponse.json({ message: "Expense deleted successfully" });

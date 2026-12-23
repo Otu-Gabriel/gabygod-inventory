@@ -3,7 +3,7 @@ import { Prisma, Permission } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import { parsePageLimit } from "@/lib/api-pagination";
 import { parseReportDateRange } from "@/lib/report-snapshot";
 import {
@@ -188,16 +188,15 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx), {
+      branchId: expense.branchId,
+    });
     await auditLogger.expenseCreated(
       ctx.userId,
       expense.id,
       expense.amount,
       expense.category,
-      {
-        ipAddress: metadata.ipAddress ?? undefined,
-        userAgent: metadata.userAgent ?? undefined,
-      }
+      metadata
     );
 
     return NextResponse.json(expense, { status: 201 });

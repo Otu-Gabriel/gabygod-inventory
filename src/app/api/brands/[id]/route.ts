@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -135,11 +135,7 @@ export async function PUT(
     });
 
     // Log audit
-    const rawMetadata = getRequestMetadata(request);
-    const metadata = {
-      ipAddress: rawMetadata.ipAddress ?? undefined,
-      userAgent: rawMetadata.userAgent ?? undefined,
-    };
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     const changes: Record<string, any> = {};
     if (oldBrand) {
       if (name && String(name).trim() !== oldBrand.name)
@@ -199,11 +195,7 @@ export async function DELETE(
     });
 
     // Log audit
-    const rawMetadata = getRequestMetadata(request);
-    const metadata = {
-      ipAddress: rawMetadata.ipAddress ?? undefined,
-      userAgent: rawMetadata.userAgent ?? undefined,
-    };
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     await auditLogger.brandDeleted(
       ctx.userId,
       brand.id,

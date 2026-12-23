@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { canViewEmployeeCompensation, hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -120,7 +120,7 @@ export async function PUT(
     });
 
     // Log audit
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     const changes: Record<string, any> = {};
     if (oldEmployee) {
       if (name && name !== oldEmployee.name) changes.name = { from: oldEmployee.name, to: name };
@@ -175,7 +175,7 @@ export async function DELETE(
     });
 
     // Log audit
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     await auditLogger.employeeDeleted(
       ctx.userId,
       employee.id,

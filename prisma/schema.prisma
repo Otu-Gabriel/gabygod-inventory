@@ -298,6 +298,7 @@ model Branch {
   inventorySnapshots InventorySnapshot[]
   stockTransfersFrom StockTransfer[] @relation("StockTransferFrom")
   stockTransfersTo   StockTransfer[] @relation("StockTransferTo")
+  auditLogs          AuditLog[]
 
   @@unique([organizationId, name])
   @@index([organizationId])
@@ -672,6 +673,8 @@ model AuditLog {
   id             String       @id @default(cuid())
   organizationId String?
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branchId       String?
+  branch         Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
   userId         String
   user           User         @relation(fields: [userId], references: [id])
   action         AuditAction
@@ -685,6 +688,7 @@ model AuditLog {
 
   @@index([organizationId])
   @@index([organizationId, createdAt])
+  @@index([organizationId, branchId, createdAt])
   @@index([userId])
   @@index([action])
   @@index([entity])

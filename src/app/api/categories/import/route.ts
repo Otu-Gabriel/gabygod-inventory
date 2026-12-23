@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import {
   validateImportFile,
   validateImportRowCount,
@@ -62,11 +62,7 @@ export async function POST(request: NextRequest) {
       errors: [] as string[],
     };
 
-    const rawMetadata = getRequestMetadata(request);
-    const metadata = {
-      ipAddress: rawMetadata.ipAddress ?? undefined,
-      userAgent: rawMetadata.userAgent ?? undefined,
-    };
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
 
     for (let i = 0; i < data.length; i++) {
       const row = data[i];

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,10 @@ import {
 } from "@/lib/dashboard-card";
 import { useCurrency } from "@/hooks/useCurrency";
 import { formatAuditDescription } from "@/lib/audit-display";
+import { appendActiveBranchId } from "@/lib/branch-fetch-params";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
+import { useBranchScope } from "@/hooks/useBranchScope";
+import type { BranchScope } from "@/lib/branch-scope";
 
 const AUDIT_LOG_COLUMN_LABELS = [
   "Timestamp",
@@ -105,10 +109,31 @@ interface Pagination {
   totalPages: number;
 }
 
-export function HistoryPageClient() {
+export function HistoryPageClient({
+  branchScope,
+  initialActiveBranchId = "",
+}: {
+  branchScope?: BranchScope;
+  initialActiveBranchId?: string;
+}) {
   const formatCurrency = useCurrency();
+  const resolvedBranchScope = useMemo(
+    () =>
+      branchScope ?? {
+        mode: "branch" as const,
+        branchId: initialActiveBranchId,
+      },
+    [branchScope, initialActiveBranchId]
+  );
+  const scope = useBranchScope({
+    branchScope: resolvedBranchScope,
+    activeBranchId: initialActiveBranchId,
+  });
+  const branchId = scope.activeBranchId;
+
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const isFirstFetch = useRef(true);
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
     limit: 20,
@@ -118,6 +143,7 @@ export function HistoryPageClient() {
 
   // Filters
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [actionFilter, setActionFilter] = useState<string>("all");
   const [entityFilter, setEntityFilter] = useState<string>("all");
   const [userFilter, setUserFilter] = useState<string>("all");
@@ -130,7 +156,13 @@ export function HistoryPageClient() {
   useEffect(() => {
     const loadUsers = async () => {
       try {
-        const response = await fetch("/api/audit-logs?includeUsers=1&page=1&limit=1");
+        const params = new URLSearchParams({
+          includeUsers: "1",
+          page: "1",
+          limit: "1",
+        });
+        appendActiveBranchId(params, branchId);
+        const response = await fetch(`/api/audit-logs?${params.toString()}`);
         if (!response.ok) return;
         const data = await response.json();
         if (Array.isArray(data.users)) {
@@ -140,48 +172,72 @@ export function HistoryPageClient() {
         console.error("Error fetching history users:", error);
       }
     };
+    if (!branchId) return;
     void loadUsers();
-  }, []);
+  }, [branchId]);
 
-  const fetchAuditLogs = async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        page: pagination.page.toString(),
-        limit: pagination.limit.toString(),
-      });
-
-      if (search) params.append("search", search);
-      if (actionFilter !== "all") params.append("action", actionFilter);
-      if (entityFilter !== "all") params.append("entity", entityFilter);
-      if (userFilter !== "all") params.append("userId", userFilter);
-      if (startDate) params.append("startDate", startDate);
-      if (endDate) params.append("endDate", endDate);
-
-      const response = await fetch(`/api/audit-logs?${params.toString()}`);
-      if (response.ok) {
-        const data = await response.json();
-        setAuditLogs(data.auditLogs);
-        setPagination(data.pagination);
+  const fetchAuditLogs = useCallback(
+    async (options?: { useCookieOnly?: boolean }) => {
+      if (!branchId) return;
+      if (isFirstFetch.current) {
+        setLoading(true);
       }
-    } catch (error) {
-      console.error("Error fetching audit logs:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+      try {
+        const params = new URLSearchParams({
+          page: pagination.page.toString(),
+          limit: pagination.limit.toString(),
+        });
+
+        if (appliedSearch) params.append("search", appliedSearch);
+        if (actionFilter !== "all") params.append("action", actionFilter);
+        if (entityFilter !== "all") params.append("entity", entityFilter);
+        if (userFilter !== "all") params.append("userId", userFilter);
+        if (startDate) params.append("startDate", startDate);
+        if (endDate) params.append("endDate", endDate);
+
+        appendActiveBranchId(params, branchId, options);
+
+        const response = await fetch(`/api/audit-logs?${params.toString()}`);
+        if (response.ok) {
+          const data = await response.json();
+          setAuditLogs(data.auditLogs);
+          setPagination(data.pagination);
+        }
+      } catch (error) {
+        console.error("Error fetching audit logs:", error);
+      } finally {
+        setLoading(false);
+        isFirstFetch.current = false;
+      }
+    },
+    [
+      branchId,
+      pagination.page,
+      pagination.limit,
+      appliedSearch,
+      actionFilter,
+      entityFilter,
+      userFilter,
+      startDate,
+      endDate,
+    ]
+  );
 
   useEffect(() => {
-    fetchAuditLogs();
-  }, [pagination.page, pagination.limit, actionFilter, entityFilter, userFilter, startDate, endDate]);
+    if (!branchId) return;
+    void fetchAuditLogs();
+  }, [branchId, fetchAuditLogs]);
+
+  useActiveBranchChangedRefetch(fetchAuditLogs);
 
   const handleSearch = () => {
+    setAppliedSearch(search);
     setPagination((prev) => ({ ...prev, page: 1 }));
-    fetchAuditLogs();
   };
 
   const clearFilters = () => {
     setSearch("");
+    setAppliedSearch("");
     setActionFilter("all");
     setEntityFilter("all");
     setUserFilter("all");
@@ -246,6 +302,15 @@ export function HistoryPageClient() {
           Comprehensive audit log of all system activities
         </p>
       </div>
+
+      {scope.branchScope.mode === "all" ? (
+        <p className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+          <strong className="font-medium text-foreground">Consolidated view</strong>
+          {" — "}
+          Activity includes all branches. Older entries without a branch tag appear here
+          only.
+        </p>
+      ) : null}
 
       <Card className={dashboardSectionCardClass}>
         <CardContent className="space-y-4 p-4 sm:p-6">

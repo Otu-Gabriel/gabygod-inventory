@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import {
   AccountDeletionError,
   assertDeleteConfirmation,
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
     assertDeleteConfirmation(confirmation);
     const user = await verifyUserPassword(ctx.userId, password);
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     await auditLogger.userDeleted(
       ctx.userId,
       user.id,

@@ -3,7 +3,7 @@ import {
   resetPasswordWithToken,
   validatePasswordResetToken,
 } from "@/lib/password-reset";
-import { getRequestMetadata } from "@/lib/audit";
+import { buildAuditMetadata } from "@/lib/audit";
 import { enforceRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request);
     const result = await resetPasswordWithToken(token, password, metadata);
 
     if (!result.success) {

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission, Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import { toUserFacingError } from "@/lib/api-errors";
 
 export const dynamic = 'force-dynamic';
@@ -162,11 +162,7 @@ export async function POST(request: NextRequest) {
     });
 
     // Log audit
-    const rawMetadata = getRequestMetadata(request);
-    const metadata = {
-      ipAddress: rawMetadata.ipAddress ?? undefined,
-      userAgent: rawMetadata.userAgent ?? undefined,
-    };
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     await auditLogger.brandCreated(
       ctx.userId,
       brand.id,

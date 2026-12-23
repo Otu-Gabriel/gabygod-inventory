@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -196,16 +196,13 @@ export async function PUT(
     });
 
     // Log audit
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     await auditLogger.customerUpdated(
       ctx.userId,
       customer.id,
       customer.name,
       body,
-      {
-        ipAddress: metadata.ipAddress ?? undefined,
-        userAgent: metadata.userAgent ?? undefined,
-      }
+      metadata
     );
 
     return NextResponse.json(customer);
@@ -264,15 +261,12 @@ export async function DELETE(
     });
 
     // Log audit
-    const metadata = getRequestMetadata(request);
+    const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
     await auditLogger.customerDeleted(
       ctx.userId,
       customer.id,
       customer.name,
-      {
-        ipAddress: metadata.ipAddress ?? undefined,
-        userAgent: metadata.userAgent ?? undefined,
-      }
+      metadata
     );
 
     return NextResponse.json({ message: "Customer deleted successfully" });

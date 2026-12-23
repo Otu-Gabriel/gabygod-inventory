@@ -4,6 +4,10 @@ import { authOptions } from "@/lib/auth";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import {
+  branchScopeToActiveId,
+  resolveServerBranchScope,
+} from "@/lib/branch-server";
 
 export default async function HistoryPage() {
   const session = await getServerSession(authOptions);
@@ -15,6 +19,13 @@ export default async function HistoryPage() {
     redirect("/");
   }
 
-  return <HistoryPageClient />;
+  const branchScope = await resolveServerBranchScope(session);
+
+  return (
+    <HistoryPageClient
+      branchScope={branchScope}
+      initialActiveBranchId={branchScopeToActiveId(branchScope)}
+    />
+  );
 }
 

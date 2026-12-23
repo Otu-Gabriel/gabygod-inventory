@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
-import { auditLogger, getRequestMetadata } from "@/lib/audit";
+import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import {
   computeLineCOGS,
   getBaseQuantity,
@@ -380,7 +380,7 @@ export async function POST(request: NextRequest) {
           customerIdToUse = newCustomer.id;
 
           // Log audit for customer creation
-          const metadata = getRequestMetadata(request);
+          const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx));
           try {
             await auditLogger.customerCreated(
               ctx.userId,
@@ -720,7 +720,9 @@ export async function POST(request: NextRequest) {
         );
 
         // Log audit
-        const metadata = getRequestMetadata(request);
+        const metadata = await buildAuditMetadata(request, tenantAuditContext(ctx), {
+          branchId: sale.branchId,
+        });
         await auditLogger.saleCreated(
           ctx.userId,
           sale.id,
