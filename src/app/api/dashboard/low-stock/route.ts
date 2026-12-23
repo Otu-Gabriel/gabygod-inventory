@@ -41,17 +41,16 @@ export async function GET(request: NextRequest) {
     );
     const skip = (page - 1) * limit;
 
-    const countResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
+    const [countResult, rows] = await Promise.all([
+      prisma.$queryRaw<Array<{ count: bigint }>>`
       SELECT COUNT(*)::bigint AS count
       FROM "BranchProduct" bp
       INNER JOIN "Product" p ON p.id = bp."productId"
       WHERE p."organizationId" = ${orgId}
         ${branchFilter}
         AND bp.stock <= bp."minStock"
-    `;
-    const total = Number(countResult[0]?.count ?? 0);
-
-    const rows = await prisma.$queryRaw<
+    `,
+      prisma.$queryRaw<
       Array<{
         id: string;
         name: string;
@@ -69,7 +68,9 @@ export async function GET(request: NextRequest) {
         AND bp.stock <= bp."minStock"
       ORDER BY bp.stock ASC, p.name ASC
       LIMIT ${limit} OFFSET ${skip}
-    `;
+    `,
+    ]);
+    const total = Number(countResult[0]?.count ?? 0);
 
     const products = rows.map((p) => ({
       id: p.id,

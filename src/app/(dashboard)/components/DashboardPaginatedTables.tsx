@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBranchScope } from "@/hooks/useBranchScope";
 import { appendActiveBranchId } from "@/lib/branch-fetch-params";
 import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
@@ -34,6 +34,53 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
 import { formatExpenseCategoryLabel } from "@/lib/expenses";
 import { formatPaymentMethodLabel } from "@/lib/sale-payments";
+
+const NARROW_MAX = "(max-width: 767px)";
+
+/** On a phone, wait until the card is near the viewport before fetching. */
+function useFetchWhenNear(active: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!active) return;
+    const media = window.matchMedia(NARROW_MAX);
+    if (!media.matches) {
+      setReady(true);
+      return;
+    }
+
+    const node = ref.current;
+    if (!node) return;
+
+    let settled = false;
+    const enable = () => {
+      if (settled) return;
+      settled = true;
+      setReady(true);
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) enable();
+      },
+      { rootMargin: "240px 0px" }
+    );
+    observer.observe(node);
+
+    const onMedia = () => {
+      if (!media.matches) enable();
+    };
+    media.addEventListener("change", onMedia);
+
+    return () => {
+      observer.disconnect();
+      media.removeEventListener("change", onMedia);
+    };
+  }, [active]);
+
+  return { ref, ready: active && ready };
+}
 
 const TX_COLUMN_LABELS = ["Sale", "Customer", "Time", "Amount"];
 const STOCK_COLUMN_LABELS = ["Product", "SKU", "Stock", "Min"];
@@ -90,6 +137,8 @@ export function DashboardPaginatedTables({
     session?.user?.permissions &&
       hasPermission(session.user.permissions, Permission.VIEW_EXPENSES)
   );
+  const lowStockPanel = useFetchWhenNear(true);
+  const expensePanel = useFetchWhenNear(canSeeExpenses);
 
   const [txPage, setTxPage] = useState(1);
   const [txPageSize, setTxPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
@@ -190,20 +239,28 @@ export function DashboardPaginatedTables({
   }, [fetchTransactions]);
 
   useEffect(() => {
+    if (!lowStockPanel.ready) return;
     void fetchLowStock();
-  }, [fetchLowStock]);
+  }, [lowStockPanel.ready, fetchLowStock]);
 
   useEffect(() => {
+    if (!expensePanel.ready) return;
     void fetchExpenses();
-  }, [fetchExpenses]);
+  }, [expensePanel.ready, fetchExpenses]);
 
   const refetchAll = useCallback(
     (options: { useCookieOnly: true }) => {
       void fetchTransactions(options);
-      void fetchLowStock(options);
-      void fetchExpenses(options);
+      if (lowStockPanel.ready) void fetchLowStock(options);
+      if (expensePanel.ready) void fetchExpenses(options);
     },
-    [fetchTransactions, fetchLowStock, fetchExpenses]
+    [
+      fetchTransactions,
+      fetchLowStock,
+      fetchExpenses,
+      lowStockPanel.ready,
+      expensePanel.ready,
+    ]
   );
 
   useActiveBranchChangedRefetch(refetchAll);
@@ -311,6 +368,7 @@ export function DashboardPaginatedTables({
         </CardContent>
       </Card>
 
+      <div ref={lowStockPanel.ref} className="min-w-0">
       <Card className={dashboardSectionCardClass}>
         <CardHeader className={dashboardSectionCardHeaderClass}>
           <CardTitle className={dashboardSectionCardTitleClass}>
@@ -397,8 +455,10 @@ export function DashboardPaginatedTables({
           </div>
         </CardContent>
       </Card>
+      </div>
 
       {canSeeExpenses ? (
+        <div ref={expensePanel.ref} className="min-w-0">
         <Card className={dashboardSectionCardClass}>
           <CardHeader className={dashboardSectionCardHeaderClass}>
             <CardTitle className={dashboardSectionCardTitleClass}>
@@ -493,6 +553,7 @@ export function DashboardPaginatedTables({
             </div>
           </CardContent>
         </Card>
+        </div>
       ) : null}
     </div>
   );

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import type { Session } from "next-auth";
 import { ACTIVE_BRANCH_COOKIE, resolveBranchScope } from "./branch";
@@ -14,7 +15,7 @@ export async function getPreferredBranchIdFromCookies(): Promise<string | null> 
   return store.get(ACTIVE_BRANCH_COOKIE)?.value ?? null;
 }
 
-export async function resolveServerBranchScope(
+export const resolveServerBranchScope = cache(async function resolveServerBranchScope(
   session: Session
 ): Promise<BranchScope> {
   if (!session.user.organizationId) {
@@ -29,7 +30,7 @@ export async function resolveServerBranchScope(
     preferredBranchId: preferred,
     allowConsolidated: true,
   });
-}
+});
 
 /** Branch filter for dashboard/reports queries; null = all branches (consolidated). */
 export async function resolveDashboardReportBranchId(
