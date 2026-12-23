@@ -133,8 +133,8 @@ export async function DashboardKpiSection({
     await Promise.all([
       canSeeProfit
         ? Promise.all([
-            getDayGrossProfit(organizationId, todayStart, todayEnd, branchId),
-            getDayGrossProfit(
+            cachedGetDayGrossProfit(organizationId, todayStart, todayEnd, branchId),
+            cachedGetDayGrossProfit(
               organizationId,
               yesterdayStart,
               yesterdayEnd,
@@ -148,12 +148,12 @@ export async function DashboardKpiSection({
         : Promise.resolve(undefined),
       canSeeNet
         ? Promise.all([
-            getPeriodExpenseTotal(
+            cachedGetPeriodExpenseTotal(
               organizationId,
               { start: todayStart, end: todayEnd },
               branchId
             ),
-            getPeriodExpenseTotal(
+            cachedGetPeriodExpenseTotal(
               organizationId,
               { start: yesterdayStart, end: yesterdayEnd },
               branchId
@@ -164,9 +164,9 @@ export async function DashboardKpiSection({
             change: percentChange(todayTotal, yesterdayTotal),
           }))
         : Promise.resolve(undefined),
-      getTodayPaymentMix(organizationId, todayStart, todayEnd, branchId),
+      cachedGetTodayPaymentMix(organizationId, todayStart, todayEnd, branchId),
       canSeeInstallmentCash
-        ? getInstallmentCashReceived(
+        ? cachedGetInstallmentCashReceived(
             organizationId,
             todayStart,
             todayEnd,
@@ -174,7 +174,7 @@ export async function DashboardKpiSection({
           )
         : Promise.resolve(null),
       canSeeExpenses
-        ? getPeriodExpenseMix(
+        ? cachedGetPeriodExpenseMix(
             organizationId,
             { start: todayStart, end: todayEnd },
             branchId
@@ -322,5 +322,30 @@ const cachedGetSalesOverview = unstable_cache(getSalesOverview, ["sales-overview
 const cachedGetTopProductsSoldToday = unstable_cache(
   getTopProductsSoldToday,
   ["top-products-today"],
+  { revalidate: 30 }
+);
+const cachedGetDayGrossProfit = unstable_cache(
+  getDayGrossProfit,
+  ["day-gross-profit"],
+  { revalidate: 30 }
+);
+const cachedGetPeriodExpenseTotal = unstable_cache(
+  getPeriodExpenseTotal,
+  ["period-expense-total"],
+  { revalidate: 30 }
+);
+const cachedGetTodayPaymentMix = unstable_cache(
+  getTodayPaymentMix,
+  ["today-payment-mix"],
+  { revalidate: 30 }
+);
+const cachedGetInstallmentCashReceived = unstable_cache(
+  getInstallmentCashReceived,
+  ["installment-cash-received"],
+  { revalidate: 30 }
+);
+const cachedGetPeriodExpenseMix = unstable_cache(
+  getPeriodExpenseMix,
+  ["period-expense-mix"],
   { revalidate: 30 }
 );
