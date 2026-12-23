@@ -2,12 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import {
   ACTIVE_BRANCH_COOKIE,
+  assertUserCanAccessBranch,
   listAccessibleBranches,
-  setUserActiveBranch,
   userSeesAllBranches,
 } from "@/lib/branch";
 import { getActiveBranchCookieOptions } from "@/lib/branch-cookie";
-import { ensureOrganizationBranches } from "@/lib/branch-bootstrap";
+import {
+  getCachedBranches,
+  CACHE_TAGS,
+} from "@/lib/cache";
+import { revalidateTag } from "next/cache";
+import { Permission } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,13 +20,20 @@ export const runtime = "nodejs";
 export async function GET(request: NextRequest) {
   try {
     const ctx = await requireTenantSession({ request });
-    await ensureOrganizationBranches(ctx.organizationId);
-    const branches = await listAccessibleBranches(
-      ctx.organizationId,
+    const orgId = ctx.organizationId;
+
+    // Cached branch list — no per-request backfill on the read path.
+    const branches = await getCachedBranches(
+      orgId,
       ctx.userId,
       ctx.userRole,
-      ctx.userPermissions
+      ctx.userPermissions,
+      Boolean(
+        ctx.userPermissions.includes(Permission.FULL_ACCESS) ||
+          ctx.userPermissions.includes(Permission.MANAGE_BRANCHES)
+      )
     );
+
     const canViewConsolidated = userSeesAllBranches(
       ctx.userRole,
       ctx.userPermissions
@@ -85,7 +97,7 @@ export async function POST(request: NextRequest) {
         );
       }
     } else {
-      await setUserActiveBranch(
+      await assertUserCanAccessBranch(
         ctx.organizationId,
         ctx.userId,
         ctx.userRole,
@@ -100,6 +112,10 @@ export async function POST(request: NextRequest) {
       branchId,
       getActiveBranchCookieOptions()
     );
+
+    // Invalidate cached branches so the next read reflects the switch.
+    revalidateTag(CACHE_TAGS.ORG_BRANCHES);
+
     return response;
   } catch (error) {
     if (error instanceof TenantAccessError) {

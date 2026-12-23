@@ -2,7 +2,6 @@ import type { NextRequest } from "next/server";
 import { Permission, Role } from "@prisma/client";
 import { hasPermission } from "./permissions";
 import { prisma } from "./prisma";
-import { ensureOrganizationBranches } from "./branch-bootstrap";
 import { setActiveBranchCookieOnServer } from "./branch-cookie";
 import { TenantAccessError } from "./tenant";
 
@@ -34,8 +33,6 @@ export async function listAccessibleBranches(
   role: Role,
   permissions: Permission[]
 ) {
-  await ensureOrganizationBranches(organizationId);
-
   if (userSeesAllBranches(role, permissions)) {
     return prisma.branch.findMany({
       where: { organizationId, isActive: true },
