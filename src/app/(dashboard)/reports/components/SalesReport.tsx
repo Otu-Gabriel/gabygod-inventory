@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -49,7 +50,6 @@ interface SalesReportProps {
   startDate: string;
   endDate: string;
   branchId?: string;
-  initialData?: unknown;
 }
 
 // Tooltip styles that work in light and dark mode (Recharts injects defaults that hide text in dark mode)
@@ -102,40 +102,41 @@ export function SalesReport({
   startDate,
   endDate,
   branchId,
-  initialData,
 }: SalesReportProps) {
   const formatCurrency = useCurrency();
-  const [data, setData] = useState<any>(initialData ?? null);
-  const [loading, setLoading] = useState(!initialData);
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const skipSeededFetch = useRef(Boolean(initialData));
+
+  const fetchData = useCallback(
+    async (options?: { useCookieOnly?: boolean }) => {
+      if (!branchId) return;
+      setLoading(true);
+      setError(null);
+      const result = await fetchReportData(
+        "sales",
+        startDate,
+        endDate,
+        branchId,
+        options
+      );
+      if (result.ok) {
+        setData(result.data);
+      } else {
+        setData(null);
+        setError(result.error);
+      }
+      setLoading(false);
+    },
+    [startDate, endDate, branchId]
+  );
 
   useEffect(() => {
-    if (skipSeededFetch.current) {
-      skipSeededFetch.current = false;
-      return;
-    }
-    fetchData();
-  }, [startDate, endDate, branchId]);
-
-  const fetchData = async () => {
     if (!branchId) return;
-    setLoading(true);
-    setError(null);
-    const result = await fetchReportData(
-      "sales",
-      startDate,
-      endDate,
-      branchId
-    );
-    if (result.ok) {
-      setData(result.data);
-    } else {
-      setData(null);
-      setError(result.error);
-    }
-    setLoading(false);
-  };
+    void fetchData();
+  }, [startDate, endDate, branchId, fetchData]);
+
+  useActiveBranchChangedRefetch(fetchData);
 
   if (loading) {
     return (

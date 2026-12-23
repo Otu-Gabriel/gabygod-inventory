@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,25 +22,23 @@ import { useBranchScope } from "@/hooks/useBranchScope";
 import type { BranchScope } from "@/lib/branch-scope";
 
 export function InstallmentsPageClient({
-  initialPlans,
-  initialStatistics,
   branchScope,
   initialActiveBranchId = "",
 }: {
-  initialPlans?: {
-    plans: unknown[];
-    pagination?: {
-      total?: number;
-      totalPages?: number;
-    };
-  } | null;
-  initialStatistics?: Record<string, unknown> | null;
   branchScope?: BranchScope;
   initialActiveBranchId?: string;
 } = {}) {
   const statisticsCardsRef = useRef<InstallmentStatisticsCardsRef>(null);
+  const resolvedBranchScope = useMemo(
+    () =>
+      branchScope ?? {
+        mode: "branch" as const,
+        branchId: initialActiveBranchId,
+      },
+    [branchScope, initialActiveBranchId]
+  );
   const scope = useBranchScope({
-    branchScope: branchScope ?? { mode: "branch", branchId: initialActiveBranchId },
+    branchScope: resolvedBranchScope,
     activeBranchId: initialActiveBranchId,
   });
   const [search, setSearch] = useState("");
@@ -88,7 +86,6 @@ export function InstallmentsPageClient({
       <InstallmentStatisticsCards
         ref={statisticsCardsRef}
         branchId={scope.activeBranchId}
-        initialStatistics={initialStatistics as never}
       />
 
       <CollapsibleFilterPanel activeCount={activeFilterCount}>
@@ -139,8 +136,6 @@ export function InstallmentsPageClient({
         branchId={scope.activeBranchId}
         consolidatedView={scope.branchScope.mode === "all"}
         onDataChanged={() => statisticsCardsRef.current?.refresh()}
-        initialData={initialPlans as never}
-        initialActiveBranchId={initialActiveBranchId}
       />
     </div>
   );

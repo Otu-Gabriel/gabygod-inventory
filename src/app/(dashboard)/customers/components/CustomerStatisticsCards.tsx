@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, type ReactNode } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCurrency } from "@/hooks/useCurrency";
 import { Users, UserPlus, TrendingUp, CreditCard, type LucideIcon } from "lucide-react";
@@ -15,6 +15,8 @@ import {
   dashboardKpiGridClass,
 } from "@/lib/dashboard-card";
 import { StatCardsSkeleton } from "@/components/ui/table-skeletons";
+import { appendActiveBranchId } from "@/lib/branch-fetch-params";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
 
 interface Statistics {
   totalCustomers: number;
@@ -29,28 +31,39 @@ interface Statistics {
   customersWithPendingPayments: number;
 }
 
-export function CustomerStatisticsCards() {
+export function CustomerStatisticsCards({ branchId = "" }: { branchId?: string }) {
   const formatCurrency = useCurrency();
   const [stats, setStats] = useState<Statistics | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchStatistics();
-  }, []);
-
-  const fetchStatistics = async () => {
-    try {
-      const response = await fetch("/api/customers/statistics");
-      if (response.ok) {
-        const data = await response.json();
-        setStats(data);
+  const fetchStatistics = useCallback(
+    async (options?: { useCookieOnly?: boolean }) => {
+      if (!branchId) return;
+      try {
+        setLoading(true);
+        const params = new URLSearchParams();
+        appendActiveBranchId(params, branchId, options);
+        const response = await fetch(
+          `/api/customers/statistics?${params.toString()}`
+        );
+        if (response.ok) {
+          setStats(await response.json());
+        }
+      } catch (error) {
+        console.error("Error fetching customer statistics:", error);
+      } finally {
+        setLoading(false);
       }
-    } catch (error) {
-      console.error("Error fetching customer statistics:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    [branchId]
+  );
+
+  useEffect(() => {
+    if (!branchId) return;
+    void fetchStatistics();
+  }, [branchId, fetchStatistics]);
+
+  useActiveBranchChangedRefetch(fetchStatistics);
 
   if (loading) {
     return <StatCardsSkeleton count={4} />;
@@ -167,11 +180,3 @@ export function CustomerStatisticsCards() {
     </div>
   );
 }
-
-
-
-
-
-
-
-

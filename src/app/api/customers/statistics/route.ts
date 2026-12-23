@@ -3,13 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
+import { resolveBranchScope } from "@/lib/branch";
 
-export const dynamic = 'force-dynamic';
-export const runtime = 'nodejs';
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_CUSTOMERS)
     ) {
@@ -17,6 +18,22 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
+    const branchScope = await resolveBranchScope({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+      allowConsolidated: true,
+    });
+    const reportBranchId =
+      branchScope.mode === "branch" ? branchScope.branchId : null;
+
+    const saleScope = {
+      organizationId: orgId,
+      ...(reportBranchId ? { branchId: reportBranchId } : {}),
+    };
+
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
@@ -40,7 +57,7 @@ export async function GET(request: NextRequest) {
       prisma.sale.groupBy({
         by: ["customerId"],
         where: {
-          organizationId: orgId,
+          ...saleScope,
           customerId: { not: null },
         },
         _sum: { totalAmount: true },
@@ -50,7 +67,7 @@ export async function GET(request: NextRequest) {
       }),
       prisma.sale.findMany({
         where: {
-          organizationId: orgId,
+          ...saleScope,
           customerId: { not: null },
           installmentPlan: {
             payments: {
@@ -90,6 +107,7 @@ export async function GET(request: NextRequest) {
       newCustomersThisMonth,
       topCustomers,
       customersWithPendingPayments: pendingCustomerSales.length,
+      branchScope,
     });
   } catch (error) {
     if (error instanceof TenantAccessError) {

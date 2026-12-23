@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { appendActiveBranchId } from "@/lib/branch-fetch-params";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
 import {
   Table,
   TableBody,
@@ -95,34 +97,22 @@ interface Customer {
 }
 
 export function CustomersTable({
-  initialData,
+  branchId = "",
 }: {
-  initialData?: {
-    customers: Customer[];
-    pagination?: {
-      total?: number;
-      totalPages?: number;
-    };
-  } | null;
+  branchId?: string;
 } = {}) {
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
   const confirm = useConfirm();
-  const [customers, setCustomers] = useState<Customer[]>(
-    initialData?.customers ?? []
-  );
-  const isFirstFetch = useRef(!initialData);
-  const skipSeededFetch = useRef(Boolean(initialData));
-  const [initialLoading, setInitialLoading] = useState(!initialData);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const isFirstFetch = useRef(true);
+  const seededBranchRef = useRef(branchId);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
-  const [totalPages, setTotalPages] = useState(
-    initialData?.pagination?.totalPages || 1
-  );
-  const [totalCount, setTotalCount] = useState(
-    initialData?.pagination?.total || 0
-  );
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -167,14 +157,13 @@ export function CustomersTable({
   }, [searchInput]);
 
   useEffect(() => {
-    if (skipSeededFetch.current) {
-      skipSeededFetch.current = false;
-      return;
-    }
-    fetchCustomers();
-  }, [page, pageSize, search, status]);
+    if (!branchId || branchId === seededBranchRef.current) return;
+    seededBranchRef.current = branchId;
+    setPage(1);
+  }, [branchId]);
 
-  const fetchCustomers = async () => {
+  const fetchCustomers = useCallback(
+    async (options?: { useCookieOnly?: boolean }) => {
     try {
       if (isFirstFetch.current) {
         setInitialLoading(true);
@@ -187,6 +176,7 @@ export function CustomersTable({
       });
       if (search) params.append("search", search);
       if (status && status !== "all") params.append("status", status);
+      appendActiveBranchId(params, branchId, options);
 
       const response = await fetch(`/api/customers?${params}`);
       const data = await response.json();
@@ -200,7 +190,15 @@ export function CustomersTable({
       setIsRefreshing(false);
       isFirstFetch.current = false;
     }
-  };
+  },
+  [page, pageSize, search, status, branchId]);
+
+  useEffect(() => {
+    if (!branchId) return;
+    void fetchCustomers();
+  }, [branchId, page, pageSize, search, status, fetchCustomers]);
+
+  useActiveBranchChangedRefetch(fetchCustomers);
 
   const handleDelete = async (id: string, name?: string) => {
     const ok = await confirm({

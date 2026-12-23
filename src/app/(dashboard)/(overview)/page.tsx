@@ -27,7 +27,11 @@ import { getPeriodExpenseMix, getPeriodExpenseTotal } from "@/lib/expenses";
 import { getInstallmentCashReceived } from "@/lib/installment-collections";
 import { formatPaymentMethodLabel } from "@/lib/sale-payments";
 import { roundMoney } from "@/lib/utils";
-import { resolveDashboardReportBranchId } from "@/lib/branch-server";
+import {
+  branchScopeToActiveId,
+  resolveDashboardReportBranchId,
+  resolveServerBranchScope,
+} from "@/lib/branch-server";
 import { saleBranchSql } from "@/lib/branch-sql";
 
 function percentChange(today: number, yesterday: number) {
@@ -213,6 +217,7 @@ export default async function DashboardPage() {
   }
 
   const organizationId = session.user.organizationId;
+  const branchScope = await resolveServerBranchScope(session);
   const branchId = await resolveDashboardReportBranchId(session);
 
   const now = new Date();
@@ -360,7 +365,10 @@ export default async function DashboardPage() {
         <TopProductsToday data={topProductsToday} />
       </div>
 
-      <DashboardPaginatedTables />
+      <DashboardPaginatedTables
+        branchScope={branchScope}
+        initialActiveBranchId={branchScopeToActiveId(branchScope)}
+      />
     </div>
   );
 }

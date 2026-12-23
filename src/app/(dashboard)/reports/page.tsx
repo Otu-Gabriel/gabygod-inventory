@@ -4,7 +4,6 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { ReportsPageClient } from "./components/ReportsPageClient";
-import { fetchWithSessionCookies } from "@/lib/rsc-session-fetch";
 import {
   branchScopeToActiveId,
   resolveServerBranchScope,
@@ -29,27 +28,14 @@ export default async function ReportsPage() {
   }
 
   const branchScope = await resolveServerBranchScope(session);
-  const activeBranchId = branchScopeToActiveId(branchScope);
-
   const today = localYmdToday();
-  const reportParams = new URLSearchParams({
-    type: "sales",
-    startDate: today,
-    endDate: today,
-  });
-  if (activeBranchId) reportParams.set("branchId", activeBranchId);
-
-  const initialSalesReport = await fetchWithSessionCookies(
-    `/api/reports?${reportParams.toString()}`
-  );
 
   return (
     <ReportsPageClient
-      initialSalesReport={initialSalesReport}
       initialStartDate={today}
       initialEndDate={today}
       branchScope={branchScope}
-      initialReportBranchId={activeBranchId}
+      initialReportBranchId={branchScopeToActiveId(branchScope)}
     />
   );
 }

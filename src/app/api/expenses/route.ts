@@ -15,7 +15,7 @@ import {
   parseExpenseNotes,
 } from "@/lib/expenses";
 import { isSalePaymentMethod } from "@/lib/sale-payments";
-import { resolveOperationalBranchId } from "@/lib/branch";
+import { resolveBranchScope, resolveOperationalBranchId } from "@/lib/branch";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,13 +40,16 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const branchId = await resolveOperationalBranchId({
+    const branchScope = await resolveBranchScope({
       organizationId: ctx.organizationId,
       userId: ctx.userId,
       role: ctx.userRole,
       permissions: ctx.userPermissions,
       request,
+      allowConsolidated: true,
     });
+    const reportBranchId =
+      branchScope.mode === "branch" ? branchScope.branchId : null;
 
     const searchParams = request.nextUrl.searchParams;
     const { page, limit, skip } = parsePageLimit(searchParams);
@@ -58,7 +61,7 @@ export async function GET(request: NextRequest) {
     );
 
     const conditions: Prisma.ExpenseWhereInput[] = [
-      expenseDateWhere(ctx.organizationId, range, branchId),
+      expenseDateWhere(ctx.organizationId, range, reportBranchId),
     ];
 
     if (category && category !== "all") {
@@ -92,7 +95,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       expenses,
-      branchId,
+      branchScope,
       pagination: {
         page,
         limit,

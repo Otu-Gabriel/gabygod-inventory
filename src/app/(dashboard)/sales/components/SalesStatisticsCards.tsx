@@ -5,9 +5,11 @@ import {
   useEffect,
   useImperativeHandle,
   forwardRef,
-  useRef,
+  useCallback,
   type ReactNode,
 } from "react";
+import { appendActiveBranchId } from "@/lib/branch-fetch-params";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCurrency } from "@/hooks/useCurrency";
 import {
@@ -57,9 +59,9 @@ export interface SalesStatisticsCardsRef {
 }
 
 interface SalesStatisticsCardsProps {
+  branchId?: string;
   onFocusSale?: (saleId: string) => void;
   onBranchScopeChange?: (scope: BranchScope) => void;
-  initialStatistics?: Statistics | null;
 }
 
 function formatSaleTime(value: string) {
@@ -89,27 +91,24 @@ export const SalesStatisticsCards = forwardRef<
   SalesStatisticsCardsRef,
   SalesStatisticsCardsProps
 >(function SalesStatisticsCards(
-  { onFocusSale, onBranchScopeChange, initialStatistics },
+  { branchId, onFocusSale, onBranchScopeChange },
   ref
 ) {
   const formatCurrency = useCurrency();
-  const [stats, setStats] = useState<Statistics | null>(
-    initialStatistics ?? null
-  );
-  const [loading, setLoading] = useState(!initialStatistics);
-  const skipSeededFetch = useRef(Boolean(initialStatistics));
+  const [stats, setStats] = useState<Statistics | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (skipSeededFetch.current) {
-      skipSeededFetch.current = false;
-      return;
-    }
-    void fetchStatistics();
-  }, []);
-
-  const fetchStatistics = async () => {
+  const fetchStatistics = useCallback(
+    async (options?: { useCookieOnly?: boolean }) => {
+    if (!branchId) return;
     try {
-      const response = await fetch("/api/sales/statistics");
+      setLoading(true);
+      const params = new URLSearchParams();
+      appendActiveBranchId(params, branchId, options);
+      const qs = params.toString();
+      const response = await fetch(
+        qs ? `/api/sales/statistics?${qs}` : "/api/sales/statistics"
+      );
       const data = await response.json();
       if (!response.ok) {
         toast.error(
@@ -128,10 +127,18 @@ export const SalesStatisticsCards = forwardRef<
     } finally {
       setLoading(false);
     }
-  };
+  },
+  [branchId, onBranchScopeChange]);
+
+  useEffect(() => {
+    if (!branchId) return;
+    void fetchStatistics();
+  }, [branchId, fetchStatistics]);
+
+  useActiveBranchChangedRefetch(fetchStatistics);
 
   useImperativeHandle(ref, () => ({
-    refresh: fetchStatistics,
+    refresh: () => void fetchStatistics(),
   }));
 
   const iconTile = (icon: ReactNode, className: string) => (

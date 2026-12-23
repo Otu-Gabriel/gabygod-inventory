@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState, useCallback } from "react";
+import { useRef, useState, useCallback, useMemo } from "react";
+import { useBranchScope } from "@/hooks/useBranchScope";
 import { SalesTable, SalesTableRef } from "./SalesTable";
 import { AddSaleModal } from "./AddSaleModal";
 import { SalesStatisticsCards, SalesStatisticsCardsRef } from "./SalesStatisticsCards";
@@ -15,25 +16,27 @@ import type { BranchScope } from "@/lib/branch-scope";
 
 interface SalesPageClientProps {
   canCreate: boolean;
-  initialSales?: {
-    sales: unknown[];
-    pagination?: {
-      page?: number;
-      total?: number;
-      totalPages?: number;
-    };
-  } | null;
-  initialStatistics?: Record<string, unknown> | null;
   branchScope?: BranchScope;
   initialActiveBranchId?: string;
 }
 
 export function SalesPageClient({
   canCreate,
-  initialSales,
-  initialStatistics,
   branchScope,
+  initialActiveBranchId = "",
 }: SalesPageClientProps) {
+  const resolvedBranchScope = useMemo(
+    () =>
+      branchScope ?? {
+        mode: "branch" as const,
+        branchId: initialActiveBranchId,
+      },
+    [branchScope, initialActiveBranchId]
+  );
+  const scope = useBranchScope({
+    branchScope: resolvedBranchScope,
+    activeBranchId: initialActiveBranchId,
+  });
   const salesTableRef = useRef<SalesTableRef>(null);
   const statisticsCardsRef = useRef<SalesStatisticsCardsRef>(null);
   const [filters, setFilters] = useState({
@@ -42,7 +45,7 @@ export function SalesPageClient({
     productId: "",
   });
   const [consolidatedView, setConsolidatedView] = useState(
-    branchScope?.mode === "all"
+    scope.branchScope.mode === "all"
   );
 
   const handleBranchScopeChange = useCallback((scope: BranchScope) => {
@@ -98,9 +101,9 @@ export function SalesPageClient({
       ) : null}
       <SalesStatisticsCards
         ref={statisticsCardsRef}
+        branchId={scope.activeBranchId}
         onFocusSale={(saleId) => salesTableRef.current?.focusSale(saleId)}
         onBranchScopeChange={handleBranchScopeChange}
-        initialStatistics={initialStatistics as never}
       />
       <Filters onFilterChange={handleFilterChange} />
       <SalesTable
@@ -109,7 +112,7 @@ export function SalesPageClient({
         onSaleChanged={handleSaleChanged}
         canCreate={canCreate}
         onSaleCreated={handleSaleCreated}
-        initialData={initialSales as never}
+        branchId={scope.activeBranchId}
         onBranchScopeChange={handleBranchScopeChange}
       />
     </div>

@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { appendActiveBranchId } from "@/lib/branch-fetch-params";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
 import {
   Table,
   TableBody,
@@ -96,22 +98,17 @@ export function InstallmentsTable({
   consolidatedView = false,
   onDataChanged,
   initialData,
-  initialActiveBranchId = "",
+  initialActiveBranchId: _initialActiveBranchId = "",
 }: InstallmentsTableProps) {
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
-  const [plans, setPlans] = useState<InstallmentPlan[]>(
-    initialData?.plans ?? []
-  );
-  const [loading, setLoading] = useState(!initialData);
-  const skipSeededFetch = useRef(Boolean(initialData));
-
-  const seededBranchRef = useRef(initialActiveBranchId);
+  const [plans, setPlans] = useState<InstallmentPlan[]>([]);
+  const [loading, setLoading] = useState(true);
+  const seededBranchRef = useRef(branchId);
 
   useEffect(() => {
     if (!branchId || branchId === seededBranchRef.current) return;
     seededBranchRef.current = branchId;
-    skipSeededFetch.current = false;
     setPage(1);
   }, [branchId]);
   const [page, setPage] = useState(1);
@@ -131,16 +128,8 @@ export function InstallmentsTable({
     session?.user?.permissions &&
     hasPermission(session.user.permissions, Permission.RECORD_PAYMENTS);
 
-  useEffect(() => {
-    if (!branchId) return;
-    if (skipSeededFetch.current) {
-      skipSeededFetch.current = false;
-      return;
-    }
-    fetchPlans();
-  }, [page, pageSize, filters, branchId]);
-
-  const fetchPlans = async () => {
+  const fetchPlans = useCallback(
+    async (options?: { useCookieOnly?: boolean }) => {
     try {
       setLoading(true);
       setError(null);
@@ -150,7 +139,7 @@ export function InstallmentsTable({
       });
       if (filters.search) params.append("search", filters.search);
       if (filters.status) params.append("status", filters.status);
-      if (branchId) params.append("branchId", branchId);
+      appendActiveBranchId(params, branchId, options);
 
       const response = await fetch(`/api/installments?${params.toString()}`);
       const data = await response.json();
@@ -175,7 +164,15 @@ export function InstallmentsTable({
     } finally {
       setLoading(false);
     }
-  };
+  },
+  [page, pageSize, filters, branchId]);
+
+  useEffect(() => {
+    if (!branchId) return;
+    void fetchPlans();
+  }, [branchId, page, pageSize, filters, fetchPlans]);
+
+  useActiveBranchChangedRefetch(fetchPlans);
 
   const getStatusBadge = (status: string, overdueCount: number) => {
     if (status === "completed") {

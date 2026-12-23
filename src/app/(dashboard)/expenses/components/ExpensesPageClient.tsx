@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import {
   dashboardPageSpacingClass,
   dashboardPageSubtitleClass,
@@ -11,20 +11,29 @@ import {
   type ExpenseStatisticsCardsRef,
 } from "./ExpenseStatisticsCards";
 import { ExpensesTable } from "./ExpensesTable";
-import type { ExpenseRecord } from "./ExpenseFormDialog";
+import { useBranchScope } from "@/hooks/useBranchScope";
+import type { BranchScope } from "@/lib/branch-scope";
 
 export function ExpensesPageClient({
-  initialData,
+  branchScope,
+  initialActiveBranchId = "",
 }: {
-  initialData?: {
-    expenses: ExpenseRecord[];
-    pagination?: {
-      total?: number;
-      totalPages?: number;
-    };
-  } | null;
+  branchScope?: BranchScope;
+  initialActiveBranchId?: string;
 }) {
   const statsRef = useRef<ExpenseStatisticsCardsRef>(null);
+  const resolvedBranchScope = useMemo(
+    () =>
+      branchScope ?? {
+        mode: "branch" as const,
+        branchId: initialActiveBranchId,
+      },
+    [branchScope, initialActiveBranchId]
+  );
+  const scope = useBranchScope({
+    branchScope: resolvedBranchScope,
+    activeBranchId: initialActiveBranchId,
+  });
 
   return (
     <div className={dashboardPageSpacingClass}>
@@ -35,9 +44,19 @@ export function ExpensesPageClient({
           product cost or cash received.
         </p>
       </div>
-      <ExpenseStatisticsCards ref={statsRef} />
+      {scope.branchScope.mode === "all" ? (
+        <p className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+          <strong className="font-medium text-foreground">Consolidated view</strong>
+          {" — "}
+          Expense totals include all branches.
+        </p>
+      ) : null}
+      <ExpenseStatisticsCards
+        ref={statsRef}
+        branchId={scope.activeBranchId}
+      />
       <ExpensesTable
-        initialData={initialData}
+        branchId={scope.activeBranchId}
         onChanged={() => statsRef.current?.refresh()}
       />
     </div>

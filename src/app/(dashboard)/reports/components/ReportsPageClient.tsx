@@ -35,13 +35,11 @@ function localYmdToday() {
 }
 
 export function ReportsPageClient({
-  initialSalesReport,
   initialStartDate,
   initialEndDate,
   branchScope,
   initialReportBranchId = "",
 }: {
-  initialSalesReport?: unknown | null;
   initialStartDate?: string;
   initialEndDate?: string;
   branchScope?: BranchScope;
@@ -198,7 +196,6 @@ export function ReportsPageClient({
             startDate={startDate}
             endDate={endDate}
             branchId={reportBranchId}
-            initialData={initialSalesReport}
           />
         </TabsContent>
 

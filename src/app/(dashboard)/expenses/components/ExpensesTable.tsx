@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { appendActiveBranchId } from "@/lib/branch-fetch-params";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
 import {
   Table,
   TableBody,
@@ -69,36 +71,24 @@ const EXPENSE_TABLE_COLUMN_LABELS = [
 ];
 
 export function ExpensesTable({
-  initialData,
+  branchId = "",
   onChanged,
 }: {
-  initialData?: {
-    expenses: ExpenseRecord[];
-    pagination?: {
-      total?: number;
-      totalPages?: number;
-    };
-  } | null;
+  branchId?: string;
   onChanged?: () => void;
 } = {}) {
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
   const confirm = useConfirm();
-  const [expenses, setExpenses] = useState<ExpenseRecord[]>(
-    initialData?.expenses ?? []
-  );
-  const isFirstFetch = useRef(!initialData);
-  const skipSeededFetch = useRef(Boolean(initialData));
-  const [initialLoading, setInitialLoading] = useState(!initialData);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const isFirstFetch = useRef(true);
+  const seededBranchRef = useRef(branchId);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
-  const [totalPages, setTotalPages] = useState(
-    initialData?.pagination?.totalPages || 1
-  );
-  const [totalCount, setTotalCount] = useState(
-    initialData?.pagination?.total || 0
-  );
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
@@ -145,15 +135,14 @@ export function ExpensesTable({
   }, [searchInput]);
 
   useEffect(() => {
-    if (skipSeededFetch.current) {
-      skipSeededFetch.current = false;
-      return;
-    }
-    fetchExpenses();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, pageSize, search, category, startDate, endDate]);
+    if (!branchId || branchId === seededBranchRef.current) return;
+    seededBranchRef.current = branchId;
+    setPage(1);
+  }, [branchId]);
 
-  const fetchExpenses = async () => {
+  const fetchExpenses = useCallback(
+    async (options?: { useCookieOnly?: boolean }) => {
+    if (!branchId) return;
     try {
       if (isFirstFetch.current) {
         setInitialLoading(true);
@@ -168,6 +157,7 @@ export function ExpensesTable({
       if (category && category !== "all") params.append("category", category);
       if (startDate) params.append("startDate", startDate);
       if (endDate) params.append("endDate", endDate);
+      appendActiveBranchId(params, branchId, options);
 
       const response = await fetch(`/api/expenses?${params}`);
       const data = await response.json();
@@ -181,7 +171,15 @@ export function ExpensesTable({
       setIsRefreshing(false);
       isFirstFetch.current = false;
     }
-  };
+  },
+  [page, pageSize, search, category, startDate, endDate, branchId]);
+
+  useEffect(() => {
+    if (!branchId) return;
+    void fetchExpenses();
+  }, [branchId, page, pageSize, search, category, startDate, endDate, fetchExpenses]);
+
+  useActiveBranchChangedRefetch(fetchExpenses);
 
   const handleChanged = () => {
     fetchExpenses();

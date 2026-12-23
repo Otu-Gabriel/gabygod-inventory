@@ -64,7 +64,8 @@ import {
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import type { BranchScope } from "@/lib/branch-scope";
-import { ACTIVE_BRANCH_CHANGED_EVENT } from "@/lib/branch-client";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
+import { appendActiveBranchId } from "@/lib/branch-fetch-params";
 
 const INVENTORY_TABLE_COLUMN_LABELS = [
   "Image",
@@ -326,9 +327,7 @@ export function InventoryTable({
         params.append("stockStatus", stockStatus);
       if (pricingFilter && pricingFilter !== "all")
         params.append("pricing", pricingFilter);
-      if (!options?.useCookieOnly && branchId) {
-        params.append("branchId", branchId);
-      }
+      appendActiveBranchId(params, branchId, options);
 
       const response = await fetch(`/api/inventory?${params}`);
       const data = await response.json();
@@ -393,15 +392,7 @@ export function InventoryTable({
     fetchProducts,
   ]);
 
-  useEffect(() => {
-    const onBranchChanged = () => {
-      void fetchProducts({ useCookieOnly: true });
-    };
-    window.addEventListener(ACTIVE_BRANCH_CHANGED_EVENT, onBranchChanged);
-    return () => {
-      window.removeEventListener(ACTIVE_BRANCH_CHANGED_EVENT, onBranchChanged);
-    };
-  }, [fetchProducts]);
+  useActiveBranchChangedRefetch(fetchProducts);
 
   useEffect(() => {
     fetchCategories();

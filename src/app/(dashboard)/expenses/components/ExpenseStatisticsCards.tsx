@@ -5,8 +5,11 @@ import {
   useEffect,
   useImperativeHandle,
   forwardRef,
+  useCallback,
   type ReactNode,
 } from "react";
+import { appendActiveBranchId } from "@/lib/branch-fetch-params";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCurrency } from "@/hooks/useCurrency";
 import { Banknote, CalendarDays, Hash, Tag } from "lucide-react";
@@ -35,31 +38,46 @@ export interface ExpenseStatisticsCardsRef {
   refresh: () => void;
 }
 
-export const ExpenseStatisticsCards = forwardRef<ExpenseStatisticsCardsRef>(
-  function ExpenseStatisticsCards(_props, ref) {
+export const ExpenseStatisticsCards = forwardRef<
+  ExpenseStatisticsCardsRef,
+  { branchId?: string }
+>(function ExpenseStatisticsCards({ branchId = "" }, ref) {
     const formatCurrency = useCurrency();
     const [stats, setStats] = useState<Statistics | null>(null);
     const [loading, setLoading] = useState(true);
 
-    const fetchStatistics = async () => {
-      try {
-        const response = await fetch("/api/expenses/statistics");
-        if (response.ok) {
-          setStats(await response.json());
+    const fetchStatistics = useCallback(
+      async (options?: { useCookieOnly?: boolean }) => {
+        if (!branchId) return;
+        try {
+          setLoading(true);
+          const params = new URLSearchParams();
+          appendActiveBranchId(params, branchId, options);
+          const qs = params.toString();
+          const response = await fetch(
+            qs ? `/api/expenses/statistics?${qs}` : "/api/expenses/statistics"
+          );
+          if (response.ok) {
+            setStats(await response.json());
+          }
+        } catch (error) {
+          console.error("Error fetching expense statistics:", error);
+        } finally {
+          setLoading(false);
         }
-      } catch (error) {
-        console.error("Error fetching expense statistics:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
+      },
+      [branchId]
+    );
 
     useEffect(() => {
-      fetchStatistics();
-    }, []);
+      if (!branchId) return;
+      void fetchStatistics();
+    }, [branchId, fetchStatistics]);
+
+    useActiveBranchChangedRefetch(fetchStatistics);
 
     useImperativeHandle(ref, () => ({
-      refresh: fetchStatistics,
+      refresh: () => void fetchStatistics(),
     }));
 
     if (loading) {

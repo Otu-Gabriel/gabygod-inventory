@@ -5,9 +5,11 @@ import {
   useEffect,
   useImperativeHandle,
   forwardRef,
-  useRef,
+  useCallback,
   type ReactNode,
 } from "react";
+import { appendActiveBranchId } from "@/lib/branch-fetch-params";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCurrency } from "@/hooks/useCurrency";
 import { Users, DollarSign, Wallet, Clock } from "lucide-react";
@@ -38,50 +40,44 @@ export interface InstallmentStatisticsCardsRef {
 
 export const InstallmentStatisticsCards = forwardRef<
   InstallmentStatisticsCardsRef,
-  { branchId?: string; initialStatistics?: Statistics | null }
->(({ branchId, initialStatistics }, ref) => {
+  { branchId?: string }
+>(({ branchId }, ref) => {
     const formatCurrency = useCurrency();
-    const [stats, setStats] = useState<Statistics | null>(
-      initialStatistics ?? null
-    );
-    const [loading, setLoading] = useState(!initialStatistics);
-    const skipSeededFetch = useRef(Boolean(initialStatistics));
-    const seededBranchRef = useRef(branchId ?? "");
+    const [stats, setStats] = useState<Statistics | null>(null);
+    const [loading, setLoading] = useState(true);
 
-    const fetchStatistics = async () => {
-      if (!branchId) return;
-      try {
-        setLoading(true);
-        const params = new URLSearchParams();
-        if (branchId) params.set("branchId", branchId);
-        const response = await fetch(
-          `/api/installments/statistics?${params.toString()}`
-        );
-        if (response.ok) {
-          const data = await response.json();
-          setStats(data);
+    const fetchStatistics = useCallback(
+      async (options?: { useCookieOnly?: boolean }) => {
+        if (!branchId) return;
+        try {
+          setLoading(true);
+          const params = new URLSearchParams();
+          appendActiveBranchId(params, branchId, options);
+          const response = await fetch(
+            `/api/installments/statistics?${params.toString()}`
+          );
+          if (response.ok) {
+            const data = await response.json();
+            setStats(data);
+          }
+        } catch (error) {
+          console.error("Error fetching installment statistics:", error);
+        } finally {
+          setLoading(false);
         }
-      } catch (error) {
-        console.error("Error fetching installment statistics:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
+      },
+      [branchId]
+    );
 
     useEffect(() => {
       if (!branchId) return;
-      if (skipSeededFetch.current && branchId === seededBranchRef.current) {
-        skipSeededFetch.current = false;
-        return;
-      }
-      if (branchId !== seededBranchRef.current) {
-        seededBranchRef.current = branchId;
-      }
       void fetchStatistics();
-    }, [branchId]);
+    }, [branchId, fetchStatistics]);
+
+    useActiveBranchChangedRefetch(fetchStatistics);
 
     useImperativeHandle(ref, () => ({
-      refresh: fetchStatistics,
+      refresh: () => void fetchStatistics(),
     }));
 
     if (loading) {

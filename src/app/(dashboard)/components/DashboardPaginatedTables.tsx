@@ -1,6 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useBranchScope } from "@/hooks/useBranchScope";
+import { appendActiveBranchId } from "@/lib/branch-fetch-params";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
+import type { BranchScope } from "@/lib/branch-scope";
 import {
   Table,
   TableBody,
@@ -60,9 +64,28 @@ interface ExpenseRow {
   createdAt: string;
 }
 
-export function DashboardPaginatedTables() {
+export function DashboardPaginatedTables({
+  branchScope,
+  initialActiveBranchId = "",
+}: {
+  branchScope?: BranchScope;
+  initialActiveBranchId?: string;
+} = {}) {
   const formatCurrency = useCurrency();
   const { data: session } = useSession();
+  const resolvedBranchScope = useMemo(
+    () =>
+      branchScope ?? {
+        mode: "branch" as const,
+        branchId: initialActiveBranchId,
+      },
+    [branchScope, initialActiveBranchId]
+  );
+  const scope = useBranchScope({
+    branchScope: resolvedBranchScope,
+    activeBranchId: initialActiveBranchId,
+  });
+  const branchId = scope.activeBranchId;
   const canSeeExpenses = Boolean(
     session?.user?.permissions &&
       hasPermission(session.user.permissions, Permission.VIEW_EXPENSES)
@@ -89,11 +112,17 @@ export function DashboardPaginatedTables() {
   const [expRows, setExpRows] = useState<ExpenseRow[]>([]);
   const [expTotal, setExpTotal] = useState(0);
 
-  const fetchTransactions = useCallback(async () => {
+  const fetchTransactions = useCallback(async (options?: { useCookieOnly?: boolean }) => {
+    if (!branchId) return;
     setTxLoading(true);
     try {
+      const params = new URLSearchParams({
+        page: String(txPage),
+        limit: String(txPageSize),
+      });
+      appendActiveBranchId(params, branchId, options);
       const res = await fetch(
-        `/api/dashboard/today-transactions?page=${txPage}&limit=${txPageSize}`,
+        `/api/dashboard/today-transactions?${params.toString()}`,
       );
       if (!res.ok) return;
       const data = await res.json();
@@ -105,14 +134,18 @@ export function DashboardPaginatedTables() {
     } finally {
       setTxLoading(false);
     }
-  }, [txPage, txPageSize]);
+  }, [txPage, txPageSize, branchId]);
 
-  const fetchLowStock = useCallback(async () => {
+  const fetchLowStock = useCallback(async (options?: { useCookieOnly?: boolean }) => {
+    if (!branchId) return;
     setStockLoading(true);
     try {
-      const res = await fetch(
-        `/api/dashboard/low-stock?page=${stockPage}&limit=${stockPageSize}`,
-      );
+      const params = new URLSearchParams({
+        page: String(stockPage),
+        limit: String(stockPageSize),
+      });
+      appendActiveBranchId(params, branchId, options);
+      const res = await fetch(`/api/dashboard/low-stock?${params.toString()}`);
       if (!res.ok) return;
       const data = await res.json();
       setStockRows(data.products || []);
@@ -123,17 +156,22 @@ export function DashboardPaginatedTables() {
     } finally {
       setStockLoading(false);
     }
-  }, [stockPage, stockPageSize]);
+  }, [stockPage, stockPageSize, branchId]);
 
-  const fetchExpenses = useCallback(async () => {
-    if (!canSeeExpenses) {
+  const fetchExpenses = useCallback(async (options?: { useCookieOnly?: boolean }) => {
+    if (!canSeeExpenses || !branchId) {
       setExpLoading(false);
       return;
     }
     setExpLoading(true);
     try {
+      const params = new URLSearchParams({
+        page: String(expPage),
+        limit: String(expPageSize),
+      });
+      appendActiveBranchId(params, branchId, options);
       const res = await fetch(
-        `/api/dashboard/today-expenses?page=${expPage}&limit=${expPageSize}`,
+        `/api/dashboard/today-expenses?${params.toString()}`,
       );
       if (!res.ok) return;
       const data = await res.json();
@@ -145,19 +183,30 @@ export function DashboardPaginatedTables() {
     } finally {
       setExpLoading(false);
     }
-  }, [canSeeExpenses, expPage, expPageSize]);
+  }, [canSeeExpenses, expPage, expPageSize, branchId]);
 
   useEffect(() => {
-    fetchTransactions();
+    void fetchTransactions();
   }, [fetchTransactions]);
 
   useEffect(() => {
-    fetchLowStock();
+    void fetchLowStock();
   }, [fetchLowStock]);
 
   useEffect(() => {
-    fetchExpenses();
+    void fetchExpenses();
   }, [fetchExpenses]);
+
+  const refetchAll = useCallback(
+    (options: { useCookieOnly: true }) => {
+      void fetchTransactions(options);
+      void fetchLowStock(options);
+      void fetchExpenses(options);
+    },
+    [fetchTransactions, fetchLowStock, fetchExpenses]
+  );
+
+  useActiveBranchChangedRefetch(refetchAll);
 
   return (
     <div

@@ -5,13 +5,14 @@ import { hasPermission } from "@/lib/auth";
 import { auditLogger, getRequestMetadata } from "@/lib/audit";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { parsePageLimit } from "@/lib/api-pagination";
+import { resolveBranchScope } from "@/lib/branch";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireTenantSession();
+    const ctx = await requireTenantSession({ request });
     if (
       !hasPermission(ctx.session.user.permissions, Permission.VIEW_CUSTOMERS)
     ) {
@@ -19,6 +20,16 @@ export async function GET(request: NextRequest) {
     }
 
     const orgId = ctx.organizationId;
+    const branchScope = await resolveBranchScope({
+      organizationId: orgId,
+      userId: ctx.userId,
+      role: ctx.userRole,
+      permissions: ctx.userPermissions,
+      request,
+      allowConsolidated: true,
+    });
+    const reportBranchId =
+      branchScope.mode === "branch" ? branchScope.branchId : null;
 
     const searchParams = request.nextUrl.searchParams;
     const { page, limit, skip } = parsePageLimit(searchParams);
@@ -60,6 +71,7 @@ export async function GET(request: NextRequest) {
             where: {
               organizationId: orgId,
               customerId: { in: customerIds },
+              ...(reportBranchId ? { branchId: reportBranchId } : {}),
             },
             _count: { id: true },
             _sum: { totalAmount: true },
@@ -86,6 +98,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       customers: customersWithStats,
+      branchScope,
       pagination: {
         page,
         limit,

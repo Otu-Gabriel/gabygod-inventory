@@ -6,7 +6,10 @@ import {
   useImperativeHandle,
   forwardRef,
   useRef,
+  useCallback,
 } from "react";
+import { appendActiveBranchId } from "@/lib/branch-fetch-params";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
 import {
   Table,
   TableBody,
@@ -123,6 +126,7 @@ interface SalesTableProps {
   onBranchScopeChange?: (
     scope: { mode: "all" } | { mode: "branch"; branchId: string }
   ) => void;
+  branchId?: string;
 }
 
 export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
@@ -132,8 +136,9 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
       onSaleChanged,
       canCreate = false,
       onSaleCreated,
-      initialData,
+      initialData: _initialData,
       onBranchScopeChange,
+      branchId = "",
     },
     ref
   ) => {
@@ -141,16 +146,12 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
     const { data: session } = useSession();
     const confirm = useConfirm();
     const productViewer = useProductDetailsViewer();
-    const [sales, setSales] = useState<Sale[]>(initialData?.sales ?? []);
-    const [loading, setLoading] = useState(!initialData);
+    const [sales, setSales] = useState<Sale[]>([]);
+    const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
-    const [totalPages, setTotalPages] = useState(
-      initialData?.pagination?.totalPages || 1
-    );
-    const [totalCount, setTotalCount] = useState(
-      initialData?.pagination?.total || 0
-    );
+    const [totalPages, setTotalPages] = useState(1);
+    const [totalCount, setTotalCount] = useState(0);
     const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [editOpen, setEditOpen] = useState(false);
@@ -174,17 +175,17 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
         hasPermission(session.user.permissions, Permission.FULL_ACCESS));
 
     const highlightClearTimer = useRef<number | null>(null);
-    const skipSeededFetch = useRef(Boolean(initialData));
+    const seededBranchRef = useRef(branchId);
 
     useEffect(() => {
-      if (skipSeededFetch.current) {
-        skipSeededFetch.current = false;
-        return;
-      }
-      fetchSales();
-    }, [page, pageSize, filters]);
+      if (!branchId || branchId === seededBranchRef.current) return;
+      seededBranchRef.current = branchId;
+      setPage(1);
+    }, [branchId]);
 
-    const fetchSales = async () => {
+    const fetchSales = useCallback(
+      async (options?: { useCookieOnly?: boolean }) => {
+      if (!branchId) return;
       try {
         setLoading(true);
         const params = new URLSearchParams();
@@ -193,6 +194,7 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
         if (filters.search) params.append("search", filters.search);
         if (filters.status) params.append("status", filters.status);
         if (filters.productId) params.append("productId", filters.productId);
+        appendActiveBranchId(params, branchId, options);
 
         const response = await fetch(`/api/sales?${params.toString()}`);
         const data = await response.json();
@@ -215,7 +217,15 @@ export const SalesTable = forwardRef<SalesTableRef, SalesTableProps>(
       } finally {
         setLoading(false);
       }
-    };
+    },
+    [page, pageSize, filters, branchId, onBranchScopeChange]);
+
+    useEffect(() => {
+      if (!branchId) return;
+      void fetchSales();
+    }, [branchId, page, pageSize, filters, fetchSales]);
+
+    useActiveBranchChangedRefetch(fetchSales);
 
     const handleDelete = async (id: string, saleNumber?: string) => {
       const ok = await confirm({
