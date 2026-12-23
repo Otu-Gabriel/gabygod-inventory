@@ -64,6 +64,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import type { BranchScope } from "@/lib/branch-scope";
+import { ACTIVE_BRANCH_CHANGED_EVENT } from "@/lib/branch-client";
 
 const INVENTORY_TABLE_COLUMN_LABELS = [
   "Image",
@@ -125,8 +126,6 @@ interface InventoryTableProps {
   } | null;
   onBranchScopeChange?: (scope: BranchScope) => void;
   branchId?: string;
-  /** When navbar branch diverges from SSR baseline, force a client refetch. */
-  reconcileBranchAfterSeed?: boolean;
 }
 
 const STOCK_PART_CHIP = [
@@ -215,7 +214,6 @@ export function InventoryTable({
   initialData,
   onBranchScopeChange,
   branchId = "",
-  reconcileBranchAfterSeed = false,
 }: InventoryTableProps) {
   const getBaseVariationPrice = (product: Product) => {
     if (!Array.isArray(product.variations) || product.variations.length === 0) {
@@ -233,7 +231,6 @@ export function InventoryTable({
   );
   const isFirstFetch = useRef(true);
   const seededFromServer = useRef(Boolean(initialData?.products?.length));
-  const skipSeededProducts = useRef(Boolean(initialData));
   const seededBranchRef = useRef(branchId);
   const [initialLoading, setInitialLoading] = useState(!initialData);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -308,7 +305,7 @@ export function InventoryTable({
     }
   }, [canViewProductCost, pricingFilter]);
 
-  const fetchProducts = useCallback(async () => {
+  const fetchProducts = useCallback(async (options?: { useCookieOnly?: boolean }) => {
     try {
       if (isFirstFetch.current) {
         if (seededFromServer.current) {
@@ -329,6 +326,9 @@ export function InventoryTable({
         params.append("stockStatus", stockStatus);
       if (pricingFilter && pricingFilter !== "all")
         params.append("pricing", pricingFilter);
+      if (!options?.useCookieOnly && branchId) {
+        params.append("branchId", branchId);
+      }
 
       const response = await fetch(`/api/inventory?${params}`);
       const data = await response.json();
@@ -357,6 +357,7 @@ export function InventoryTable({
     category,
     stockStatus,
     pricingFilter,
+    branchId,
     onBranchScopeChange,
   ]);
 
@@ -375,24 +376,32 @@ export function InventoryTable({
   useEffect(() => {
     if (!branchId || branchId === seededBranchRef.current) return;
     seededBranchRef.current = branchId;
-    skipSeededProducts.current = false;
     setPage(1);
   }, [branchId]);
 
   useEffect(() => {
     if (!branchId) return;
-    if (skipSeededProducts.current) {
-      skipSeededProducts.current = false;
-      return;
-    }
     void fetchProducts();
-  }, [branchId, fetchProducts]);
+  }, [
+    branchId,
+    page,
+    pageSize,
+    search,
+    category,
+    stockStatus,
+    pricingFilter,
+    fetchProducts,
+  ]);
 
   useEffect(() => {
-    if (!reconcileBranchAfterSeed) return;
-    skipSeededProducts.current = false;
-    void fetchProducts();
-  }, [reconcileBranchAfterSeed, fetchProducts]);
+    const onBranchChanged = () => {
+      void fetchProducts({ useCookieOnly: true });
+    };
+    window.addEventListener(ACTIVE_BRANCH_CHANGED_EVENT, onBranchChanged);
+    return () => {
+      window.removeEventListener(ACTIVE_BRANCH_CHANGED_EVENT, onBranchChanged);
+    };
+  }, [fetchProducts]);
 
   useEffect(() => {
     fetchCategories();
@@ -989,7 +998,7 @@ export function InventoryTable({
           setEditOpen(open);
           if (!open) setEditingProduct(null);
         }}
-        onSuccess={fetchProducts}
+        onSuccess={() => void fetchProducts()}
         canViewProductCost={canViewProductCost}
         canEditProductCost={canEditProductCost}
       />
@@ -1000,7 +1009,7 @@ export function InventoryTable({
           setAddStockOpen(open);
           if (!open) setAddingStockProduct(null);
         }}
-        onSuccess={fetchProducts}
+        onSuccess={() => void fetchProducts()}
       />
     </>
   );

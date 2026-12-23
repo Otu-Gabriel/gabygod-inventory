@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { InventoryTable } from "./InventoryTable";
 import { AddItemModal } from "./AddItemModal";
 import { Button } from "@/components/ui/button";
@@ -40,11 +40,16 @@ export function InventoryTableWithAddButton({
   branchScope,
   initialActiveBranchId = "",
 }: InventoryTableWithAddButtonProps) {
+  const resolvedBranchScope = useMemo(
+    () =>
+      branchScope ?? {
+        mode: "branch" as const,
+        branchId: initialActiveBranchId,
+      },
+    [branchScope, initialActiveBranchId]
+  );
   const scope = useBranchScope({
-    branchScope: branchScope ?? {
-      mode: "branch",
-      branchId: initialActiveBranchId,
-    },
+    branchScope: resolvedBranchScope,
     activeBranchId: initialActiveBranchId,
   });
   const [transferHistoryKey, setTransferHistoryKey] = useState(0);
@@ -108,7 +113,6 @@ export function InventoryTableWithAddButton({
         canEditProductCost={canEditProductCost}
         initialData={initialData as never}
         branchId={scope.activeBranchId}
-        reconcileBranchAfterSeed={scope.hasChangedFromServerBaseline}
         onBranchScopeChange={(nextScope) => {
           setConsolidatedView(nextScope.mode === "all");
         }}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   activeIdToBranchScope,
+  branchScopeToActiveId,
   type BranchScope,
 } from "@/lib/branch-scope";
 import { ACTIVE_BRANCH_CHANGED_EVENT } from "@/lib/branch-client";
@@ -17,12 +18,13 @@ export function useBranchScope(initial: {
   const [branchScope, setBranchScope] = useState<BranchScope>(initial.branchScope);
   const [activeBranchId, setActiveBranchId] = useState(initial.activeBranchId);
   const serverBaselineRef = useRef(initial.activeBranchId);
+  const initialScopeKey = branchScopeToActiveId(initial.branchScope);
 
   useEffect(() => {
     serverBaselineRef.current = initial.activeBranchId;
     setBranchScope(initial.branchScope);
     setActiveBranchId(initial.activeBranchId);
-  }, [initial.activeBranchId, initial.branchScope]);
+  }, [initial.activeBranchId, initial.branchScope, initialScopeKey]);
 
   const syncFromServer = useCallback(async () => {
     try {
