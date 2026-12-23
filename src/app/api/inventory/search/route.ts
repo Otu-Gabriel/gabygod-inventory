@@ -7,6 +7,7 @@ import { redactProductsCosts } from "@/lib/product-cost-access";
 import { withLiveProductCategory } from "@/lib/product-category";
 import { resolveBranchScope } from "@/lib/branch";
 import { applyInventoryBranchMerge } from "@/lib/branch-inventory";
+import { parsePageLimit } from "@/lib/api-pagination";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -38,29 +39,26 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const query = searchParams.get("q") || "";
     const category = searchParams.get("category") || "";
-    const limit = parseInt(searchParams.get("limit") || "20");
+    const { page, limit, skip } = parsePageLimit(searchParams);
     const inStockOnly = searchParams.get("inStockOnly") === "true";
 
     if (!query || query.length < 1) {
-      return NextResponse.json({ products: [] });
+      return NextResponse.json({
+        products: [],
+        branchScope,
+        pagination: { page, limit, total: 0, totalPages: 0 },
+      });
     }
 
     const queryLower = query.toLowerCase();
 
-    // Build search conditions with priority ranking
-    // Priority: 1. Product name, 2. SKU, 3. Description, 4. Category, 5. Brand name
     const where: any = {
       organizationId: orgId,
       OR: [
-        // Priority 1: Product name matches (exact or contains)
         { name: { contains: query, mode: "insensitive" } },
-        // Priority 2: SKU matches
         { sku: { contains: query, mode: "insensitive" } },
-        // Priority 3: Description matches
         { description: { contains: query, mode: "insensitive" } },
-        // Priority 4: Category name matches
         { category: { contains: query, mode: "insensitive" } },
-        // Priority 5: Brand name matches (via relation)
         {
           brand: {
             name: { contains: query, mode: "insensitive" },
@@ -69,12 +67,11 @@ export async function GET(request: NextRequest) {
       ],
     };
 
-    // Apply category filter if specified (exact match filter, not search)
     if (category) {
       where.category = category;
     }
 
-    const fetchCap = Math.min(80, Math.max(40, Number.isFinite(limit) ? limit * 3 : 60));
+    const fetchCap = Math.min(200, Math.max(40, limit * 5));
     const allProducts = await prisma.product.findMany({
       where,
       take: fetchCap,
@@ -111,7 +108,6 @@ export async function GET(request: NextRequest) {
       branchMerged = branchMerged.filter((p) => p.stock > 0);
     }
 
-    // Rank products by match priority
     const rankedProducts = branchMerged
       .map((product) => {
         const nameLower = product.name.toLowerCase();
@@ -122,72 +118,63 @@ export async function GET(request: NextRequest) {
         const brandNameLower = product.brand?.name.toLowerCase() || "";
         const descriptionLower = (product.description || "").toLowerCase();
 
-        let priority = 999; // Lower number = higher priority
+        let priority = 999;
 
-        // Priority 1: Exact product name match
         if (nameLower === queryLower) {
           priority = 1;
-        }
-        // Priority 2: Product name starts with query
-        else if (nameLower.startsWith(queryLower)) {
+        } else if (nameLower.startsWith(queryLower)) {
           priority = 2;
-        }
-        // Priority 3: Exact SKU match
-        else if (skuLower === queryLower) {
+        } else if (skuLower === queryLower) {
           priority = 3;
-        }
-        // Priority 4: SKU starts with query
-        else if (skuLower.startsWith(queryLower)) {
+        } else if (skuLower.startsWith(queryLower)) {
           priority = 4;
-        }
-        // Priority 5: Product name contains query
-        else if (nameLower.includes(queryLower)) {
+        } else if (nameLower.includes(queryLower)) {
           priority = 5;
-        }
-        // Priority 6: SKU contains query
-        else if (skuLower.includes(queryLower)) {
+        } else if (skuLower.includes(queryLower)) {
           priority = 6;
-        }
-        // Priority 7: Description contains query
-        else if (descriptionLower.includes(queryLower)) {
+        } else if (descriptionLower.includes(queryLower)) {
           priority = 7;
-        }
-        // Priority 8: Category name matches
-        else if (categoryLower.includes(queryLower)) {
+        } else if (categoryLower.includes(queryLower)) {
           priority = 8;
-        }
-        // Priority 9: Brand name matches
-        else if (brandNameLower.includes(queryLower)) {
+        } else if (brandNameLower.includes(queryLower)) {
           priority = 9;
         }
 
         return { product, priority };
       })
       .sort((a, b) => {
-        // Sort by priority first
         if (a.priority !== b.priority) {
           return a.priority - b.priority;
         }
-        // Then by stock (in stock first)
         if (a.product.stock !== b.product.stock) {
           return b.product.stock - a.product.stock;
         }
-        // Finally by name alphabetically
         return a.product.name.localeCompare(b.product.name);
       })
       .map((item) =>
         withLiveProductCategory(
           item.product as Parameters<typeof withLiveProductCategory>[0]
         )
-      )
-      .slice(0, limit); // Apply limit after ranking
+      );
+
+    const total = rankedProducts.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(Math.max(1, page), totalPages);
+    const safeSkip = (safePage - 1) * limit;
+    const pagedProducts = rankedProducts.slice(safeSkip, safeSkip + limit);
 
     return NextResponse.json({
       products: redactProductsCosts(
-        rankedProducts as Record<string, unknown>[],
+        pagedProducts as Record<string, unknown>[],
         canViewCost
       ),
       branchScope,
+      pagination: {
+        page: safePage,
+        limit,
+        total,
+        totalPages,
+      },
     });
   } catch (error) {
     if (error instanceof TenantAccessError) {

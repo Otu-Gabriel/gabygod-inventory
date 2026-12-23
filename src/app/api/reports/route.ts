@@ -11,6 +11,7 @@ import {
   getLiveSalesReport,
 } from "@/lib/report-live-queries";
 import { getDrawerCashSummary } from "@/lib/cash-drawer";
+import { parsePageLimit } from "@/lib/api-pagination";
 import { resolveBranchScope } from "@/lib/branch";
 
 export const dynamic = 'force-dynamic';
@@ -53,6 +54,8 @@ export async function GET(request: NextRequest) {
     });
     const reportBranchId =
       branchScope.mode === "branch" ? branchScope.branchId : null;
+
+    const { page, limit, skip } = parsePageLimit(searchParams);
 
     const reportType = searchParams.get("type") || "sales";
     const startDate = searchParams.get("startDate");
@@ -209,6 +212,12 @@ export async function GET(request: NextRequest) {
           };
         });
 
+        const totalEmployeesCount = mappedEmployees.length;
+        const totalPages = Math.max(1, Math.ceil(totalEmployeesCount / limit));
+        const safePage = Math.min(Math.max(1, page), totalPages);
+        const safeSkip = (safePage - 1) * limit;
+        const pagedEmployees = mappedEmployees.slice(safeSkip, safeSkip + limit);
+
         const responseData = {
           type: "employees",
           branchScope,
@@ -232,7 +241,13 @@ export async function GET(request: NextRequest) {
             count,
           })),
           employeeSales: employeeSales.sort((a, b) => b.totalRevenue - a.totalRevenue),
-          employees: mappedEmployees,
+          employees: pagedEmployees,
+          pagination: {
+            page: safePage,
+            limit,
+            total: totalEmployeesCount,
+            totalPages,
+          },
         };
         
         return NextResponse.json(responseData);
