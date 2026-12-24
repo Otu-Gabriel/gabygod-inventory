@@ -19,6 +19,7 @@ import { formatPaymentMethodLabel } from "@/lib/sale-payments";
 import { roundMoney } from "@/lib/utils";
 import { unstable_cache } from "next/cache";
 import { saleBranchSql } from "@/lib/branch-sql";
+import { withDbRetry } from "@/lib/db-retry";
 
 function percentChange(today: number, yesterday: number) {
   if (yesterday > 0) {
@@ -42,24 +43,28 @@ async function getDashboardStats(
   yesterdayEnd.setDate(yesterdayEnd.getDate() - 1);
 
   const [todayAgg, yesterdayAgg] = await Promise.all([
-    prisma.sale.aggregate({
-      where: dashboardSaleWhere(
-        organizationId,
-        { gte: todayStart, lte: todayEnd },
-        branchId
-      ),
-      _sum: { totalAmount: true },
-      _count: { _all: true },
-    }),
-    prisma.sale.aggregate({
-      where: dashboardSaleWhere(
-        organizationId,
-        { gte: yesterdayStart, lte: yesterdayEnd },
-        branchId
-      ),
-      _sum: { totalAmount: true },
-      _count: { _all: true },
-    }),
+    withDbRetry(() =>
+      prisma.sale.aggregate({
+        where: dashboardSaleWhere(
+          organizationId,
+          { gte: todayStart, lte: todayEnd },
+          branchId
+        ),
+        _sum: { totalAmount: true },
+        _count: { _all: true },
+      })
+    ),
+    withDbRetry(() =>
+      prisma.sale.aggregate({
+        where: dashboardSaleWhere(
+          organizationId,
+          { gte: yesterdayStart, lte: yesterdayEnd },
+          branchId
+        ),
+        _sum: { totalAmount: true },
+        _count: { _all: true },
+      })
+    ),
   ]);
 
   const todayRevenue = todayAgg._sum.totalAmount ?? 0;
@@ -221,17 +226,19 @@ async function getSalesOverview(organizationId: string, branchId: string | null)
   const todayEnd = new Date(now);
   todayEnd.setHours(23, 59, 59, 999);
 
-  const rows = await prisma.$queryRaw<Array<{ hour: number; revenue: number }>>`
-    SELECT EXTRACT(HOUR FROM s."saleDate")::int AS hour,
-           COALESCE(SUM(s."totalAmount"), 0)::float AS revenue
-    FROM "Sale" s
-    WHERE s."organizationId" = ${organizationId}
-      AND s.status IN ('completed', 'installment')
-      AND s."saleDate" >= ${todayStart} AND s."saleDate" <= ${todayEnd}
-      ${saleBranchSql(branchId)}
-    GROUP BY EXTRACT(HOUR FROM s."saleDate")
-    ORDER BY hour ASC
-  `;
+  const rows = await withDbRetry(() =>
+    prisma.$queryRaw<Array<{ hour: number; revenue: number }>>`
+      SELECT EXTRACT(HOUR FROM s."saleDate")::int AS hour,
+             COALESCE(SUM(s."totalAmount"), 0)::float AS revenue
+      FROM "Sale" s
+      WHERE s."organizationId" = ${organizationId}
+        AND s.status IN ('completed', 'installment')
+        AND s."saleDate" >= CAST(${todayStart} AS timestamp) AND s."saleDate" <= CAST(${todayEnd} AS timestamp)
+        ${saleBranchSql(branchId)}
+      GROUP BY EXTRACT(HOUR FROM s."saleDate")
+      ORDER BY hour ASC
+    `
+  );
 
   const byHour = new Map<number, number>();
   for (const r of rows) {
@@ -258,31 +265,35 @@ async function getTopProductsSoldToday(
   const todayEnd = new Date(now);
   todayEnd.setHours(23, 59, 59, 999);
 
-  const grouped = await prisma.saleItem.groupBy({
-    by: ["productId"],
-    where: {
-      sale: dashboardSaleWhere(
-        organizationId,
-        { gte: todayStart, lte: todayEnd },
-        branchId
-      ),
-    },
-    _sum: { quantity: true },
-    orderBy: { _sum: { quantity: "desc" } },
-    take: 8,
-  });
+  const grouped = await withDbRetry(() =>
+    prisma.saleItem.groupBy({
+      by: ["productId"],
+      where: {
+        sale: dashboardSaleWhere(
+          organizationId,
+          { gte: todayStart, lte: todayEnd },
+          branchId
+        ),
+      },
+      _sum: { quantity: true },
+      orderBy: { _sum: { quantity: "desc" } },
+      take: 8,
+    })
+  );
 
   if (grouped.length === 0) {
     return [] as Array<{ name: string; quantity: number }>;
   }
 
-  const products = await prisma.product.findMany({
-    where: {
-      id: { in: grouped.map((g) => g.productId) },
-      organizationId,
-    },
-    select: { id: true, name: true },
-  });
+  const products = await withDbRetry(() =>
+    prisma.product.findMany({
+      where: {
+        id: { in: grouped.map((g) => g.productId) },
+        organizationId,
+      },
+      select: { id: true, name: true },
+    })
+  );
   const nameById = new Map(products.map((p) => [p.id, p.name]));
 
   return grouped.map((g) => ({
@@ -317,35 +328,35 @@ const cachedGetDashboardStats = unstable_cache(getDashboardStats, ["dashboard-st
   revalidate: 30,
 });
 const cachedGetSalesOverview = unstable_cache(getSalesOverview, ["sales-overview"], {
-  revalidate: 30,
+  revalidate: 35,
 });
 const cachedGetTopProductsSoldToday = unstable_cache(
   getTopProductsSoldToday,
   ["top-products-today"],
-  { revalidate: 30 }
+  { revalidate: 40 }
 );
 const cachedGetDayGrossProfit = unstable_cache(
   getDayGrossProfit,
   ["day-gross-profit"],
-  { revalidate: 30 }
+  { revalidate: 45 }
 );
 const cachedGetPeriodExpenseTotal = unstable_cache(
   getPeriodExpenseTotal,
   ["period-expense-total"],
-  { revalidate: 30 }
+  { revalidate: 50 }
 );
 const cachedGetTodayPaymentMix = unstable_cache(
   getTodayPaymentMix,
   ["today-payment-mix"],
-  { revalidate: 30 }
+  { revalidate: 55 }
 );
 const cachedGetInstallmentCashReceived = unstable_cache(
   getInstallmentCashReceived,
   ["installment-cash-received"],
-  { revalidate: 30 }
+  { revalidate: 60 }
 );
 const cachedGetPeriodExpenseMix = unstable_cache(
   getPeriodExpenseMix,
   ["period-expense-mix"],
-  { revalidate: 30 }
+  { revalidate: 65 }
 );

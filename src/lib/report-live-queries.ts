@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { roundMoney } from "@/lib/utils";
 import { roundPaymentMix } from "@/lib/payment-mix";
+import { withDbRetry } from "@/lib/db-retry";
 import type {
   FinancialSnapshotSummary,
   ReportDateRange,
@@ -28,10 +29,10 @@ function saleDateWhereSql(
     parts.push(Prisma.sql`s."branchId" = ${branchId}`);
   }
   if (range.start) {
-    parts.push(Prisma.sql`s."saleDate" >= ${range.start}`);
+    parts.push(Prisma.sql`s."saleDate" >= CAST(${range.start} AS timestamp)`);
   }
   if (range.end) {
-    parts.push(Prisma.sql`s."saleDate" <= ${range.end}`);
+    parts.push(Prisma.sql`s."saleDate" <= CAST(${range.end} AS timestamp)`);
   }
   return Prisma.join(parts, " AND ");
 }
@@ -48,10 +49,10 @@ function saleItemDateWhereSql(
     parts.push(Prisma.sql`s."branchId" = ${branchId}`);
   }
   if (range.start) {
-    parts.push(Prisma.sql`s."saleDate" >= ${range.start}`);
+    parts.push(Prisma.sql`s."saleDate" >= CAST(${range.start} AS timestamp)`);
   }
   if (range.end) {
-    parts.push(Prisma.sql`s."saleDate" <= ${range.end}`);
+    parts.push(Prisma.sql`s."saleDate" <= CAST(${range.end} AS timestamp)`);
   }
   return Prisma.join(parts, " AND ");
 }
@@ -62,27 +63,29 @@ async function getLiveInstallmentBook(
   branchId?: string | null
 ) {
   const saleSql = saleDateWhereSql(organizationId, range, branchId);
-  const rows = await prisma.$queryRaw<
-    Array<{
-      installmentCount: number;
-      totalInstallmentAmount: number;
-      totalInstallmentPaid: number;
-    }>
-  >`
-    SELECT COUNT(*)::int AS "installmentCount",
-           COALESCE(SUM(s."totalAmount"), 0)::float AS "totalInstallmentAmount",
-           (
-             COALESCE(SUM(ip."downPayment"), 0) + COALESCE(SUM(pay.paid), 0)
-           )::float AS "totalInstallmentPaid"
-    FROM "Sale" s
-    INNER JOIN "InstallmentPlan" ip ON ip."saleId" = s.id
-    LEFT JOIN (
-      SELECT "installmentPlanId", SUM("paidAmount") AS paid
-      FROM "InstallmentPayment"
-      GROUP BY "installmentPlanId"
-    ) pay ON pay."installmentPlanId" = ip.id
-    WHERE ${saleSql}
-  `;
+  const rows = await withDbRetry(() =>
+    prisma.$queryRaw<
+      Array<{
+        installmentCount: number;
+        totalInstallmentAmount: number;
+        totalInstallmentPaid: number;
+      }>
+    >`
+      SELECT COUNT(*)::int AS "installmentCount",
+             COALESCE(SUM(s."totalAmount"), 0)::float AS "totalInstallmentAmount",
+             (
+               COALESCE(SUM(ip."downPayment"), 0) + COALESCE(SUM(pay.paid), 0)
+             )::float AS "totalInstallmentPaid"
+      FROM "Sale" s
+      INNER JOIN "InstallmentPlan" ip ON ip."saleId" = s.id
+      LEFT JOIN (
+        SELECT "installmentPlanId", SUM("paidAmount") AS paid
+        FROM "InstallmentPayment"
+        GROUP BY "installmentPlanId"
+      ) pay ON pay."installmentPlanId" = ip.id
+      WHERE ${saleSql}
+    `
+  );
 
   const row = rows[0];
   const totalInstallmentAmount = Number(row?.totalInstallmentAmount ?? 0);
@@ -105,7 +108,7 @@ export async function getLiveSalesReport(
   const saleSql = saleDateWhereSql(organizationId, range, branchId);
   const itemSql = saleItemDateWhereSql(organizationId, range, branchId);
 
-  const [
+    const [
     summaryAgg,
     installmentBook,
     categoryRows,
@@ -119,60 +122,68 @@ export async function getLiveSalesReport(
       _count: { _all: true },
     }),
     getLiveInstallmentBook(organizationId, range, branchId),
-    prisma.$queryRaw<Array<{ category: string; value: number }>>`
-      SELECT COALESCE(c.name, p.category) AS category,
-             COALESCE(SUM(
-               si.subtotal * s."totalAmount" / NULLIF(cat.catalog, 0)
-             ), 0)::float AS value
-      FROM "SaleItem" si
-      INNER JOIN "Sale" s ON s.id = si."saleId"
-      INNER JOIN "Product" p ON p.id = si."productId"
-      LEFT JOIN "Category" c ON c.id = p."categoryId"
-      INNER JOIN (
-        SELECT "saleId", SUM(subtotal) AS catalog
-        FROM "SaleItem"
-        GROUP BY "saleId"
-      ) cat ON cat."saleId" = s.id
-      WHERE ${itemSql}
-      GROUP BY COALESCE(c.name, p.category)
-      ORDER BY value DESC
-    `,
-    prisma.$queryRaw<
-      Array<{ name: string; quantity: number; revenue: number }>
-    >`
-      SELECT p.name AS name,
-             COALESCE(SUM(si.quantity), 0)::float AS quantity,
-             COALESCE(SUM(
-               si.subtotal * s."totalAmount" / NULLIF(cat.catalog, 0)
-             ), 0)::float AS revenue
-      FROM "SaleItem" si
-      INNER JOIN "Sale" s ON s.id = si."saleId"
-      INNER JOIN "Product" p ON p.id = si."productId"
-      INNER JOIN (
-        SELECT "saleId", SUM(subtotal) AS catalog
-        FROM "SaleItem"
-        GROUP BY "saleId"
-      ) cat ON cat."saleId" = s.id
-      WHERE ${itemSql}
-      GROUP BY p.id, p.name
-      ORDER BY revenue DESC
-      LIMIT 10
-    `,
-    prisma.$queryRaw<Array<{ date: string; revenue: number }>>`
-      SELECT to_char(s."saleDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
-             COALESCE(SUM(s."totalAmount"), 0)::float AS revenue
-      FROM "Sale" s
-      WHERE ${saleSql}
-      GROUP BY to_char(s."saleDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD')
-      ORDER BY date ASC
-    `,
-    prisma.$queryRaw<Array<{ method: string; value: number }>>`
-      SELECT COALESCE(s."paymentMethod", 'cash') AS method,
-             COALESCE(SUM(s."totalAmount"), 0)::float AS value
-      FROM "Sale" s
-      WHERE ${saleSql}
-      GROUP BY COALESCE(s."paymentMethod", 'cash')
-    `,
+    withDbRetry(() =>
+      prisma.$queryRaw<Array<{ category: string; value: number }>>`
+        SELECT COALESCE(c.name, p.category) AS category,
+               COALESCE(SUM(
+                 si.subtotal * s."totalAmount" / NULLIF(cat.catalog, 0)
+               ), 0)::float AS value
+        FROM "SaleItem" si
+        INNER JOIN "Sale" s ON s.id = si."saleId"
+        INNER JOIN "Product" p ON p.id = si."productId"
+        LEFT JOIN "Category" c ON c.id = p."categoryId"
+        INNER JOIN (
+          SELECT "saleId", SUM(subtotal) AS catalog
+          FROM "SaleItem"
+          GROUP BY "saleId"
+        ) cat ON cat."saleId" = s.id
+        WHERE ${itemSql}
+        GROUP BY COALESCE(c.name, p.category)
+        ORDER BY value DESC
+      `
+    ),
+    withDbRetry(() =>
+      prisma.$queryRaw<
+        Array<{ name: string; quantity: number; revenue: number }>
+      >`
+        SELECT p.name AS name,
+               COALESCE(SUM(si.quantity), 0)::float AS quantity,
+               COALESCE(SUM(
+                 si.subtotal * s."totalAmount" / NULLIF(cat.catalog, 0)
+               ), 0)::float AS revenue
+        FROM "SaleItem" si
+        INNER JOIN "Sale" s ON s.id = si."saleId"
+        INNER JOIN "Product" p ON p.id = si."productId"
+        INNER JOIN (
+          SELECT "saleId", SUM(subtotal) AS catalog
+          FROM "SaleItem"
+          GROUP BY "saleId"
+        ) cat ON cat."saleId" = s.id
+        WHERE ${itemSql}
+        GROUP BY p.id, p.name
+        ORDER BY revenue DESC
+        LIMIT 10
+      `
+    ),
+    withDbRetry(() =>
+      prisma.$queryRaw<Array<{ date: string; revenue: number }>>`
+        SELECT to_char(s."saleDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
+               COALESCE(SUM(s."totalAmount"), 0)::float AS revenue
+        FROM "Sale" s
+        WHERE ${saleSql}
+        GROUP BY to_char(s."saleDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD')
+        ORDER BY date ASC
+      `
+    ),
+    withDbRetry(() =>
+      prisma.$queryRaw<Array<{ method: string; value: number }>>`
+        SELECT COALESCE(s."paymentMethod", 'cash') AS method,
+               COALESCE(SUM(s."totalAmount"), 0)::float AS value
+        FROM "Sale" s
+        WHERE ${saleSql}
+        GROUP BY COALESCE(s."paymentMethod", 'cash')
+      `
+    ),
   ]);
 
   const totalRevenue = summaryAgg._sum.totalAmount ?? 0;
@@ -243,30 +254,34 @@ export async function getLiveFinancialReport(
         _count: { _all: true },
       }),
       includeCost
-        ? prisma.$queryRaw<Array<{ cost: number }>>`
-            SELECT COALESCE(SUM(COALESCE(si."lineCOGS", 0)), 0)::float AS cost
-            FROM "SaleItem" si
-            INNER JOIN "Sale" s ON s.id = si."saleId"
-            WHERE ${saleSql}
-          `
+        ? withDbRetry(() =>
+            prisma.$queryRaw<Array<{ cost: number }>>`
+              SELECT COALESCE(SUM(COALESCE(si."lineCOGS", 0)), 0)::float AS cost
+              FROM "SaleItem" si
+              INNER JOIN "Sale" s ON s.id = si."saleId"
+              WHERE ${saleSql}
+            `
+          )
         : Promise.resolve([{ cost: 0 }]),
       getLiveInstallmentBook(organizationId, range, branchId),
-      prisma.$queryRaw<
-        Array<{ month: string; revenue: number; cost: number }>
-      >`
-        SELECT to_char(s."saleDate", 'YYYY-MM') AS month,
-               COALESCE(SUM(s."totalAmount"), 0)::float AS revenue,
-               COALESCE(SUM(item_cost.cost), 0)::float AS cost
-        FROM "Sale" s
-        LEFT JOIN (
-          SELECT si."saleId", SUM(COALESCE(si."lineCOGS", 0)) AS cost
-          FROM "SaleItem" si
-          GROUP BY si."saleId"
-        ) item_cost ON item_cost."saleId" = s.id
-        WHERE ${saleSql}
-        GROUP BY to_char(s."saleDate", 'YYYY-MM')
-        ORDER BY month ASC
-      `,
+      withDbRetry(() =>
+        prisma.$queryRaw<
+          Array<{ month: string; revenue: number; cost: number }>
+        >`
+          SELECT to_char(s."saleDate", 'YYYY-MM') AS month,
+                 COALESCE(SUM(s."totalAmount"), 0)::float AS revenue,
+                 COALESCE(SUM(item_cost.cost), 0)::float AS cost
+          FROM "Sale" s
+          LEFT JOIN (
+            SELECT si."saleId", SUM(COALESCE(si."lineCOGS", 0)) AS cost
+            FROM "SaleItem" si
+            GROUP BY si."saleId"
+          ) item_cost ON item_cost."saleId" = s.id
+          WHERE ${saleSql}
+          GROUP BY to_char(s."saleDate", 'YYYY-MM')
+          ORDER BY month ASC
+        `
+      ),
       showOperatingExpenses
         ? getPeriodExpenseTotal(organizationId, range, branchId)
         : Promise.resolve(0),
@@ -538,29 +553,31 @@ export async function getTodayCategorySales(
   const todayEnd = new Date(now);
   todayEnd.setHours(23, 59, 59, 999);
 
-  const rows = await prisma.$queryRaw<
-    Array<{ category: string; value: number }>
-  >`
-    SELECT COALESCE(c.name, p.category) AS category,
-           COALESCE(SUM(
-             si.subtotal * s."totalAmount" / NULLIF(cat.catalog, 0)
-           ), 0)::float AS value
-    FROM "SaleItem" si
-    INNER JOIN "Sale" s ON s.id = si."saleId"
-    INNER JOIN "Product" p ON p.id = si."productId"
-    LEFT JOIN "Category" c ON c.id = p."categoryId"
-    INNER JOIN (
-      SELECT "saleId", SUM(subtotal) AS catalog
-      FROM "SaleItem"
-      GROUP BY "saleId"
-    ) cat ON cat."saleId" = s.id
-    WHERE s."organizationId" = ${organizationId}
-      AND s.status IN ('completed', 'installment')
-      AND s."saleDate" >= ${todayStart}
-      AND s."saleDate" <= ${todayEnd}
-      ${saleBranchSql(branchId)}
-    GROUP BY COALESCE(c.name, p.category)
-  `;
+  const rows = await withDbRetry(() =>
+    prisma.$queryRaw<
+      Array<{ category: string; value: number }>
+    >`
+      SELECT COALESCE(c.name, p.category) AS category,
+             COALESCE(SUM(
+               si.subtotal * s."totalAmount" / NULLIF(cat.catalog, 0)
+             ), 0)::float AS value
+      FROM "SaleItem" si
+      INNER JOIN "Sale" s ON s.id = si."saleId"
+      INNER JOIN "Product" p ON p.id = si."productId"
+      LEFT JOIN "Category" c ON c.id = p."categoryId"
+      INNER JOIN (
+        SELECT "saleId", SUM(subtotal) AS catalog
+        FROM "SaleItem"
+        GROUP BY "saleId"
+      ) cat ON cat."saleId" = s.id
+      WHERE s."organizationId" = ${organizationId}
+        AND s.status IN ('completed', 'installment')
+        AND s."saleDate" >= CAST(${todayStart} AS timestamp)
+        AND s."saleDate" <= CAST(${todayEnd} AS timestamp)
+        ${saleBranchSql(branchId)}
+      GROUP BY COALESCE(c.name, p.category)
+    `
+  );
 
   const mapped = rows.map((row) => ({
     category: row.category,
@@ -582,19 +599,22 @@ export async function getDayGrossProfit(
   dayEnd: Date,
   branchId?: string | null
 ): Promise<number> {
-  const result = await prisma.$queryRaw<Array<{ profit: number }>>`
-    SELECT COALESCE(SUM(s."totalAmount" - COALESCE(cogs.cost, 0)), 0)::float AS profit
-    FROM "Sale" s
-    LEFT JOIN (
-      SELECT si."saleId", SUM(COALESCE(si."lineCOGS", 0)) AS cost
-      FROM "SaleItem" si
-      GROUP BY si."saleId"
-    ) cogs ON cogs."saleId" = s.id
-    WHERE s."organizationId" = ${organizationId}
-      AND s.status IN ('completed', 'installment')
-      AND s."saleDate" >= ${dayStart} AND s."saleDate" <= ${dayEnd}
-      ${saleBranchSql(branchId)}
-  `;
+  const result = await withDbRetry(() =>
+    prisma.$queryRaw<Array<{ profit: number }>>`
+      SELECT COALESCE(SUM(s."totalAmount" - COALESCE(cogs.cost, 0)), 0)::float AS profit
+      FROM "Sale" s
+      LEFT JOIN (
+        SELECT si."saleId", SUM(COALESCE(si."lineCOGS", 0)) AS cost
+        FROM "SaleItem" si
+        GROUP BY si."saleId"
+      ) cogs ON cogs."saleId" = s.id
+      WHERE s."organizationId" = ${organizationId}
+        AND s.status IN ('completed', 'installment')
+        AND s."saleDate" >= CAST(${dayStart} AS timestamp)
+        AND s."saleDate" <= CAST(${dayEnd} AS timestamp)
+        ${saleBranchSql(branchId)}
+    `
+  );
   return Number(result[0]?.profit ?? 0);
 }
 
@@ -606,50 +626,52 @@ export async function getFullPaymentMix(
 ) {
   const dateSql =
     range.start && range.end
-      ? Prisma.sql`AND s."saleDate" >= ${range.start} AND s."saleDate" <= ${range.end}`
+      ? Prisma.sql`AND s."saleDate" >= CAST(${range.start} AS timestamp) AND s."saleDate" <= CAST(${range.end} AS timestamp)`
       : range.start
-        ? Prisma.sql`AND s."saleDate" >= ${range.start}`
+        ? Prisma.sql`AND s."saleDate" >= CAST(${range.start} AS timestamp)`
         : range.end
-          ? Prisma.sql`AND s."saleDate" <= ${range.end}`
+          ? Prisma.sql`AND s."saleDate" <= CAST(${range.end} AS timestamp)`
           : Prisma.empty;
 
-  const rows = await prisma.$queryRaw<Array<{ method: string; amount: number }>>`
-    WITH today_sales AS (
-      SELECT s.id, s."totalAmount", s."paymentMethod", s.status
-      FROM "Sale" s
-      WHERE s."organizationId" = ${organizationId}
-        AND s.status = 'completed'
-        ${dateSql}
-        ${saleBranchSql(branchId)}
-        AND NOT EXISTS (
-          SELECT 1 FROM "InstallmentPlan" ip WHERE ip."saleId" = s.id
-        )
-    ),
-    pay AS (
-      SELECT sp."saleId", sp.method, SUM(sp.amount) AS amount
-      FROM "SalePayment" sp
-      INNER JOIN today_sales ts ON ts.id = sp."saleId"
-      WHERE sp.amount > 0
-      GROUP BY sp."saleId", sp.method
-    ),
-    has_pay AS (
-      SELECT DISTINCT "saleId" FROM pay
-    )
-    SELECT method, SUM(amount)::float AS amount
-    FROM (
-      SELECT p.method, p.amount
-      FROM pay p
-      UNION ALL
-      SELECT ts."paymentMethod" AS method, ts."totalAmount" AS amount
-      FROM today_sales ts
-      LEFT JOIN has_pay hp ON hp."saleId" = ts.id
-      WHERE hp."saleId" IS NULL
-        AND ts.status = 'completed'
-        AND ts."paymentMethod" IS NOT NULL
-        AND ts."paymentMethod" <> 'split'
-    ) mixed
-    GROUP BY method
-  `;
+  const rows = await withDbRetry(() =>
+    prisma.$queryRaw<Array<{ method: string; amount: number }>>`
+      WITH today_sales AS (
+        SELECT s.id, s."totalAmount", s."paymentMethod", s.status
+        FROM "Sale" s
+        WHERE s."organizationId" = ${organizationId}
+          AND s.status = 'completed'
+          ${dateSql}
+          ${saleBranchSql(branchId)}
+          AND NOT EXISTS (
+            SELECT 1 FROM "InstallmentPlan" ip WHERE ip."saleId" = s.id
+          )
+      ),
+      pay AS (
+        SELECT sp."saleId", sp.method, SUM(sp.amount) AS amount
+        FROM "SalePayment" sp
+        INNER JOIN today_sales ts ON ts.id = sp."saleId"
+        WHERE sp.amount > 0
+        GROUP BY sp."saleId", sp.method
+      ),
+      has_pay AS (
+        SELECT DISTINCT "saleId" FROM pay
+      )
+      SELECT method, SUM(amount)::float AS amount
+      FROM (
+        SELECT p.method, p.amount
+        FROM pay p
+        UNION ALL
+        SELECT ts."paymentMethod" AS method, ts."totalAmount" AS amount
+        FROM today_sales ts
+        LEFT JOIN has_pay hp ON hp."saleId" = ts.id
+        WHERE hp."saleId" IS NULL
+          AND ts.status = 'completed'
+          AND ts."paymentMethod" IS NOT NULL
+          AND ts."paymentMethod" <> 'split'
+      ) mixed
+      GROUP BY method
+    `
+  );
 
   return roundPaymentMix(
     rows.map((row) => ({ method: row.method, amount: Number(row.amount) }))

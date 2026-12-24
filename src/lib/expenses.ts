@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { roundMoney } from "@/lib/utils";
 import { formatPaymentMethodLabel } from "@/lib/sale-payments";
+import { withDbRetry } from "@/lib/db-retry";
 import type { PaymentMixRow } from "@/lib/payment-mix";
 
 export interface ExpenseDateRange {
@@ -114,10 +115,12 @@ export async function getPeriodExpenseTotal(
   range: ExpenseDateRange,
   branchId?: string | null
 ): Promise<number> {
-  const agg = await prisma.expense.aggregate({
-    where: expenseDateWhere(organizationId, range, branchId),
-    _sum: { amount: true },
-  });
+  const agg = await withDbRetry(() =>
+    prisma.expense.aggregate({
+      where: expenseDateWhere(organizationId, range, branchId),
+      _sum: { amount: true },
+    })
+  );
   return roundMoney(agg._sum.amount ?? 0);
 }
 
@@ -126,11 +129,13 @@ export async function getPeriodExpenseMix(
   range: ExpenseDateRange,
   branchId?: string | null
 ): Promise<PaymentMixRow[]> {
-  const grouped = await prisma.expense.groupBy({
-    by: ["paymentMethod"],
-    where: expenseDateWhere(organizationId, range, branchId),
-    _sum: { amount: true },
-  });
+  const grouped = await withDbRetry(() =>
+    prisma.expense.groupBy({
+      by: ["paymentMethod"],
+      where: expenseDateWhere(organizationId, range, branchId),
+      _sum: { amount: true },
+    })
+  );
 
   return grouped
     .map((row) => {
@@ -157,10 +162,10 @@ export async function getMonthlyExpenseTotals(
     parts.push(Prisma.sql`e."branchId" = ${branchId}`);
   }
   if (range.start) {
-    parts.push(Prisma.sql`e."date" >= ${range.start}`);
+    parts.push(Prisma.sql`e."date" >= CAST(${range.start} AS timestamp)`);
   }
   if (range.end) {
-    parts.push(Prisma.sql`e."date" <= ${range.end}`);
+    parts.push(Prisma.sql`e."date" <= CAST(${range.end} AS timestamp)`);
   }
   const whereSql = Prisma.join(parts, " AND ");
 
