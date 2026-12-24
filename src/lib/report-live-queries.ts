@@ -378,7 +378,7 @@ export async function getLiveInventoryReport(
 ) {
   const itemSql = saleItemDateWhereSql(organizationId, range, branchId);
   const branchJoin = branchId
-    ? Prisma.sql`INNER JOIN "BranchProduct" bp ON bp."productId" = p.id AND bp."branchId" = ${branchId}`
+    ? Prisma.sql`INNER JOIN "BranchProduct" bp ON bp."productId" = p.id AND bp."branchId" = ${branchId} AND bp."isVisible" = true`
     : Prisma.empty;
   const stockCol = branchId ? Prisma.sql`bp.stock` : Prisma.sql`p.stock`;
   const minStockCol = branchId

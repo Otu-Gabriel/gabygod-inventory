@@ -30,8 +30,8 @@ export async function GET(request: NextRequest) {
     const branchId =
       branchScope.mode === "branch" ? branchScope.branchId : null;
     const branchFilter = branchId
-      ? Prisma.sql`AND bp."branchId" = ${branchId}`
-      : Prisma.empty;
+      ? Prisma.sql`AND bp."branchId" = ${branchId} AND bp."isVisible" = true`
+      : Prisma.sql`AND bp."isVisible" = true`;
 
     const searchParams = request.nextUrl.searchParams;
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
