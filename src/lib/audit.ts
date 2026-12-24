@@ -82,6 +82,41 @@ export async function createAuditLog(data: AuditLogData): Promise<void> {
       },
     });
   } catch (error) {
+    // If branchId column doesn't exist (schema drift), retry without it
+    if (
+      error instanceof Error &&
+      (error as any)?.code === "P2022" &&
+      (error as any)?.meta?.column === "branchId"
+    ) {
+      try {
+        let organizationId = data.organizationId;
+        if (organizationId === undefined) {
+          const user = await prisma.user.findUnique({
+            where: { id: data.userId },
+            select: { organizationId: true },
+          });
+          organizationId = user?.organizationId ?? null;
+        }
+
+        await prisma.auditLog.create({
+          data: {
+            organizationId: organizationId ?? null,
+            userId: data.userId,
+            action: data.action,
+            entity: data.entity,
+            entityId: data.entityId,
+            description: data.description,
+            details: data.details || {},
+            ipAddress: data.ipAddress || null,
+            userAgent: data.userAgent || null,
+          },
+        });
+        return;
+      } catch (retryError) {
+        console.error("Failed to create audit log (retry):", retryError);
+        return;
+      }
+    }
     // Don't throw errors for audit logging failures - log to console instead
     console.error("Failed to create audit log:", error);
   }
