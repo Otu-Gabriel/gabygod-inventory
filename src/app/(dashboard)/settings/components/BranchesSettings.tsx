@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -111,18 +111,27 @@ export function BranchesSettings() {
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
 
+  // Create product assignment
+  const [createSelectedProducts, setCreateSelectedProducts] = useState<Set<string>>(
+    new Set()
+  );
+  const [createAssignAll, setCreateAssignAll] = useState(true);
+  const [createShowProductPicker, setCreateShowProductPicker] = useState(false);
+
   // Edit state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editAddress, setEditAddress] = useState("");
+  const [editSelectedProducts, setEditSelectedProducts] = useState<Set<string>>(
+    new Set()
+  );
+  const [editAssignAll, setEditAssignAll] = useState(true);
+  const [editShowProductPicker, setEditShowProductPicker] = useState(false);
 
-  // Product assignment
+  // Products
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<CategoryGroup[]>([]);
-  const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set());
-  const [assignAll, setAssignAll] = useState(true);
   const [loadingProducts, setLoadingProducts] = useState(false);
-  const [showProductPicker, setShowProductPicker] = useState(false);
 
   const load = async () => {
     try {
@@ -172,15 +181,34 @@ export function BranchesSettings() {
     }
   };
 
+  const loadEditProducts = async (branchId: string) => {
+    try {
+      const res = await fetch(`/api/branches/${branchId}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load branch products");
+      const visibleIds = new Set<string>(
+        (data.products ?? [])
+          .filter((p: any) => p.isVisible !== false)
+          .map((p: any) => p.productId)
+      );
+
+      setEditSelectedProducts(visibleIds);
+      setEditAssignAll(visibleIds.size === products.length);
+      setEditShowProductPicker(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to load branch products");
+    }
+  };
+
   useEffect(() => {
     void load();
   }, []);
 
   useEffect(() => {
-    if (showProductPicker && products.length === 0) {
+    if ((createShowProductPicker || editShowProductPicker) && products.length === 0) {
       void loadProducts();
     }
-  }, [showProductPicker, products.length]);
+  }, [createShowProductPicker, editShowProductPicker, products.length]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -192,8 +220,8 @@ export function BranchesSettings() {
         address: address.trim() || null,
       };
 
-      if (!assignAll && selectedProducts.size > 0) {
-        body.productAssignments = Array.from(selectedProducts).map((id) => ({
+      if (!createAssignAll && createSelectedProducts.size > 0) {
+        body.productAssignments = Array.from(createSelectedProducts).map((id) => ({
           productId: id,
           isVisible: true,
         }));
@@ -211,9 +239,9 @@ export function BranchesSettings() {
       toast.success("Branch created");
       setName("");
       setAddress("");
-      setSelectedProducts(new Set());
-      setAssignAll(true);
-      setShowProductPicker(false);
+      setCreateSelectedProducts(new Set());
+      setCreateAssignAll(true);
+      setCreateShowProductPicker(false);
       await load();
     } finally {
       setSaving(false);
@@ -223,10 +251,22 @@ export function BranchesSettings() {
   const handleUpdate = async (id: string) => {
     setSaving(true);
     try {
+      const body: Record<string, unknown> = {
+        name: editName.trim(),
+        address: editAddress.trim() || null,
+      };
+
+      if (!editAssignAll && editSelectedProducts.size > 0) {
+        body.productAssignments = Array.from(editSelectedProducts).map((id) => ({
+          productId: id,
+          isVisible: true,
+        }));
+      }
+
       const res = await fetch(`/api/branches/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: editName.trim(), address: editAddress.trim() || null }),
+        body: JSON.stringify(body),
       });
       if (!res.ok) {
         toast.error(await readApiError(res, "Failed to update branch"));
@@ -256,10 +296,15 @@ export function BranchesSettings() {
     }
   };
 
-  const handleToggleCategory = (categoryName: string, checked: boolean) => {
+  const handleToggleCategory = (
+    selected: Set<string>,
+    setSelected: (s: Set<string>) => void,
+    categoryName: string,
+    checked: boolean
+  ) => {
     const category = categories.find((c) => c.name === categoryName);
     if (!category) return;
-    const newSelected = new Set(selectedProducts);
+    const newSelected = new Set(selected);
     for (const p of category.products) {
       if (checked) {
         newSelected.add(p.id);
@@ -267,30 +312,130 @@ export function BranchesSettings() {
         newSelected.delete(p.id);
       }
     }
-    setSelectedProducts(newSelected);
+    setSelected(newSelected);
   };
 
-  const handleToggleProduct = (productId: string, checked: boolean) => {
-    const newSelected = new Set(selectedProducts);
+  const handleToggleProduct = (
+    selected: Set<string>,
+    setSelected: (s: Set<string>) => void,
+    productId: string,
+    checked: boolean
+  ) => {
+    const newSelected = new Set(selected);
     if (checked) {
       newSelected.add(productId);
     } else {
       newSelected.delete(productId);
     }
-    setSelectedProducts(newSelected);
+    setSelected(newSelected);
   };
 
-  const isCategoryFullySelected = (categoryName: string) => {
+  const isCategoryFullySelected = (categoryName: string, selected: Set<string>) => {
     const category = categories.find((c) => c.name === categoryName);
     if (!category) return false;
-    return category.products.every((p) => selectedProducts.has(p.id));
+    return category.products.every((p) => selected.has(p.id));
   };
 
-  const isCategoryPartiallySelected = (categoryName: string) => {
+  const isCategoryPartiallySelected = (categoryName: string, selected: Set<string>) => {
     const category = categories.find((c) => c.name === categoryName);
     if (!category) return false;
-    const selectedCount = category.products.filter((p) => selectedProducts.has(p.id)).length;
+    const selectedCount = category.products.filter((p) => selected.has(p.id)).length;
     return selectedCount > 0 && selectedCount < category.products.length;
+  };
+
+  const renderProductPicker = ({
+    selected,
+    setSelected,
+    assignAll,
+    setAssignAll,
+    showProductPicker,
+    setShowProductPicker,
+    mode,
+  }: {
+    selected: Set<string>;
+    setSelected: (s: Set<string>) => void;
+    assignAll: boolean;
+    setAssignAll: (v: boolean) => void;
+    showProductPicker: boolean;
+    setShowProductPicker: (v: boolean) => void;
+    mode: "create" | "edit";
+  }) => {
+    const categorySelected = (catName: string) =>
+      mode === "create"
+        ? isCategoryFullySelected(catName, selected)
+        : isCategoryFullySelected(catName, selected);
+    const categoryPartial = (catName: string) =>
+      mode === "create"
+        ? isCategoryPartiallySelected(catName, selected)
+        : isCategoryPartiallySelected(catName, selected);
+
+    return (
+      <div className="space-y-2">
+        <Label>Product assignment</Label>
+        <div className="flex gap-4">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name={`assignMode-${mode}`}
+              checked={assignAll}
+              onChange={() => setAssignAll(true)}
+            />
+            All products (default — zero stock, catalog price)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name={`assignMode-${mode}`}
+              checked={!assignAll}
+              onChange={() => {
+                setAssignAll(false);
+                setShowProductPicker(true);
+              }}
+            />
+            Select products
+          </label>
+        </div>
+
+        {!assignAll && showProductPicker ? (
+          <div className="space-y-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium">
+                Select products ({selected.size} selected)
+              </p>
+              {loadingProducts ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : null}
+            </div>
+            {categories.length === 0 && !loadingProducts ? (
+              <p className="text-sm text-muted-foreground">No products found</p>
+            ) : (
+              <div className="space-y-1 max-h-64 overflow-y-auto">
+                {categories.map((cat) => (
+                  <CategoryAccordion
+                    key={cat.name}
+                    category={cat}
+                    isFullySelected={categorySelected(cat.name)}
+                    isPartiallySelected={categoryPartial(cat.name)}
+                    selectedProducts={selected}
+                    onToggleCategory={(checked) =>
+                      handleToggleCategory(
+                        selected,
+                        setSelected,
+                        cat.name,
+                        checked
+                      )
+                    }
+                    onToggleProduct={(productId, checked) =>
+                      handleToggleProduct(selected, setSelected, productId, checked)
+                    }
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        ) : null}
+      </div>
+    );
   };
 
   return (
@@ -317,19 +462,30 @@ export function BranchesSettings() {
                 className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 {editingId === b.id ? (
-                  <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-                    <Input
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="sm:max-w-xs"
-                      placeholder="Branch name"
-                    />
-                    <Input
-                      value={editAddress}
-                      onChange={(e) => setEditAddress(e.target.value)}
-                      className="sm:max-w-xs"
-                      placeholder="Address (optional)"
-                    />
+                  <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+                    <div className="flex-1 flex-col gap-2">
+                      <Input
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="sm:max-w-xs"
+                        placeholder="Branch name"
+                      />
+                      <Input
+                        value={editAddress}
+                        onChange={(e) => setEditAddress(e.target.value)}
+                        className="sm:max-w-xs"
+                        placeholder="Address (optional)"
+                      />
+                      {renderProductPicker({
+                        selected: editSelectedProducts,
+                        setSelected: setEditSelectedProducts,
+                        assignAll: editAssignAll,
+                        setAssignAll: setEditAssignAll,
+                        showProductPicker: editShowProductPicker,
+                        setShowProductPicker: setEditShowProductPicker,
+                        mode: "edit",
+                      })}
+                    </div>
                     <div className="flex gap-2">
                       <Button
                         size="sm"
@@ -375,6 +531,8 @@ export function BranchesSettings() {
                               setEditingId(b.id);
                               setEditName(b.name);
                               setEditAddress(b.address ?? "");
+                              void loadProducts();
+                              void loadEditProducts(b.id);
                             }}
                           >
                             <Pencil className="h-4 w-4" />
@@ -423,64 +581,15 @@ export function BranchesSettings() {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label>Product assignment</Label>
-              <div className="flex gap-4">
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="assignMode"
-                    checked={assignAll}
-                    onChange={() => setAssignAll(true)}
-                  />
-                  All products (default — zero stock, catalog price)
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="assignMode"
-                    checked={!assignAll}
-                    onChange={() => {
-                      setAssignAll(false);
-                      setShowProductPicker(true);
-                    }}
-                  />
-                  Select products
-                </label>
-              </div>
-            </div>
-
-            {!assignAll && showProductPicker ? (
-              <div className="space-y-2 rounded-lg border p-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-medium">
-                    Select products ({selectedProducts.size} selected)
-                  </p>
-                  {loadingProducts ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : null}
-                </div>
-                {categories.length === 0 && !loadingProducts ? (
-                  <p className="text-sm text-muted-foreground">No products found</p>
-                ) : (
-                  <div className="space-y-1 max-h-64 overflow-y-auto">
-                    {categories.map((cat) => (
-                      <CategoryAccordion
-                        key={cat.name}
-                        category={cat}
-                        isFullySelected={isCategoryFullySelected(cat.name)}
-                        isPartiallySelected={isCategoryPartiallySelected(cat.name)}
-                        selectedProducts={selectedProducts}
-                        onToggleCategory={(checked) =>
-                          handleToggleCategory(cat.name, checked)
-                        }
-                        onToggleProduct={handleToggleProduct}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : null}
+            {renderProductPicker({
+              selected: createSelectedProducts,
+              setSelected: setCreateSelectedProducts,
+              assignAll: createAssignAll,
+              setAssignAll: setCreateAssignAll,
+              showProductPicker: createShowProductPicker,
+              setShowProductPicker: setCreateShowProductPicker,
+              mode: "create",
+            })}
 
             <Button type="submit" disabled={saving} className="gap-2">
               {saving ? (

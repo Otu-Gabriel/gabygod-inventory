@@ -8,6 +8,66 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+type ProductAssignment = {
+  productId: string;
+  isVisible?: boolean;
+  stock?: number;
+  minStock?: number;
+  price?: number | null;
+};
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const ctx = await requireTenantSession({ request });
+    if (!userCanManageBranches(ctx.userPermissions)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const orgId = ctx.organizationId;
+    const branch = await prisma.branch.findFirst({
+      where: { id, organizationId: orgId },
+    });
+    if (!branch) {
+      return NextResponse.json({ error: "Branch not found" }, { status: 404 });
+    }
+
+    const rows = await prisma.branchProduct.findMany({
+      where: { branchId: id },
+      select: {
+        productId: true,
+        isVisible: true,
+        stock: true,
+        minStock: true,
+        price: true,
+      },
+    });
+
+    return NextResponse.json({
+      branchId: id,
+      products: rows.map((r) => ({
+        productId: r.productId,
+        isVisible: r.isVisible,
+        stock: r.stock,
+        minStock: r.minStock,
+        price: r.price,
+      })),
+    });
+  } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    console.error("Error fetching branch products:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch branch products" },
+      { status: 500 }
+    );
+  }
+}
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -47,9 +107,64 @@ export async function PATCH(
       update.isActive = Boolean(body.isActive);
     }
 
-    const updated = await prisma.branch.update({
-      where: { id },
-      data: update,
+    const productAssignments: ProductAssignment[] | undefined =
+      Array.isArray(body.productAssignments)
+        ? body.productAssignments.filter(
+            (a: ProductAssignment) => typeof a.productId === "string"
+          )
+        : undefined;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.branch.update({
+        where: { id },
+        data: update,
+      });
+
+      if (productAssignments) {
+        // Load current branch product rows to know what to hide
+        const existing = await tx.branchProduct.findMany({
+          where: { branchId: id },
+          select: { productId: true },
+        });
+        const existingProductIds = new Set(existing.map((r) => r.productId));
+
+        const visibleProductIds = new Set(
+          productAssignments.filter((a) => a.isVisible !== false).map((a) => a.productId)
+        );
+
+        // Hide products that are not in the visible set
+        const toHide = existing.filter((r) => !visibleProductIds.has(r.productId));
+        if (toHide.length > 0) {
+          await tx.branchProduct.updateMany({
+            where: { branchId: id, productId: { in: toHide.map((r) => r.productId) } },
+            data: { isVisible: false },
+          });
+        }
+
+        // Upsert visible products
+        for (const a of productAssignments) {
+          if (a.isVisible === false) continue; // already handled above
+          await tx.branchProduct.upsert({
+            where: { branchId_productId: { branchId: id, productId: a.productId } },
+            create: {
+              branchId: id,
+              productId: a.productId,
+              stock: a.stock ?? 0,
+              minStock: a.minStock ?? 0,
+              price: a.price ?? null,
+              isVisible: true,
+            },
+            update: {
+              isVisible: true,
+              stock: a.stock !== undefined ? Math.max(0, a.stock) : undefined,
+              minStock: a.minStock !== undefined ? Math.max(0, a.minStock) : undefined,
+              price: a.price !== undefined ? a.price : undefined,
+            },
+          });
+        }
+      }
+
+      return result;
     });
 
     return NextResponse.json(updated);
