@@ -48,6 +48,8 @@ export async function GET(
 
     return NextResponse.json({
       branchId: id,
+      isDefault: branch.isDefault,
+      isActive: branch.isActive,
       products: rows.map((r) => ({
         productId: r.productId,
         isVisible: r.isVisible,
@@ -177,6 +179,52 @@ export async function PATCH(
   }
 }
 
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const ctx = await requireTenantSession({ request });
+    if (!userCanManageBranches(ctx.userPermissions)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const orgId = ctx.organizationId;
+    const branch = await prisma.branch.findFirst({
+      where: { id, organizationId: orgId },
+    });
+    if (!branch) {
+      return NextResponse.json({ error: "Branch not found" }, { status: 404 });
+    }
+
+    const body = await request.json();
+    const action = String(body.action ?? "");
+
+    if (action === "deactivate") {
+      if (branch.isDefault) {
+        return NextResponse.json(
+          { error: "Cannot deactivate the default (Main) branch" },
+          { status: 400 }
+        );
+      }
+      const updated = await prisma.branch.update({
+        where: { id },
+        data: { isActive: false },
+      });
+      return NextResponse.json({ success: true, branch: updated });
+    }
+
+    return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+  } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    console.error("Error processing branch action:", error);
+    return NextResponse.json({ error: "Failed to process branch action" }, { status: 500 });
+  }
+}
+
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -198,7 +246,7 @@ export async function DELETE(
 
     if (branch.isDefault) {
       return NextResponse.json(
-        { error: "Cannot delete the default branch" },
+        { error: "Cannot delete the default (Main) branch. You can rename it instead." },
         { status: 400 }
       );
     }
@@ -213,6 +261,7 @@ export async function DELETE(
       return NextResponse.json(
         {
           error: `Cannot delete branch with ${salesCount} sale(s) and ${expensesCount} expense(s). Deactivate it instead.`,
+          canDeactivate: true,
         },
         { status: 400 }
       );

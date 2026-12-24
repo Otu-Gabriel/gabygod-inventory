@@ -70,7 +70,7 @@ function CategoryAccordion({
 }) {
   const [open, setOpen] = useState(false);
 
-    const handleStockChange = (productId: string, value: string) => {
+  const handleStockChange = (productId: string, value: string) => {
     const num = Math.max(0, parseInt(value, 10) || 0);
     const current = productOverrides.get(productId);
     const next = new Map(productOverrides);
@@ -115,6 +115,8 @@ function CategoryAccordion({
             const override = productOverrides.get(p.id);
             const currentStock = override?.stock != null ? override.stock : 0;
             const currentPrice = override?.price != null ? override.price : p.price;
+            const effectivePrice = override?.price ?? p.price;
+            const effectiveStock = override?.stock ?? 0;
             return (
               <label
                 key={p.id}
@@ -131,23 +133,29 @@ function CategoryAccordion({
                   <span className="text-xs text-muted-foreground">{p.sku}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Input
-                    type="number"
-                    min="0"
-                    value={currentStock > 0 ? String(currentStock) : ""}
-                    onChange={(e) => handleStockChange(p.id, e.target.value)}
-                    placeholder="Stock"
-                    className="w-20 text-xs border border-input bg-background rounded-md p-1"
-                  />
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={currentPrice != null ? String(currentPrice) : ""}
-                    onChange={(e) => handlePriceChange(p.id, e.target.value)}
-                    placeholder="Price"
-                    className="w-20 text-xs border border-input bg-background rounded-md p-1"
-                  />
+                  <div className="flex flex-col items-start gap-1">
+                    <label className="text-[0.65rem] font-medium text-muted-foreground">Stock</label>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={effectiveStock > 0 ? String(effectiveStock) : ""}
+                      onChange={(e) => handleStockChange(p.id, e.target.value)}
+                      placeholder="0"
+                      className="w-20 text-xs border border-input bg-background rounded-md p-1"
+                    />
+                  </div>
+                  <div className="flex flex-col items-start gap-1">
+                    <label className="text-[0.65rem] font-medium text-muted-foreground">Price</label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={effectivePrice != null ? String(effectivePrice) : ""}
+                      onChange={(e) => handlePriceChange(p.id, e.target.value)}
+                      placeholder="0.00"
+                      className="w-24 text-xs border border-input bg-background rounded-md p-1"
+                    />
+                  </div>
                 </div>
               </label>
             );
@@ -378,13 +386,54 @@ export function BranchesSettings() {
     }
   };
 
+  const handleDeactivate = async (id: string, branchName: string) => {
+    if (
+      !confirm(
+        `Deactivate branch "${branchName}"? Users assigned to this branch will lose access to it.`
+      )
+    )
+      return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/branches/${id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "deactivate" }),
+      });
+      if (!res.ok) {
+        toast.error(await readApiError(res, "Failed to deactivate branch"));
+        return;
+      }
+      toast.success("Branch deactivated");
+      await load();
+      notifyBranchChanged();
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleDelete = async (id: string, branchName: string) => {
-    if (!confirm(`Delete branch "${branchName}"? This cannot be undone.`)) return;
+    if (
+      !confirm(
+        `Delete branch "${branchName}"? This cannot be undone. If it has sales or expenses, deactivate it instead.`
+      )
+    )
+      return;
     setSaving(true);
     try {
       const res = await fetch(`/api/branches/${id}`, { method: "DELETE" });
       if (!res.ok) {
-        toast.error(await readApiError(res, "Failed to delete branch"));
+        const data = await res.json().catch(() => ({}));
+        if (data.canDeactivate) {
+          const shouldDeactivate = confirm(
+            `${data.error}\n\nDo you want to deactivate this branch instead?`
+          );
+          if (shouldDeactivate) {
+            await handleDeactivate(id, branchName);
+          }
+        } else {
+          toast.error(data.error || "Failed to delete branch");
+        }
         return;
       }
       toast.success("Branch deleted");
@@ -640,7 +689,7 @@ export function BranchesSettings() {
                             size="sm"
                             variant="ghost"
                             className="text-destructive hover:text-destructive"
-                            onClick={() => void handleDelete(b.id, b.name)}
+                            onClick={() => void handleDeactivate(b.id, b.name)}
                             disabled={saving}
                           >
                             <Trash2 className="h-4 w-4" />

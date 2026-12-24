@@ -274,6 +274,7 @@ model User {
   lastActiveBranch       Branch?              @relation("UserLastActiveBranch", fields: [lastActiveBranchId], references: [id], onDelete: SetNull)
   branchAccess           UserBranch[]
   stockTransfersCreated  StockTransfer[]
+  isActive               Boolean      @default(true)
 
   @@index([organizationId])
   @@index([lastActiveBranchId])

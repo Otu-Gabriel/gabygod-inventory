@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/utils";
-import { Edit, Trash2, Search, Shield, User, Plus, Eye } from "lucide-react";
+import { Edit, Trash2, Search, Shield, User, Plus, Eye, EyeOff, Loader2 } from "lucide-react";
 import { CollapsibleFilterPanel } from "@/components/dashboard/CollapsibleFilterPanel";
 import {
   TablePaginationBar,
@@ -52,6 +52,7 @@ interface User {
   email: string;
   role: Role;
   permissions: Permission[];
+  isActive: boolean;
   createdAt: string;
   updatedAt: string;
   _count: {
@@ -74,6 +75,7 @@ export function UsersTable() {
   const [editOpen, setEditOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [suspending, setSuspending] = useState<Set<string>>(new Set());
 
   const canEdit =
     session?.user?.permissions &&
@@ -148,6 +150,47 @@ export function UsersTable() {
     }
   };
 
+  const handleToggleActive = async (userId: string, currentActive: boolean, name: string) => {
+    const action = currentActive ? "suspend" : "activate";
+    const ok = await confirm({
+      title: currentActive ? "Suspend user account?" : "Activate user account?",
+      description: currentActive
+        ? `${name} will lose access to the system immediately.`
+        : `${name} will regain access to the system.`,
+      confirmLabel: currentActive ? "Suspend" : "Activate",
+      variant: currentActive ? "destructive" : "default",
+    });
+    if (!ok) return;
+
+    setSuspending((prev) => {
+      const next = new Set(prev);
+      next.add(userId);
+      return next;
+    });
+    try {
+      const response = await fetch(`/api/users/${userId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+
+      if (response.ok) {
+        toast.success(currentActive ? "User suspended" : "User activated");
+        fetchUsers();
+      } else {
+        toast.error(await readApiError(response, "Failed to update user status"));
+      }
+    } catch {
+      toast.error("Failed to update user status. Check your connection and try again.");
+    } finally {
+      setSuspending((prev) => {
+        const next = new Set(prev);
+        next.delete(userId);
+        return next;
+      });
+    }
+  };
+
   const handleViewDetails = async (userId: string) => {
     try {
       const response = await fetch(`/api/users/${userId}`);
@@ -168,6 +211,7 @@ export function UsersTable() {
     "Email",
     "Role",
     "Permissions",
+    "Status",
     "Sales Count",
     "Created",
     ...(showActionsCol ? (["Actions"] as const) : []),
@@ -269,6 +313,7 @@ export function UsersTable() {
                 <TableHead>Email</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Permissions</TableHead>
+                <TableHead>Status</TableHead>
                 <TableHead>Sales Count</TableHead>
                 <TableHead>Created</TableHead>
                 {(canEdit || canDelete) && <TableHead>Actions</TableHead>}
@@ -323,6 +368,17 @@ export function UsersTable() {
                     </TableCell>
                     <TableCell>{user._count.sales}</TableCell>
                     <TableCell>{formatDate(user.createdAt)}</TableCell>
+                    <TableCell>
+                      <span
+                        className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
+                          user.isActive
+                            ? "bg-green-500/20 text-green-500"
+                            : "bg-amber-500/20 text-amber-500"
+                        }`}
+                      >
+                        {user.isActive ? "Active" : "Suspended"}
+                      </span>
+                    </TableCell>
                     {(canEdit || canDelete) && (
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center gap-2">
@@ -342,6 +398,33 @@ export function UsersTable() {
                               title="Edit User"
                             >
                               <Edit className="h-4 w-4" />
+                            </Button>
+                          )}
+                          {canEdit && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() =>
+                                handleToggleActive(
+                                  user.id,
+                                  user.isActive,
+                                  user.name
+                                )
+                              }
+                              disabled={suspending.has(user.id)}
+                              title={
+                                user.isActive
+                                  ? "Suspend User"
+                                  : "Activate User"
+                              }
+                            >
+                              {suspending.has(user.id) ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : user.isActive ? (
+                                <EyeOff className="h-4 w-4 text-amber-500" />
+                              ) : (
+                                <User className="h-4 w-4 text-green-500" />
+                              )}
                             </Button>
                           )}
                           {canDelete && session?.user?.id !== user.id && (

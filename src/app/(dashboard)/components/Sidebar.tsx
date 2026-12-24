@@ -20,6 +20,7 @@ import {
   ChevronLeft,
   ChevronRight,
   X,
+  Building2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Permission } from "@prisma/client";
@@ -97,6 +98,12 @@ const navigation = [
     href: "/history",
     icon: History,
     permission: Permission.VIEW_AUDIT_LOGS,
+  },
+  {
+    name: "Branches",
+    href: "/branches",
+    icon: Building2,
+    permission: Permission.MANAGE_BRANCHES,
   },
 ];
 

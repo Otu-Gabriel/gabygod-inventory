@@ -40,6 +40,7 @@ export async function GET(
         pendingEmail: true,
         role: true,
         permissions: true,
+        isActive: true,
         createdAt: true,
         updatedAt: true,
         branchAccess: { select: { branchId: true } },
@@ -69,6 +70,84 @@ export async function GET(
       { error: "Failed to fetch user" },
       { status: 500 }
     );
+  }
+}
+
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const ctx = await requireTenantSession();
+    if (
+      !hasPermission(ctx.session.user.permissions, Permission.MANAGE_USERS)
+    ) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // Prevent users from suspending themselves
+    if (ctx.userId === id) {
+      return NextResponse.json(
+        { error: "You cannot suspend your own account" },
+        { status: 400 }
+      );
+    }
+
+    const orgId = ctx.organizationId;
+    const body = await request.json();
+    const action = String(body.action ?? "");
+
+    if (action === "suspend" || action === "activate") {
+      const user = await prisma.user.findFirst({ where: { id: id, organizationId: orgId } });
+
+      if (!user) {
+        return NextResponse.json({ error: "User not found" }, { status: 404 });
+      }
+
+      if (user.role === Role.ADMIN && action === "suspend") {
+        const adminCount = await prisma.user.count({
+          where: {
+            organizationId: orgId,
+            userKind: UserKind.TENANT_USER,
+            role: Role.ADMIN,
+            isActive: true,
+          },
+        });
+        if (adminCount <= 1) {
+          return NextResponse.json(
+            {
+              error:
+                "Cannot suspend the only active administrator. Assign the admin role to another user first.",
+            },
+            { status: 400 }
+          );
+        }
+      }
+
+      const updated = await prisma.user.update({
+        where: { id },
+        data: { isActive: action === "activate" },
+      });
+
+      return NextResponse.json({
+        success: true,
+        user: {
+          id: updated.id,
+          name: updated.name,
+          email: updated.email,
+          isActive: updated.isActive,
+        },
+      });
+    }
+
+    return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+  } catch (error) {
+    if (error instanceof TenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    console.error("Error processing user action:", error);
+    return NextResponse.json({ error: "Failed to process user action" }, { status: 500 });
   }
 }
 
