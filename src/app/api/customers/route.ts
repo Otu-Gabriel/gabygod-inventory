@@ -37,6 +37,9 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get("status") || "";
 
     const where: any = { organizationId: ctx.organizationId };
+    if (reportBranchId) {
+      where.sales = { some: { branchId: reportBranchId } };
+    }
     if (search) {
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },

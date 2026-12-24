@@ -37,6 +37,10 @@ export async function GET(request: NextRequest) {
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
+    const customerBranchFilter = reportBranchId
+      ? { sales: { some: { branchId: reportBranchId } } }
+      : {};
+
     const [
       totalCustomers,
       activeCustomers,
@@ -44,14 +48,17 @@ export async function GET(request: NextRequest) {
       topSpend,
       pendingCustomerSales,
     ] = await Promise.all([
-      prisma.customer.count({ where: { organizationId: orgId } }),
       prisma.customer.count({
-        where: { organizationId: orgId, status: "active" },
+        where: { organizationId: orgId, ...customerBranchFilter },
+      }),
+      prisma.customer.count({
+        where: { organizationId: orgId, status: "active", ...customerBranchFilter },
       }),
       prisma.customer.count({
         where: {
           organizationId: orgId,
           createdAt: { gte: startOfMonth },
+          ...customerBranchFilter,
         },
       }),
       prisma.sale.groupBy({
