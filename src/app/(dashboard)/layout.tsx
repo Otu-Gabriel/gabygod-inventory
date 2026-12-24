@@ -21,6 +21,7 @@ import {
 } from "@/lib/cache";
 import {
   userCanManageBranches,
+  userSeesAllBranches,
 } from "@/lib/branch";
 
 export default async function DashboardLayout({
@@ -87,7 +88,7 @@ export default async function DashboardLayout({
     <BranchProvider
       branches={branches}
       activeBranchId={activeBranchId}
-      canViewConsolidated={branchScope.mode === "all"}
+      canViewConsolidated={userSeesAllBranches(session.user.role, session.user.permissions)}
     >
       <DashboardProviders>
         <div className="flex h-screen overflow-hidden print:h-auto print:overflow-visible">
