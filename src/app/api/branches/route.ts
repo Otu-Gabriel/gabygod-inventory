@@ -116,17 +116,20 @@ export async function POST(request: NextRequest) {
           }
         }
 
+        const productsToCreate = productAssignments
+          ? products.filter((p) => assignmentMap.has(p.id))
+          : products;
+
         await tx.branchProduct.createMany({
-          data: products.map((p) => {
+          data: productsToCreate.map((p) => {
             const assignment = assignmentMap.get(p.id);
-            const isVisible = assignment ? assignment.isVisible !== false : true;
             return {
               branchId: created.id,
               productId: p.id,
               stock: assignment?.stock ?? 0,
               minStock: 0,
               price: assignment?.price ?? null,
-              isVisible,
+              isVisible: assignment ? assignment.isVisible !== false : true,
             };
           }),
           skipDuplicates: true,

@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useContext, useCallback } from "react";
+import { createContext, useContext, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { switchBranch } from "@/app/(dashboard)/actions/switch-branch";
+import { BRANCH_CHANGED_EVENT } from "@/lib/branch-events";
 
 type BranchRow = {
   id: string;
@@ -32,6 +33,16 @@ export function BranchProvider({
   canViewConsolidated: boolean;
 }) {
   const router = useRouter();
+
+  useEffect(() => {
+    const onBranchChanged = () => {
+      void router.refresh();
+    };
+    window.addEventListener(BRANCH_CHANGED_EVENT, onBranchChanged);
+    return () => {
+      window.removeEventListener(BRANCH_CHANGED_EVENT, onBranchChanged);
+    };
+  }, [router]);
 
   const handleSwitchBranch = useCallback(
     async (branchId: string) => {

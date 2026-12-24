@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Plus, Pencil, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { readApiError } from "@/lib/api-errors";
+import { dispatchBranchChanged } from "@/lib/branch-events";
 import {
   dashboardSectionCardClass,
   dashboardSectionCardTitleClass,
@@ -38,22 +39,52 @@ type CategoryGroup = {
   products: Product[];
 };
 
+type ProductBranchOverride = {
+  productId: string;
+  isVisible?: boolean;
+  stock?: number;
+  minStock?: number;
+  price?: number | null;
+};
+
 function CategoryAccordion({
   category,
   isFullySelected,
   isPartiallySelected,
   selectedProducts,
+  productOverrides,
+  setProductOverrides,
   onToggleCategory,
   onToggleProduct,
+  mode,
 }: {
   category: CategoryGroup;
   isFullySelected: boolean;
   isPartiallySelected: boolean;
   selectedProducts: Set<string>;
+  productOverrides: Map<string, ProductBranchOverride>;
+  setProductOverrides: (m: Map<string, ProductBranchOverride>) => void;
   onToggleCategory: (checked: boolean) => void;
   onToggleProduct: (productId: string, checked: boolean) => void;
+  mode: "create" | "edit";
 }) {
   const [open, setOpen] = useState(false);
+
+    const handleStockChange = (productId: string, value: string) => {
+    const num = Math.max(0, parseInt(value, 10) || 0);
+    const current = productOverrides.get(productId);
+    const next = new Map(productOverrides);
+    next.set(productId, { ...current, productId, stock: num });
+    setProductOverrides(next);
+  };
+
+  const handlePriceChange = (productId: string, value: string) => {
+    const num = value === "" ? null : Math.max(0, parseFloat(value));
+    const current = productOverrides.get(productId);
+    const next = new Map(productOverrides);
+    next.set(productId, { ...current, productId, price: num });
+    setProductOverrides(next);
+  };
 
   return (
     <div className="rounded-md border">
@@ -80,21 +111,47 @@ function CategoryAccordion({
       </button>
       {open ? (
         <div className="space-y-1 border-t px-3 py-2 pl-10">
-          {category.products.map((p) => (
-            <label
-              key={p.id}
-              className="flex items-center gap-2 text-sm py-1 cursor-pointer"
-            >
-              <Checkbox
-                checked={selectedProducts.has(p.id)}
-                onCheckedChange={(checked) =>
-                  onToggleProduct(p.id, checked === true)
-                }
-              />
-              <span className="flex-1 truncate">{p.name}</span>
-              <span className="text-xs text-muted-foreground">{p.sku}</span>
-            </label>
-          ))}
+          {category.products.map((p) => {
+            const override = productOverrides.get(p.id);
+            const currentStock = override?.stock != null ? override.stock : 0;
+            const currentPrice = override?.price != null ? override.price : p.price;
+            return (
+              <label
+                key={p.id}
+                className="flex items-center gap-2 text-sm py-1 cursor-pointer"
+              >
+                <div className="flex items-center gap-2 flex-1">
+                  <Checkbox
+                    checked={selectedProducts.has(p.id)}
+                    onCheckedChange={(checked) =>
+                      onToggleProduct(p.id, checked === true)
+                    }
+                  />
+                  <span className="flex-1 truncate">{p.name}</span>
+                  <span className="text-xs text-muted-foreground">{p.sku}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="number"
+                    min="0"
+                    value={currentStock > 0 ? String(currentStock) : ""}
+                    onChange={(e) => handleStockChange(p.id, e.target.value)}
+                    placeholder="Stock"
+                    className="w-20 text-xs border border-input bg-background rounded-md p-1"
+                  />
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={currentPrice != null ? String(currentPrice) : ""}
+                    onChange={(e) => handlePriceChange(p.id, e.target.value)}
+                    placeholder="Price"
+                    className="w-20 text-xs border border-input bg-background rounded-md p-1"
+                  />
+                </div>
+              </label>
+            );
+          })}
         </div>
       ) : null}
     </div>
@@ -117,6 +174,9 @@ export function BranchesSettings() {
   );
   const [createAssignAll, setCreateAssignAll] = useState(true);
   const [createShowProductPicker, setCreateShowProductPicker] = useState(false);
+  const [createProductOverrides, setCreateProductOverrides] = useState<Map<string, ProductBranchOverride>>(
+    new Map()
+  );
 
   // Edit state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -127,6 +187,9 @@ export function BranchesSettings() {
   );
   const [editAssignAll, setEditAssignAll] = useState(true);
   const [editShowProductPicker, setEditShowProductPicker] = useState(false);
+  const [editProductOverrides, setEditProductOverrides] = useState<Map<string, ProductBranchOverride>>(
+    new Map()
+  );
 
   // Products
   const [products, setProducts] = useState<Product[]>([]);
@@ -186,14 +249,30 @@ export function BranchesSettings() {
       const res = await fetch(`/api/branches/${branchId}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load branch products");
-      const visibleIds = new Set<string>(
-        (data.products ?? [])
-          .filter((p: any) => p.isVisible !== false)
-          .map((p: any) => p.productId)
+      const branchProducts = (data.products ?? []) as Array<{
+        productId: string;
+        isVisible: boolean;
+        stock: number;
+        minStock: number;
+        price: number | null;
+      }>;
+      const visibleIds = new Set(
+        branchProducts.filter((p) => p.isVisible !== false).map((p) => p.productId)
       );
+
+      const overrides = new Map<string, ProductBranchOverride>();
+      for (const p of branchProducts) {
+        overrides.set(p.productId, {
+          productId: p.productId,
+          stock: p.stock,
+          minStock: p.minStock,
+          price: p.price,
+        });
+      }
 
       setEditSelectedProducts(visibleIds);
       setEditAssignAll(visibleIds.size === products.length);
+      setEditProductOverrides(overrides);
       setEditShowProductPicker(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load branch products");
@@ -210,6 +289,10 @@ export function BranchesSettings() {
     }
   }, [createShowProductPicker, editShowProductPicker, products.length]);
 
+  const notifyBranchChanged = () => {
+    dispatchBranchChanged();
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -221,10 +304,16 @@ export function BranchesSettings() {
       };
 
       if (!createAssignAll && createSelectedProducts.size > 0) {
-        body.productAssignments = Array.from(createSelectedProducts).map((id) => ({
-          productId: id,
-          isVisible: true,
-        }));
+        body.productAssignments = Array.from(createSelectedProducts).map((id) => {
+          const override = createProductOverrides.get(id);
+          return {
+            productId: id,
+            isVisible: true,
+            stock: override?.stock,
+            minStock: override?.minStock,
+            price: override?.price ?? null,
+          };
+        });
       }
 
       const res = await fetch("/api/branches", {
@@ -242,7 +331,9 @@ export function BranchesSettings() {
       setCreateSelectedProducts(new Set());
       setCreateAssignAll(true);
       setCreateShowProductPicker(false);
+      setCreateProductOverrides(new Map());
       await load();
+      notifyBranchChanged();
     } finally {
       setSaving(false);
     }
@@ -257,10 +348,16 @@ export function BranchesSettings() {
       };
 
       if (!editAssignAll && editSelectedProducts.size > 0) {
-        body.productAssignments = Array.from(editSelectedProducts).map((id) => ({
-          productId: id,
-          isVisible: true,
-        }));
+        body.productAssignments = Array.from(editSelectedProducts).map((id) => {
+          const override = editProductOverrides.get(id);
+          return {
+            productId: id,
+            isVisible: true,
+            stock: override?.stock,
+            minStock: override?.minStock,
+            price: override?.price ?? null,
+          };
+        });
       }
 
       const res = await fetch(`/api/branches/${id}`, {
@@ -275,6 +372,7 @@ export function BranchesSettings() {
       toast.success("Branch updated");
       setEditingId(null);
       await load();
+      notifyBranchChanged();
     } finally {
       setSaving(false);
     }
@@ -291,6 +389,7 @@ export function BranchesSettings() {
       }
       toast.success("Branch deleted");
       await load();
+      notifyBranchChanged();
     } finally {
       setSaving(false);
     }
@@ -350,6 +449,8 @@ export function BranchesSettings() {
     setAssignAll,
     showProductPicker,
     setShowProductPicker,
+    productOverrides,
+    setProductOverrides,
     mode,
   }: {
     selected: Set<string>;
@@ -358,16 +459,14 @@ export function BranchesSettings() {
     setAssignAll: (v: boolean) => void;
     showProductPicker: boolean;
     setShowProductPicker: (v: boolean) => void;
+    productOverrides: Map<string, ProductBranchOverride>;
+    setProductOverrides: (m: Map<string, ProductBranchOverride>) => void;
     mode: "create" | "edit";
   }) => {
     const categorySelected = (catName: string) =>
-      mode === "create"
-        ? isCategoryFullySelected(catName, selected)
-        : isCategoryFullySelected(catName, selected);
+      isCategoryFullySelected(catName, selected);
     const categoryPartial = (catName: string) =>
-      mode === "create"
-        ? isCategoryPartiallySelected(catName, selected)
-        : isCategoryPartiallySelected(catName, selected);
+      isCategoryPartiallySelected(catName, selected);
 
     return (
       <div className="space-y-2">
@@ -417,17 +516,15 @@ export function BranchesSettings() {
                     isFullySelected={categorySelected(cat.name)}
                     isPartiallySelected={categoryPartial(cat.name)}
                     selectedProducts={selected}
+                    productOverrides={productOverrides}
+                    setProductOverrides={setProductOverrides}
                     onToggleCategory={(checked) =>
-                      handleToggleCategory(
-                        selected,
-                        setSelected,
-                        cat.name,
-                        checked
-                      )
+                      handleToggleCategory(selected, setSelected, cat.name, checked)
                     }
                     onToggleProduct={(productId, checked) =>
                       handleToggleProduct(selected, setSelected, productId, checked)
                     }
+                    mode={mode}
                   />
                 ))}
               </div>
@@ -483,6 +580,8 @@ export function BranchesSettings() {
                         setAssignAll: setEditAssignAll,
                         showProductPicker: editShowProductPicker,
                         setShowProductPicker: setEditShowProductPicker,
+                        productOverrides: editProductOverrides,
+                        setProductOverrides: setEditProductOverrides,
                         mode: "edit",
                       })}
                     </div>
@@ -510,7 +609,7 @@ export function BranchesSettings() {
                         {b.name}
                         {b.isDefault ? (
                           <span className="ml-2 text-xs font-normal text-muted-foreground">
-                            Default
+                            (Main)
                           </span>
                         ) : null}
                       </p>
@@ -588,6 +687,8 @@ export function BranchesSettings() {
               setAssignAll: setCreateAssignAll,
               showProductPicker: createShowProductPicker,
               setShowProductPicker: setCreateShowProductPicker,
+              productOverrides: createProductOverrides,
+              setProductOverrides: setCreateProductOverrides,
               mode: "create",
             })}
 
