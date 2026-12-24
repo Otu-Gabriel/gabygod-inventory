@@ -69,6 +69,9 @@ export async function POST(request: NextRequest) {
     const name = String(body.name ?? "").trim();
     const code = body.code ? String(body.code).trim() : null;
     const address = body.address ? String(body.address).trim() : null;
+    const productAssignments = Array.isArray(body.productAssignments)
+      ? body.productAssignments
+      : null; // null = assign all products (default)
 
     if (!name) {
       return NextResponse.json({ error: "Branch name is required" }, { status: 400 });
@@ -102,13 +105,30 @@ export async function POST(request: NextRequest) {
       });
 
       if (products.length > 0) {
+        const assignmentMap = new Map<string, { stock?: number; price?: number | null; isVisible?: boolean }>();
+        if (productAssignments) {
+          for (const a of productAssignments) {
+            assignmentMap.set(a.productId, {
+              stock: a.stock,
+              price: a.price,
+              isVisible: a.isVisible !== false,
+            });
+          }
+        }
+
         await tx.branchProduct.createMany({
-          data: products.map((p) => ({
-            branchId: created.id,
-            productId: p.id,
-            stock: 0,
-            minStock: 0,
-          })),
+          data: products.map((p) => {
+            const assignment = assignmentMap.get(p.id);
+            const isVisible = assignment ? assignment.isVisible !== false : true;
+            return {
+              branchId: created.id,
+              productId: p.id,
+              stock: assignment?.stock ?? 0,
+              minStock: 0,
+              price: assignment?.price ?? null,
+              isVisible,
+            };
+          }),
           skipDuplicates: true,
         });
       }
