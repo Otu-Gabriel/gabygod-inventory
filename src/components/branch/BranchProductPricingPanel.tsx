@@ -14,6 +14,7 @@ import {
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useCurrency } from "@/hooks/useCurrency";
+import { useBranch } from "@/components/branch/BranchProvider";
 
 export function BranchProductPricingPanel({
   productId,
@@ -23,26 +24,15 @@ export function BranchProductPricingPanel({
   catalogPrice: number;
 }) {
   const formatCurrency = useCurrency();
-  const [branches, setBranches] = useState<Array<{ id: string; name: string }>>(
-    []
+  const { branches } = useBranch();
+  const [branchId, setBranchId] = useState(
+    branches.length > 0 ? branches[0].id : ""
   );
-  const [branchId, setBranchId] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("");
   const [minStock, setMinStock] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    void (async () => {
-      const res = await fetch("/api/branches/active");
-      const data = await res.json();
-      if (res.ok) {
-        setBranches(data.branches ?? []);
-        setBranchId(data.activeBranchId ?? data.branches?.[0]?.id ?? "");
-      }
-    })();
-  }, []);
 
   useEffect(() => {
     if (!branchId || !productId) return;

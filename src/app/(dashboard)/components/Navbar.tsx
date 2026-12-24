@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, LogOut,Menu,ChevronsLeft, ChevronsRight } from "lucide-react";
+import { Search, LogOut, Menu, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { signOutClearingBranch } from "@/lib/auth-client";
@@ -16,7 +16,6 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-30 flex h-14 print:hidden items-center gap-3 border-b border-sidebar-border bg-sidebar px-3 sm:px-4 text-sidebar-foreground">
       <div className="flex flex-1 items-center gap-2 sm:gap-4">
-        {/* Mobile menu button */}
         <Button
           variant="ghost"
           size="icon"
@@ -27,7 +26,6 @@ export function Navbar() {
           <Menu className="h-5 w-5" />
         </Button>
 
-        {/* Desktop sidebar toggle */}
         <Button
           variant="ghost"
           size="icon"
@@ -43,7 +41,6 @@ export function Navbar() {
           )}
         </Button>
 
-        {/* Search bar — hidden on very small screens to keep action icons visible */}
         <div className="relative hidden min-w-0 flex-1 max-w-md sm:block">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -71,4 +68,3 @@ export function Navbar() {
     </header>
   );
 }
-

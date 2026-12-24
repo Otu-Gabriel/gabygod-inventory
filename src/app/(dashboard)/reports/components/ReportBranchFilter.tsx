@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import {
   Select,
   SelectContent,
@@ -9,6 +8,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { useBranch } from "@/components/branch/BranchProvider";
 
 type Branch = { id: string; name: string };
 
@@ -19,19 +19,7 @@ export function ReportBranchFilter({
   value: string;
   onChange: (branchId: string) => void;
 }) {
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [canConsolidated, setCanConsolidated] = useState(false);
-
-  useEffect(() => {
-    void (async () => {
-      const res = await fetch("/api/branches");
-      const data = await res.json();
-      if (res.ok) {
-        setBranches(data.branches ?? []);
-        setCanConsolidated(Boolean(data.canViewConsolidated));
-      }
-    })();
-  }, []);
+  const { branches, canViewConsolidated } = useBranch();
 
   if (branches.length === 0) return null;
 
@@ -43,7 +31,7 @@ export function ReportBranchFilter({
           <SelectValue placeholder="Branch" />
         </SelectTrigger>
         <SelectContent>
-          {canConsolidated ? (
+          {canViewConsolidated ? (
             <SelectItem value="all">All branches (consolidated)</SelectItem>
           ) : null}
           {branches.map((b) => (

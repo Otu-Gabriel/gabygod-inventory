@@ -113,21 +113,23 @@ export const getCachedBranches = unstable_cache(
     userRole: Role,
     userPermissions: Permission[],
     manageable: boolean
-  ) => {
+  ): Promise<Array<{ id: string; name: string; isDefault?: boolean }>> => {
     const seesAll = userSeesAllBranches(userRole, userPermissions);
     if (manageable && seesAll) {
-      return prisma.branch.findMany({
+      const rows = await prisma.branch.findMany({
         where: { organizationId },
         orderBy: [{ isDefault: "desc" }, { name: "asc" }],
-        select: { id: true, name: true, code: true, isDefault: true },
+        select: { id: true, name: true, isDefault: true },
       });
+      return rows.map((r) => ({ id: r.id, name: r.name, isDefault: r.isDefault }));
     }
-    return listAccessibleBranches(
+    const rows = await listAccessibleBranches(
       organizationId,
       userId,
       userRole,
       userPermissions
     );
+    return rows.map((r) => ({ id: r.id, name: r.name, isDefault: r.isDefault }));
   },
   ["org-branches"],
   { revalidate: REVALIDATE_SECONDS, tags: ["org-branches"] }

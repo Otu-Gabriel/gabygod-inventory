@@ -24,6 +24,7 @@ import {
 import { ArrowRightLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { readApiError } from "@/lib/api-errors";
+import { useBranch } from "@/components/branch/BranchProvider";
 
 type Branch = { id: string; name: string };
 type ProductOption = { id: string; name: string; sku: string };
@@ -44,29 +45,25 @@ export function StockTransferDialog({
   const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState("");
   const [note, setNote] = useState("");
+  const { branches: ctxBranches, activeBranchId: ctxActiveBranchId } = useBranch();
 
   useEffect(() => {
     if (!open) return;
     void (async () => {
-      const [branchRes, activeRes, productRes] = await Promise.all([
-        fetch("/api/branches"),
-        fetch("/api/branches/active"),
-        fetch("/api/inventory?fields=lite&limit=500"),
-      ]);
-      const branchData = await branchRes.json();
-      const activeData = await activeRes.json();
+      const productRes = await fetch("/api/inventory?fields=lite&limit=500");
       const productData = await productRes.json();
-      if (branchRes.ok) {
-        setBranches(branchData.branches ?? []);
-      }
-      if (activeRes.ok && activeData.activeBranchId) {
-        setFromBranchId(activeData.activeBranchId);
-      }
       if (productRes.ok) {
         setProducts(productData.products ?? []);
       }
+      const branchList = ctxBranches.map((b) => ({ id: b.id, name: b.name }));
+      setBranches(branchList);
+      if (ctxActiveBranchId && ctxActiveBranchId !== "all") {
+        setFromBranchId(ctxActiveBranchId);
+      } else if (branchList.length > 0) {
+        setFromBranchId(branchList[0].id);
+      }
     })();
-  }, [open]);
+  }, [open, ctxBranches, ctxActiveBranchId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

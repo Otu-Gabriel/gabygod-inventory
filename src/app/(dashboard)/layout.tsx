@@ -1,16 +1,27 @@
 import { Sidebar } from "./components/Sidebar";
 import { Navbar } from "./components/Navbar";
 import { DashboardProviders } from "./components/DashboardProviders";
+import { BranchProvider } from "@/components/branch/BranchProvider";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { UserKind } from "@prisma/client";
+import { UserKind, Permission, Role } from "@prisma/client";
+import { hasPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   getLastSuccessfulPaymentDate,
   lastSuccessfulPaymentNeededForAccessCheck,
   subscriptionNeedsBillingRedirect,
 } from "@/lib/subscription-lifecycle";
+import {
+  resolveServerBranchScope,
+} from "@/lib/branch-server";
+import {
+  getCachedBranches,
+} from "@/lib/cache";
+import {
+  userCanManageBranches,
+} from "@/lib/branch";
 
 export default async function DashboardLayout({
   children,
@@ -55,17 +66,40 @@ export default async function DashboardLayout({
     redirect("/verify-email");
   }
 
+  const organizationId = session.user.organizationId;
+  if (!organizationId) {
+    redirect("/login");
+  }
+
+  const branchScope = await resolveServerBranchScope(session);
+  const activeBranchId =
+    branchScope.mode === "branch" ? branchScope.branchId : "all";
+
+  const branches = await getCachedBranches(
+    organizationId,
+    session.user.id,
+    session.user.role,
+    session.user.permissions,
+    userCanManageBranches(session.user.permissions)
+  );
+
   return (
-    <DashboardProviders>
-      <div className="flex h-screen overflow-hidden print:h-auto print:overflow-visible">
-        <Sidebar />
-        <div className="flex flex-1 flex-col overflow-hidden w-full lg:w-auto print:overflow-visible print:h-auto">
-          <Navbar />
-          <main className="flex-1 overflow-y-auto bg-background p-3 sm:p-4 print:overflow-visible print:p-0">
-            <div className="mx-auto w-full max-w-7xl print:max-w-none">{children}</div>
-          </main>
+    <BranchProvider
+      branches={branches}
+      activeBranchId={activeBranchId}
+      canViewConsolidated={branchScope.mode === "all"}
+    >
+      <DashboardProviders>
+        <div className="flex h-screen overflow-hidden print:h-auto print:overflow-visible">
+          <Sidebar />
+          <div className="flex flex-1 flex-col overflow-hidden w-full lg:w-auto print:overflow-visible print:h-auto">
+            <Navbar />
+            <main className="flex-1 overflow-y-auto bg-background p-3 sm:p-4 print:overflow-visible print:p-0">
+              <div className="mx-auto w-full max-w-7xl print:max-w-none">{children}</div>
+            </main>
+          </div>
         </div>
-      </div>
-    </DashboardProviders>
+      </DashboardProviders>
+    </BranchProvider>
   );
 }
