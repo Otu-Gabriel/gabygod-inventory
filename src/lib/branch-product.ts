@@ -19,6 +19,7 @@ export type BranchProductRow = {
   minStock: number;
   price: number | null;
   variations: unknown;
+  isVisible?: boolean;
 };
 
 export function applyBranchProductToCatalog<
@@ -52,5 +53,6 @@ export function branchProductSelect() {
     variations: true,
     branchId: true,
     productId: true,
+    isVisible: true,
   } satisfies Prisma.BranchProductSelect;
 }

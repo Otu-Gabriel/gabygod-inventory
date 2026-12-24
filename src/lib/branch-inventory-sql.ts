@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 /** Per-branch stock row joined to Product. */
 export function singleBranchProductJoinSql(branchId: string) {
   return Prisma.sql`
-    INNER JOIN "BranchProduct" bp ON bp."productId" = p.id AND bp."branchId" = ${branchId}
+    INNER JOIN "BranchProduct" bp ON bp."productId" = p.id AND bp."branchId" = ${branchId} AND bp."isVisible" = true
   `;
 }
 

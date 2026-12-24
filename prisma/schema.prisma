@@ -316,6 +316,8 @@ model BranchProduct {
   price      Float?
   /// When set, overrides catalog variations JSON for this branch
   variations Json?
+  /// Whether this product is visible/sellable in this branch
+  isVisible  Boolean  @default(true)
 
   @@unique([branchId, productId])
   @@index([branchId])

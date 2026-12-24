@@ -12,6 +12,7 @@ export async function mergeProductsWithBranch<
     where: {
       branchId,
       productId: { in: products.map((p) => p.id) },
+      isVisible: true,
     },
     select: {
       productId: true,
@@ -19,12 +20,15 @@ export async function mergeProductsWithBranch<
       minStock: true,
       price: true,
       variations: true,
+      isVisible: true,
     },
   });
   const byProduct = new Map(rows.map((r) => [r.productId, r]));
-  return products.map((product) =>
-    applyBranchProductToCatalog(product, byProduct.get(product.id) ?? null)
-  );
+  return products
+    .filter((product) => byProduct.has(product.id))
+    .map((product) =>
+      applyBranchProductToCatalog(product, byProduct.get(product.id) ?? null)
+    );
 }
 
 function effectiveConsolidatedPrice(

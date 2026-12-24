@@ -118,8 +118,12 @@ export async function PATCH(
       minStock?: number;
       price?: number | null;
       variations?: Prisma.InputJsonValue | typeof Prisma.DbNull;
+      isVisible?: boolean;
     } = {};
 
+    if (body.isVisible !== undefined) {
+      update.isVisible = Boolean(body.isVisible);
+    }
     if (body.stock !== undefined) {
       update.stock = Math.max(0, parseInt(String(body.stock), 10) || 0);
     }
@@ -153,6 +157,7 @@ export async function PATCH(
           update.variations === Prisma.DbNull
             ? undefined
             : (update.variations as Prisma.InputJsonValue | undefined),
+        isVisible: update.isVisible ?? true,
       },
       update,
     });
