@@ -3,7 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { BranchesSettings } from "@/app/(dashboard)/settings/components/BranchesSettings";
+import { BranchesTable } from "./components/BranchesTable";
 
 export default async function BranchesPage() {
   const session = await getServerSession(authOptions);
@@ -20,7 +20,16 @@ export default async function BranchesPage() {
 
   return (
     <div className="space-y-4">
-      <BranchesSettings />
+      <div>
+        <h1 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
+          Branches
+        </h1>
+        <p className="text-muted-foreground">
+          Manage business locations, assign products, and set per-branch stock
+          and prices.
+        </p>
+      </div>
+      <BranchesTable />
     </div>
   );
 }
