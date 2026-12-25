@@ -29,10 +29,10 @@ function saleDateWhereSql(
     parts.push(Prisma.sql`s."branchId" = ${branchId}`);
   }
   if (range.start) {
-    parts.push(Prisma.sql`s."saleDate" >= CAST(${range.start} AS timestamp)`);
+    parts.push(Prisma.sql`s."saleDate" >= CAST(${range.start.toISOString()} AS timestamp)`);
   }
   if (range.end) {
-    parts.push(Prisma.sql`s."saleDate" <= CAST(${range.end} AS timestamp)`);
+    parts.push(Prisma.sql`s."saleDate" <= CAST(${range.end.toISOString()} AS timestamp)`);
   }
   return Prisma.join(parts, " AND ");
 }
@@ -49,10 +49,10 @@ function saleItemDateWhereSql(
     parts.push(Prisma.sql`s."branchId" = ${branchId}`);
   }
   if (range.start) {
-    parts.push(Prisma.sql`s."saleDate" >= CAST(${range.start} AS timestamp)`);
+    parts.push(Prisma.sql`s."saleDate" >= CAST(${range.start.toISOString()} AS timestamp)`);
   }
   if (range.end) {
-    parts.push(Prisma.sql`s."saleDate" <= CAST(${range.end} AS timestamp)`);
+    parts.push(Prisma.sql`s."saleDate" <= CAST(${range.end.toISOString()} AS timestamp)`);
   }
   return Prisma.join(parts, " AND ");
 }
@@ -572,8 +572,8 @@ export async function getTodayCategorySales(
       ) cat ON cat."saleId" = s.id
       WHERE s."organizationId" = ${organizationId}
         AND s.status IN ('completed', 'installment')
-        AND s."saleDate" >= CAST(${todayStart} AS timestamp)
-        AND s."saleDate" <= CAST(${todayEnd} AS timestamp)
+        AND s."saleDate" >= CAST(${todayStart.toISOString()} AS timestamp)
+        AND s."saleDate" <= CAST(${todayEnd.toISOString()} AS timestamp)
         ${saleBranchSql(branchId)}
       GROUP BY COALESCE(c.name, p.category)
     `
@@ -610,8 +610,8 @@ export async function getDayGrossProfit(
       ) cogs ON cogs."saleId" = s.id
       WHERE s."organizationId" = ${organizationId}
         AND s.status IN ('completed', 'installment')
-        AND s."saleDate" >= CAST(${dayStart} AS timestamp)
-        AND s."saleDate" <= CAST(${dayEnd} AS timestamp)
+        AND s."saleDate" >= CAST(${dayStart.toISOString()} AS timestamp)
+        AND s."saleDate" <= CAST(${dayEnd.toISOString()} AS timestamp)
         ${saleBranchSql(branchId)}
     `
   );
@@ -626,11 +626,11 @@ export async function getFullPaymentMix(
 ) {
   const dateSql =
     range.start && range.end
-      ? Prisma.sql`AND s."saleDate" >= CAST(${range.start} AS timestamp) AND s."saleDate" <= CAST(${range.end} AS timestamp)`
+      ? Prisma.sql`AND s."saleDate" >= CAST(${range.start.toISOString()} AS timestamp) AND s."saleDate" <= CAST(${range.end.toISOString()} AS timestamp)`
       : range.start
-        ? Prisma.sql`AND s."saleDate" >= CAST(${range.start} AS timestamp)`
+        ? Prisma.sql`AND s."saleDate" >= CAST(${range.start.toISOString()} AS timestamp)`
         : range.end
-          ? Prisma.sql`AND s."saleDate" <= CAST(${range.end} AS timestamp)`
+          ? Prisma.sql`AND s."saleDate" <= CAST(${range.end.toISOString()} AS timestamp)`
           : Prisma.empty;
 
   const rows = await withDbRetry(() =>
@@ -692,3 +692,4 @@ export async function getTodayPaymentMix(
 }
 
 export { roundPaymentMix } from "@/lib/payment-mix";
+

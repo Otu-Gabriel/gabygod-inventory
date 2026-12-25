@@ -233,7 +233,7 @@ async function getSalesOverview(organizationId: string, branchId: string | null)
       FROM "Sale" s
       WHERE s."organizationId" = ${organizationId}
         AND s.status IN ('completed', 'installment')
-        AND s."saleDate" >= CAST(${todayStart} AS timestamp) AND s."saleDate" <= CAST(${todayEnd} AS timestamp)
+        AND s."saleDate" >= CAST(${todayStart.toISOString()} AS timestamp) AND s."saleDate" <= CAST(${todayEnd.toISOString()} AS timestamp)
         ${saleBranchSql(branchId)}
       GROUP BY EXTRACT(HOUR FROM s."saleDate")
       ORDER BY hour ASC
@@ -360,3 +360,4 @@ const cachedGetPeriodExpenseMix = unstable_cache(
   ["period-expense-mix"],
   { revalidate: 65 }
 );
+

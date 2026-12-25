@@ -162,10 +162,10 @@ export async function getMonthlyExpenseTotals(
     parts.push(Prisma.sql`e."branchId" = ${branchId}`);
   }
   if (range.start) {
-    parts.push(Prisma.sql`e."date" >= CAST(${range.start} AS timestamp)`);
+    parts.push(Prisma.sql`e."date" >= CAST(${range.start.toISOString()} AS timestamp)`);
   }
   if (range.end) {
-    parts.push(Prisma.sql`e."date" <= CAST(${range.end} AS timestamp)`);
+    parts.push(Prisma.sql`e."date" <= CAST(${range.end.toISOString()} AS timestamp)`);
   }
   const whereSql = Prisma.join(parts, " AND ");
 
@@ -215,3 +215,4 @@ export function withOperatingExpenseMetrics<
     netMargin,
   };
 }
+
