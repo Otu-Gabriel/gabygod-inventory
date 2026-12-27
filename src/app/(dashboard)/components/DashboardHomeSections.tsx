@@ -106,10 +106,10 @@ async function getDashboardStats(
     revenueChange,
     ordersChange,
     averagePriceChange: avgPriceChange,
-    todayStart,
-    todayEnd,
-    yesterdayStart,
-    yesterdayEnd,
+    todayStart: todayStart.toISOString(),
+    todayEnd: todayEnd.toISOString(),
+    yesterdayStart: yesterdayStart.toISOString(),
+    yesterdayEnd: yesterdayEnd.toISOString(),
   };
 }
 
@@ -131,18 +131,28 @@ export async function DashboardKpiSection({
   );
 
   const stats = await cachedGetDashboardStats(organizationId, branchId);
-  const { todayStart, todayEnd, yesterdayStart, yesterdayEnd, ...overviewStats } =
-    stats;
+  const {
+    todayStart: todayStartIso,
+    todayEnd: todayEndIso,
+    yesterdayStart: yesterdayStartIso,
+    yesterdayEnd: yesterdayEndIso,
+    ...overviewStats
+  } = stats;
 
   const [adminProfit, expenseDay, salesMix, installmentCash, expenseMix] =
     await Promise.all([
       canSeeProfit
         ? Promise.all([
-            cachedGetDayGrossProfit(organizationId, todayStart, todayEnd, branchId),
             cachedGetDayGrossProfit(
               organizationId,
-              yesterdayStart,
-              yesterdayEnd,
+              todayStartIso,
+              todayEndIso,
+              branchId
+            ),
+            cachedGetDayGrossProfit(
+              organizationId,
+              yesterdayStartIso,
+              yesterdayEndIso,
               branchId
             ),
           ]).then(([todayProfit, yesterdayProfit]) => ({
@@ -155,12 +165,14 @@ export async function DashboardKpiSection({
         ? Promise.all([
             cachedGetPeriodExpenseTotal(
               organizationId,
-              { start: todayStart, end: todayEnd },
+              todayStartIso,
+              todayEndIso,
               branchId
             ),
             cachedGetPeriodExpenseTotal(
               organizationId,
-              { start: yesterdayStart, end: yesterdayEnd },
+              yesterdayStartIso,
+              yesterdayEndIso,
               branchId
             ),
           ]).then(([todayTotal, yesterdayTotal]) => ({
@@ -169,19 +181,25 @@ export async function DashboardKpiSection({
             change: percentChange(todayTotal, yesterdayTotal),
           }))
         : Promise.resolve(undefined),
-      cachedGetTodayPaymentMix(organizationId, todayStart, todayEnd, branchId),
+      cachedGetTodayPaymentMix(
+        organizationId,
+        todayStartIso,
+        todayEndIso,
+        branchId
+      ),
       canSeeInstallmentCash
         ? cachedGetInstallmentCashReceived(
             organizationId,
-            todayStart,
-            todayEnd,
+            todayStartIso,
+            todayEndIso,
             branchId
           )
         : Promise.resolve(null),
       canSeeExpenses
         ? cachedGetPeriodExpenseMix(
             organizationId,
-            { start: todayStart, end: todayEnd },
+            todayStartIso,
+            todayEndIso,
             branchId
           )
         : Promise.resolve(undefined),
@@ -336,27 +354,80 @@ const cachedGetTopProductsSoldToday = unstable_cache(
   { revalidate: 40 }
 );
 const cachedGetDayGrossProfit = unstable_cache(
-  getDayGrossProfit,
+  (
+    organizationId: string,
+    dayStartIso: string,
+    dayEndIso: string,
+    branchId: string | null
+  ) =>
+    getDayGrossProfit(
+      organizationId,
+      new Date(dayStartIso),
+      new Date(dayEndIso),
+      branchId
+    ),
   ["day-gross-profit"],
   { revalidate: 45 }
 );
 const cachedGetPeriodExpenseTotal = unstable_cache(
-  getPeriodExpenseTotal,
+  (
+    organizationId: string,
+    startIso: string,
+    endIso: string,
+    branchId: string | null
+  ) =>
+    getPeriodExpenseTotal(
+      organizationId,
+      { start: new Date(startIso), end: new Date(endIso) },
+      branchId
+    ),
   ["period-expense-total"],
   { revalidate: 50 }
 );
 const cachedGetTodayPaymentMix = unstable_cache(
-  getTodayPaymentMix,
+  (
+    organizationId: string,
+    dayStartIso: string,
+    dayEndIso: string,
+    branchId: string | null
+  ) =>
+    getTodayPaymentMix(
+      organizationId,
+      new Date(dayStartIso),
+      new Date(dayEndIso),
+      branchId
+    ),
   ["today-payment-mix"],
   { revalidate: 55 }
 );
 const cachedGetInstallmentCashReceived = unstable_cache(
-  getInstallmentCashReceived,
+  (
+    organizationId: string,
+    dayStartIso: string,
+    dayEndIso: string,
+    branchId: string | null
+  ) =>
+    getInstallmentCashReceived(
+      organizationId,
+      new Date(dayStartIso),
+      new Date(dayEndIso),
+      branchId
+    ),
   ["installment-cash-received"],
   { revalidate: 60 }
 );
 const cachedGetPeriodExpenseMix = unstable_cache(
-  getPeriodExpenseMix,
+  (
+    organizationId: string,
+    startIso: string,
+    endIso: string,
+    branchId: string | null
+  ) =>
+    getPeriodExpenseMix(
+      organizationId,
+      { start: new Date(startIso), end: new Date(endIso) },
+      branchId
+    ),
   ["period-expense-mix"],
   { revalidate: 65 }
 );
