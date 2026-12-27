@@ -115,7 +115,15 @@ export async function GET(request: NextRequest) {
       const liteLimit = Math.min(Math.max(limit || 200, 1), 500);
       const liteProducts = await prisma.product.findMany({
         where: { organizationId: orgId },
-        select: { id: true, name: true },
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          price: true,
+          category: true,
+          categoryId: true,
+          categoryRecord: { select: { name: true } },
+        },
         orderBy: { name: "asc" },
         take: liteLimit,
       });

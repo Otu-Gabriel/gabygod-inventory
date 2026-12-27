@@ -16,6 +16,30 @@ type ProductAssignment = {
   price?: number | null;
 };
 
+function isProductAssignment(value: unknown): value is ProductAssignment {
+  if (!value || typeof value !== "object") return false;
+  const assignment = value as Record<string, unknown>;
+  return (
+    typeof assignment.productId === "string" &&
+    assignment.productId.length > 0 &&
+    (assignment.isVisible === undefined ||
+      typeof assignment.isVisible === "boolean") &&
+    (assignment.stock === undefined ||
+      (typeof assignment.stock === "number" &&
+        Number.isInteger(assignment.stock) &&
+        assignment.stock >= 0)) &&
+    (assignment.minStock === undefined ||
+      (typeof assignment.minStock === "number" &&
+        Number.isInteger(assignment.minStock) &&
+        assignment.minStock >= 0)) &&
+    (assignment.price === undefined ||
+      assignment.price === null ||
+      (typeof assignment.price === "number" &&
+        Number.isFinite(assignment.price) &&
+        assignment.price >= 0))
+  );
+}
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -35,14 +59,31 @@ export async function GET(
       return NextResponse.json({ error: "Branch not found" }, { status: 404 });
     }
 
-    const rows = await prisma.branchProduct.findMany({
-      where: { branchId: id },
+    const products = await prisma.product.findMany({
+      where: { organizationId: orgId },
+      orderBy: [
+        { categoryRecord: { name: "asc" } },
+        { category: "asc" },
+        { name: "asc" },
+      ],
       select: {
-        productId: true,
-        isVisible: true,
-        stock: true,
-        minStock: true,
+        id: true,
+        name: true,
+        sku: true,
+        category: true,
+        categoryId: true,
         price: true,
+        categoryRecord: { select: { name: true } },
+        branchStocks: {
+          where: { branchId: id },
+          select: {
+            isVisible: true,
+            stock: true,
+            minStock: true,
+            price: true,
+          },
+          take: 1,
+        },
       },
     });
 
@@ -50,13 +91,24 @@ export async function GET(
       branchId: id,
       isDefault: branch.isDefault,
       isActive: branch.isActive,
-      products: rows.map((r) => ({
-        productId: r.productId,
-        isVisible: r.isVisible,
-        stock: r.stock,
-        minStock: r.minStock,
-        price: r.price,
-      })),
+      products: products.map((product) => {
+        const branchProduct = product.branchStocks[0];
+        return {
+          productId: product.id,
+          productName: product.name,
+          sku: product.sku,
+          category: product.category,
+          categoryId: product.categoryId,
+          categoryName:
+            product.categoryRecord?.name || product.category || "Uncategorized",
+          catalogPrice: Number(product.price),
+          isVisible: branchProduct?.isVisible ?? false,
+          stock: branchProduct?.stock ?? 0,
+          minStock: branchProduct?.minStock ?? 0,
+          price: branchProduct?.price ?? null,
+          effectivePrice: Number(branchProduct?.price ?? product.price),
+        };
+      }),
     });
   } catch (error) {
     if (error instanceof TenantAccessError) {
@@ -109,12 +161,35 @@ export async function PATCH(
       update.isActive = Boolean(body.isActive);
     }
 
-    const productAssignments: ProductAssignment[] | undefined =
-      Array.isArray(body.productAssignments)
-        ? body.productAssignments.filter(
-            (a: ProductAssignment) => typeof a.productId === "string"
-          )
-        : undefined;
+    let productAssignments: ProductAssignment[] | undefined;
+    if (body.productAssignments !== undefined) {
+      if (
+        !Array.isArray(body.productAssignments) ||
+        !body.productAssignments.every(isProductAssignment)
+      ) {
+        return NextResponse.json(
+          { error: "Invalid product assignment values" },
+          { status: 400 }
+        );
+      }
+      productAssignments = body.productAssignments;
+    }
+
+    if (productAssignments) {
+      const validProducts = await prisma.product.findMany({
+        where: {
+          organizationId: orgId,
+          id: { in: productAssignments.map((assignment) => assignment.productId) },
+        },
+        select: { id: true },
+      });
+      if (validProducts.length !== new Set(productAssignments.map((a) => a.productId)).size) {
+        return NextResponse.json(
+          { error: "One or more products do not belong to this organization" },
+          { status: 400 }
+        );
+      }
+    }
 
     const updated = await prisma.$transaction(async (tx) => {
       const result = await tx.branch.update({
@@ -123,19 +198,12 @@ export async function PATCH(
       });
 
       if (productAssignments) {
-        // Load current branch product rows to know what to hide
         const existing = await tx.branchProduct.findMany({
           where: { branchId: id },
           select: { productId: true },
         });
-        const existingProductIds = new Set(existing.map((r) => r.productId));
-
-        const visibleProductIds = new Set(
-          productAssignments.filter((a) => a.isVisible !== false).map((a) => a.productId)
-        );
-
-        // Hide products that are not in the visible set
-        const toHide = existing.filter((r) => !visibleProductIds.has(r.productId));
+        const assignedIds = new Set(productAssignments.map((a) => a.productId));
+        const toHide = existing.filter((r) => !assignedIds.has(r.productId));
         if (toHide.length > 0) {
           await tx.branchProduct.updateMany({
             where: { branchId: id, productId: { in: toHide.map((r) => r.productId) } },
@@ -143,9 +211,7 @@ export async function PATCH(
           });
         }
 
-        // Upsert visible products
         for (const a of productAssignments) {
-          if (a.isVisible === false) continue; // already handled above
           await tx.branchProduct.upsert({
             where: { branchId_productId: { branchId: id, productId: a.productId } },
             create: {
@@ -154,13 +220,13 @@ export async function PATCH(
               stock: a.stock ?? 0,
               minStock: a.minStock ?? 0,
               price: a.price ?? null,
-              isVisible: true,
+              isVisible: a.isVisible ?? true,
             },
             update: {
-              isVisible: true,
+              isVisible: a.isVisible ?? true,
               stock: a.stock !== undefined ? Math.max(0, a.stock) : undefined,
               minStock: a.minStock !== undefined ? Math.max(0, a.minStock) : undefined,
-              price: a.price !== undefined ? a.price : undefined,
+              price: a.price,
             },
           });
         }
