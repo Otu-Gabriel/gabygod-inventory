@@ -27,19 +27,19 @@ export async function getInstallmentCashReceived(
 ): Promise<InstallmentCashReceived> {
   const downDateSql =
     dayStart && dayEnd
-      ? Prisma.sql`AND sp."createdAt" >= ${dayStart} AND sp."createdAt" <= ${dayEnd}`
+      ? Prisma.sql`AND sp."createdAt" >= CAST(${dayStart.toISOString()} AS timestamp) AND sp."createdAt" <= CAST(${dayEnd.toISOString()} AS timestamp)`
       : dayStart
-        ? Prisma.sql`AND sp."createdAt" >= ${dayStart}`
+        ? Prisma.sql`AND sp."createdAt" >= CAST(${dayStart.toISOString()} AS timestamp)`
         : dayEnd
-          ? Prisma.sql`AND sp."createdAt" <= ${dayEnd}`
+          ? Prisma.sql`AND sp."createdAt" <= CAST(${dayEnd.toISOString()} AS timestamp)`
           : Prisma.empty;
   const collectionDateSql =
     dayStart && dayEnd
-      ? Prisma.sql`AND c."paidAt" >= ${dayStart} AND c."paidAt" <= ${dayEnd}`
+      ? Prisma.sql`AND c."paidAt" >= CAST(${dayStart.toISOString()} AS timestamp) AND c."paidAt" <= CAST(${dayEnd.toISOString()} AS timestamp)`
       : dayStart
-        ? Prisma.sql`AND c."paidAt" >= ${dayStart}`
+        ? Prisma.sql`AND c."paidAt" >= CAST(${dayStart.toISOString()} AS timestamp)`
         : dayEnd
-          ? Prisma.sql`AND c."paidAt" <= ${dayEnd}`
+          ? Prisma.sql`AND c."paidAt" <= CAST(${dayEnd.toISOString()} AS timestamp)`
           : Prisma.empty;
   const [downRows, collectionRows] = await Promise.all([
     prisma.$queryRaw<Array<{ method: string; amount: number }>>`
