@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import Link from "next/link";
 import {
   ArrowLeft,
   ChevronDown,
@@ -82,7 +83,6 @@ function CategoryAccordion({
   setProductOverrides,
   onToggleCategory,
   onToggleProduct,
-  mode,
 }: {
   category: CategoryGroup;
   isFullySelected: boolean;
@@ -92,7 +92,6 @@ function CategoryAccordion({
   setProductOverrides: (m: Map<string, ProductBranchOverride>) => void;
   onToggleCategory: (checked: boolean) => void;
   onToggleProduct: (productId: string, checked: boolean) => void;
-  mode: "create" | "edit";
 }) {
   const [open, setOpen] = useState(false);
 
@@ -156,10 +155,11 @@ function CategoryAccordion({
             </thead>
             <tbody>
               {category.products.map((p) => {
-                const override =
-                  mode === "create" ? productOverrides.get(p.id) : undefined;
+                const override = productOverrides.get(p.id);
                 const effectivePrice =
-                  override?.price ?? p.branchPrice ?? p.price;
+                  override && "price" in override
+                    ? override.price ?? p.price
+                    : p.branchPrice ?? p.price;
                 const effectiveStock = override?.stock ?? p.stock;
                 return (
                   <tr key={p.id} className="border-b last:border-0">
@@ -175,37 +175,29 @@ function CategoryAccordion({
                       />
                     </td>
                     <td className="py-2 pr-3 text-right tabular-nums">
-                      {mode === "edit" ? (
-                        effectiveStock
-                      ) : (
-                        <Input
-                          type="number"
-                          min="0"
-                          value={String(effectiveStock)}
-                          onChange={(e) =>
-                            handleStockChange(p.id, e.target.value)
-                          }
-                          aria-label={`Branch stock: ${p.name}`}
-                          className="ml-auto h-8 max-w-24 px-2"
-                        />
-                      )}
+                      <Input
+                        type="number"
+                        min="0"
+                        value={String(effectiveStock)}
+                        onChange={(e) =>
+                          handleStockChange(p.id, e.target.value)
+                        }
+                        aria-label={`Branch stock: ${p.name}`}
+                        className="ml-auto h-8 max-w-24 px-2"
+                      />
                     </td>
                     <td className="py-2 text-right tabular-nums">
-                      {mode === "edit" ? (
-                        effectivePrice.toFixed(2)
-                      ) : (
-                        <Input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={String(effectivePrice)}
-                          onChange={(e) =>
-                            handlePriceChange(p.id, e.target.value)
-                          }
-                          aria-label={`Branch price: ${p.name}`}
-                          className="ml-auto h-8 max-w-28 px-2"
-                        />
-                      )}
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={String(effectivePrice)}
+                        onChange={(e) =>
+                          handlePriceChange(p.id, e.target.value)
+                        }
+                        aria-label={`Branch price: ${p.name}`}
+                        className="ml-auto h-8 max-w-28 px-2"
+                      />
                     </td>
                   </tr>
                 );
@@ -221,9 +213,11 @@ function CategoryAccordion({
 export function BranchesSettings({
   initialEditBranchId,
   standalone = false,
+  standaloneCreate = false,
 }: {
   initialEditBranchId?: string;
   standalone?: boolean;
+  standaloneCreate?: boolean;
 } = {}) {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [loading, setLoading] = useState(!standalone);
@@ -238,8 +232,6 @@ export function BranchesSettings({
   const [createSelectedProducts, setCreateSelectedProducts] = useState<Set<string>>(
     new Set()
   );
-  const [createAssignAll, setCreateAssignAll] = useState(true);
-  const [createShowProductPicker, setCreateShowProductPicker] = useState(false);
   const [createProductOverrides, setCreateProductOverrides] = useState<Map<string, ProductBranchOverride>>(
     new Map()
   );
@@ -253,7 +245,6 @@ export function BranchesSettings({
   const [editSelectedProducts, setEditSelectedProducts] = useState<Set<string>>(
     new Set()
   );
-  const [editAssignAll, setEditAssignAll] = useState(true);
   const [editShowProductPicker, setEditShowProductPicker] = useState(false);
   const [editProductOverrides, setEditProductOverrides] = useState<Map<string, ProductBranchOverride>>(
     new Map()
@@ -266,6 +257,7 @@ export function BranchesSettings({
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<CategoryGroup[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
+  const [productsLoaded, setProductsLoaded] = useState(false);
 
   const load = async () => {
     try {
@@ -285,10 +277,35 @@ export function BranchesSettings({
   const loadProducts = async () => {
     try {
       setLoadingProducts(true);
-      const res = await fetch("/api/inventory?fields=lite&limit=1000");
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to load products");
-      const prods: Product[] = (data.products ?? []).map((p: any) => ({
+      setProductsLoaded(false);
+      const firstResponse = await fetch(
+        "/api/inventory?fields=lite&limit=500&page=1",
+        { cache: "no-store" }
+      );
+      const firstPage = await firstResponse.json();
+      if (!firstResponse.ok) {
+        throw new Error(firstPage.error || "Failed to load products");
+      }
+      const totalPages = firstPage.pagination?.totalPages ?? 1;
+      const remainingPages = await Promise.all(
+        Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) =>
+          fetch(
+            `/api/inventory?fields=lite&limit=500&page=${index + 2}`,
+            { cache: "no-store" }
+          ).then(async (response) => {
+            const page = await response.json();
+            if (!response.ok) {
+              throw new Error(page.error || "Failed to load products");
+            }
+            return page.products ?? [];
+          })
+        )
+      );
+      const allProducts = [
+        ...(firstPage.products ?? []),
+        ...remainingPages.flat(),
+      ];
+      const prods: Product[] = allProducts.map((p: any) => ({
         id: p.id,
         name: p.name,
         sku: p.sku,
@@ -302,6 +319,7 @@ export function BranchesSettings({
       setProducts(prods);
 
       setCategories(groupProductsByCategory(prods));
+      setProductsLoaded(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load products");
     } finally {
@@ -368,7 +386,6 @@ export function BranchesSettings({
       }
 
       setEditSelectedProducts(visibleIds);
-      setEditAssignAll(false);
       setEditProductOverrides(overrides);
       setEditShowProductPicker(true);
       setEditProductsLoaded(true);
@@ -380,7 +397,10 @@ export function BranchesSettings({
   };
 
   useEffect(() => {
-    if (standalone && initialEditBranchId) {
+    if (standaloneCreate) {
+      setCanManage(true);
+      setLoading(false);
+    } else if (standalone && initialEditBranchId) {
       void loadEditProducts(initialEditBranchId).finally(() => setLoading(false));
     } else if (!standalone) {
       void load();
@@ -398,10 +418,10 @@ export function BranchesSettings({
   }, [branches, editingId, initialEditBranchId, standalone]);
 
   useEffect(() => {
-    if (createShowProductPicker && products.length === 0) {
+    if (standaloneCreate && products.length === 0) {
       void loadProducts();
     }
-  }, [createShowProductPicker, products.length]);
+  }, [products.length, standaloneCreate]);
 
   const notifyBranchChanged = () => {
     dispatchBranchChanged();
@@ -417,17 +437,21 @@ export function BranchesSettings({
         address: address.trim() || null,
       };
 
-      if (!createAssignAll && createSelectedProducts.size > 0) {
-        body.productAssignments = Array.from(createSelectedProducts).map((id) => {
+      if (products.length > 0) {
+        body.productAssignments = products.map(({ id }) => {
           const override = createProductOverrides.get(id);
           return {
             productId: id,
-            isVisible: true,
-            stock: override?.stock,
-            minStock: override?.minStock,
+            isVisible: createSelectedProducts.has(id),
+            stock: override?.stock ?? 0,
+            minStock: override?.minStock ?? 0,
             price: override?.price ?? null,
           };
         });
+      } else if (loadingProducts) {
+        toast.error("Wait for products to finish loading before saving.");
+        setSaving(false);
+        return;
       }
 
       const res = await fetch("/api/branches", {
@@ -440,14 +464,18 @@ export function BranchesSettings({
         return;
       }
       toast.success("Branch created");
+      notifyBranchChanged();
+      if (standaloneCreate) {
+        window.location.href = "/branches";
+        return;
+      }
       setName("");
       setAddress("");
       setCreateSelectedProducts(new Set());
-      setCreateAssignAll(true);
-      setCreateShowProductPicker(false);
       setCreateProductOverrides(new Map());
       await load();
-      notifyBranchChanged();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create branch");
     } finally {
       setSaving(false);
     }
@@ -462,9 +490,16 @@ export function BranchesSettings({
       };
 
       body.productAssignments = products.map((product) => {
+        const override = editProductOverrides.get(product.id);
         return {
           productId: product.id,
           isVisible: editSelectedProducts.has(product.id),
+          stock: override?.stock ?? product.stock,
+          minStock: override?.minStock ?? 0,
+          price:
+            override && "price" in override
+              ? override.price ?? null
+              : product.branchPrice,
         };
       });
 
@@ -478,7 +513,7 @@ export function BranchesSettings({
         return;
       }
       toast.success("Branch updated");
-      if (standalone) {
+      if (standalone || standaloneCreate) {
         window.location.href = "/branches";
         return;
       }
@@ -570,20 +605,14 @@ export function BranchesSettings({
   const renderProductPicker = ({
     selected,
     setSelected,
-    assignAll,
-    setAssignAll,
     showProductPicker,
-    setShowProductPicker,
     productOverrides,
     setProductOverrides,
     mode,
   }: {
     selected: Set<string>;
     setSelected: (s: Set<string>) => void;
-    assignAll: boolean;
-    setAssignAll: (v: boolean) => void;
     showProductPicker: boolean;
-    setShowProductPicker: (v: boolean) => void;
     productOverrides: Map<string, ProductBranchOverride>;
     setProductOverrides: (m: Map<string, ProductBranchOverride>) => void;
     mode: "create" | "edit";
@@ -646,33 +675,7 @@ export function BranchesSettings({
             Loading branch products…
           </div>
         ) : null}
-        {mode === "create" ? (
-          <div className="flex gap-4">
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name={`assignMode-${mode}`}
-                checked={assignAll}
-                onChange={() => setAssignAll(true)}
-              />
-              All products (default — zero stock, catalog price)
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name={`assignMode-${mode}`}
-                checked={!assignAll}
-                onChange={() => {
-                  setAssignAll(false);
-                  setShowProductPicker(true);
-                }}
-              />
-              Select products
-            </label>
-          </div>
-        ) : null}
-
-        {(mode === "edit" || !assignAll) && showProductPicker ? (
+        {showProductPicker ? (
           <div className="space-y-2 rounded-lg border p-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium">
@@ -721,7 +724,6 @@ export function BranchesSettings({
                     onToggleProduct={(productId, checked) =>
                       handleToggleProduct(selected, setSelected, productId, checked)
                     }
-                    mode={mode}
                   />
                 ))}
               </div>
@@ -736,7 +738,7 @@ export function BranchesSettings({
     <Card className={dashboardSectionCardClass}>
       <CardHeader>
         <div className="flex items-center gap-3">
-          {standalone ? (
+          {standalone || standaloneCreate ? (
             <Button
               type="button"
               variant="outline"
@@ -750,7 +752,11 @@ export function BranchesSettings({
             </Button>
           ) : null}
           <CardTitle className={dashboardSectionCardTitleClass}>
-            {standalone ? "Edit Branch" : "Branches"}
+            {standaloneCreate
+              ? "Create Branch"
+              : standalone
+                ? "Edit Branch"
+                : "Branches"}
           </CardTitle>
         </div>
         <p className="text-sm text-muted-foreground">
@@ -765,12 +771,66 @@ export function BranchesSettings({
             <Loader2 className="h-4 w-4 animate-spin" />
             Loading branches…
           </div>
+        ) : standaloneCreate ? (
+          <form onSubmit={handleCreate} className="space-y-5">
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="branch-name">Name</Label>
+                <Input
+                  id="branch-name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="e.g. Accra Main"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="branch-address">Address (optional)</Label>
+                <Input
+                  id="branch-address"
+                  value={address}
+                  onChange={(event) => setAddress(event.target.value)}
+                  placeholder="Street, city"
+                />
+              </div>
+            </div>
+            {renderProductPicker({
+              selected: createSelectedProducts,
+              setSelected: setCreateSelectedProducts,
+              showProductPicker: true,
+              productOverrides: createProductOverrides,
+              setProductOverrides: setCreateProductOverrides,
+              mode: "create",
+            })}
+            <div className="flex gap-2">
+              <Button
+                type="submit"
+                disabled={saving || loadingProducts || !productsLoaded}
+              >
+                {saving ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="mr-2 h-4 w-4" />
+                )}
+                Create branch
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  window.location.href = "/branches";
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
         ) : standalone &&
           !branches.some((branch) => branch.id === initialEditBranchId) ? (
           <p className="text-sm text-muted-foreground">Branch not found.</p>
         ) : (
           <ul className="divide-y rounded-lg border">
-            {branches
+            {!standaloneCreate && branches
               .filter((branch) => !standalone || branch.id === initialEditBranchId)
               .map((b) => (
               <li
@@ -778,27 +838,24 @@ export function BranchesSettings({
                 className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 {editingId === b.id ? (
-                  <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
-                    <div className="flex-1 flex-col gap-2">
+                  <div className="grid flex-1 gap-3 xl:grid-cols-[minmax(18rem,0.7fr)_minmax(0,1.3fr)]">
+                    <div className="grid content-start gap-2 lg:grid-cols-2">
                       <Input
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
-                        className="sm:max-w-xs"
                         placeholder="Branch name"
                       />
                       <Input
                         value={editAddress}
                         onChange={(e) => setEditAddress(e.target.value)}
-                        className="sm:max-w-xs"
                         placeholder="Address (optional)"
                       />
+                    </div>
+                    <div className="min-w-0">
                       {renderProductPicker({
                         selected: editSelectedProducts,
                         setSelected: setEditSelectedProducts,
-                        assignAll: editAssignAll,
-                        setAssignAll: setEditAssignAll,
                         showProductPicker: editShowProductPicker,
-                        setShowProductPicker: setEditShowProductPicker,
                         productOverrides: editProductOverrides,
                         setProductOverrides: setEditProductOverrides,
                         mode: "edit",
@@ -879,52 +936,13 @@ export function BranchesSettings({
           </ul>
         )}
 
-        {canManage && !standalone ? (
-          <form onSubmit={handleCreate} className="space-y-4 rounded-lg border p-4">
-            <p className="text-sm font-medium">Add branch</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="branch-name">Name</Label>
-                <Input
-                  id="branch-name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Accra Main"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="branch-address">Address (optional)</Label>
-                <Input
-                  id="branch-address"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Street, city"
-                />
-              </div>
-            </div>
-
-            {renderProductPicker({
-              selected: createSelectedProducts,
-              setSelected: setCreateSelectedProducts,
-              assignAll: createAssignAll,
-              setAssignAll: setCreateAssignAll,
-              showProductPicker: createShowProductPicker,
-              setShowProductPicker: setCreateShowProductPicker,
-              productOverrides: createProductOverrides,
-              setProductOverrides: setCreateProductOverrides,
-              mode: "create",
-            })}
-
-            <Button type="submit" disabled={saving} className="gap-2">
-              {saving ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Plus className="h-4 w-4" />
-              )}
-              Create branch
-            </Button>
-          </form>
+        {canManage && !standalone && !standaloneCreate ? (
+          <Button asChild>
+            <Link href="/branches/create">
+              <Plus className="mr-2 h-4 w-4" />
+              Add branch
+            </Link>
+          </Button>
         ) : null}
       </CardContent>
     </Card>

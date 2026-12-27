@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Permission } from "@prisma/client";
+import { Permission, Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
 import { userCanManageBranches } from "@/lib/branch";
@@ -190,7 +190,11 @@ export async function PATCH(
         },
         select: { id: true },
       });
-      if (validProducts.length !== new Set(productAssignments.map((a) => a.productId)).size) {
+      if (
+        validProducts.length !== productAssignments.length ||
+        new Set(productAssignments.map((a) => a.productId)).size !==
+          productAssignments.length
+      ) {
         return NextResponse.json(
           { error: "One or more products do not belong to this organization" },
           { status: 400 }
@@ -223,17 +227,35 @@ export async function PATCH(
             skipDuplicates: true,
           });
 
-          const visibleProductIds = productAssignments
-            .filter((assignment) => assignment.isVisible !== false)
-            .map((assignment) => assignment.productId);
-          if (visibleProductIds.length > 0) {
-            await tx.branchProduct.updateMany({
-              where: {
-                branchId: id,
-                productId: { in: visibleProductIds },
-              },
-              data: { isVisible: true },
-            });
+          for (let offset = 0; offset < productAssignments.length; offset += 500) {
+            const chunk = productAssignments.slice(offset, offset + 500);
+            const values = Prisma.join(
+              chunk.map((assignment) =>
+                Prisma.sql`(
+                  ${assignment.productId}::text,
+                  ${assignment.isVisible ?? false}::boolean,
+                  ${assignment.stock !== undefined}::boolean,
+                  ${assignment.stock ?? 0}::integer,
+                  ${assignment.minStock !== undefined}::boolean,
+                  ${assignment.minStock ?? 0}::integer,
+                  ${assignment.price !== undefined}::boolean,
+                  ${assignment.price ?? null}::double precision
+                )`
+              )
+            );
+            await tx.$executeRaw(Prisma.sql`
+              UPDATE "BranchProduct" AS bp
+              SET "isVisible" = assignments."isVisible",
+                  stock = CASE WHEN assignments."updateStock" THEN assignments.stock ELSE bp.stock END,
+                  "minStock" = CASE WHEN assignments."updateMinStock" THEN assignments."minStock" ELSE bp."minStock" END,
+                  price = CASE WHEN assignments."updatePrice" THEN assignments.price ELSE bp.price END
+              FROM (VALUES ${values}) AS assignments(
+                "productId", "isVisible", "updateStock", stock,
+                "updateMinStock", "minStock", "updatePrice", price
+              )
+              WHERE bp."branchId" = ${id}
+                AND bp."productId" = assignments."productId"
+            `);
           }
         }
       }

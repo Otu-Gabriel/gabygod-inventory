@@ -112,22 +112,43 @@ export async function GET(request: NextRequest) {
     const fields = searchParams.get("fields") || "";
 
     if (fields === "lite") {
-      const liteLimit = Math.min(Math.max(limit || 200, 1), 500);
-      const liteProducts = await prisma.product.findMany({
-        where: { organizationId: orgId },
-        select: {
-          id: true,
-          name: true,
-          sku: true,
-          price: true,
-          category: true,
-          categoryId: true,
-          categoryRecord: { select: { name: true } },
+      const requestedLiteLimit = Number.parseInt(
+        searchParams.get("limit") || "",
+        10
+      );
+      const liteLimit = Math.min(
+        500,
+        Math.max(1, Number.isFinite(requestedLiteLimit) ? requestedLiteLimit : limit)
+      );
+      const liteSkip = (page - 1) * liteLimit;
+      const liteWhere = { organizationId: orgId };
+      const [liteProducts, total] = await Promise.all([
+        prisma.product.findMany({
+          where: liteWhere,
+          select: {
+            id: true,
+            name: true,
+            sku: true,
+            price: true,
+            category: true,
+            categoryId: true,
+            categoryRecord: { select: { name: true } },
+          },
+          orderBy: [{ name: "asc" }, { id: "asc" }],
+          skip: liteSkip,
+          take: liteLimit,
+        }),
+        prisma.product.count({ where: liteWhere }),
+      ]);
+      return NextResponse.json({
+        products: liteProducts,
+        pagination: {
+          page,
+          limit: liteLimit,
+          total,
+          totalPages: Math.ceil(total / liteLimit),
         },
-        orderBy: { name: "asc" },
-        take: liteLimit,
       });
-      return NextResponse.json({ products: liteProducts });
     }
     const search = searchParams.get("search") || "";
     const category = searchParams.get("category") || "";

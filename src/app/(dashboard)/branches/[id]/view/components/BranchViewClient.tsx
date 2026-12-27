@@ -46,7 +46,6 @@ export function BranchViewPage({ branchId }: { branchId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
-  const [visibilityFilter, setVisibilityFilter] = useState("all");
   const [openCategories, setOpenCategories] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -54,7 +53,7 @@ export function BranchViewPage({ branchId }: { branchId: string }) {
     (async () => {
       try {
         const res = await fetch(
-          `/api/branches/${branchId}/detail?includeHidden=true`
+          `/api/branches/${branchId}/detail`,
         );
         if (!res.ok) throw new Error(await res.text());
         const json = await res.json();
@@ -86,15 +85,11 @@ export function BranchViewPage({ branchId }: { branchId: string }) {
               !query ||
               product.productName.toLowerCase().includes(query) ||
               product.sku.toLowerCase().includes(query);
-            const matchesVisibility =
-              visibilityFilter === "all" ||
-              (visibilityFilter === "visible" && product.isVisible) ||
-              (visibilityFilter === "hidden" && !product.isVisible);
-            return matchesSearch && matchesVisibility;
+            return matchesSearch && product.isVisible;
           }),
         }))
         .filter((category) => category.products.length > 0),
-    [data, categoryFilter, search, visibilityFilter]
+    [data, categoryFilter, search]
   );
 
   if (loading) {
@@ -154,22 +149,24 @@ export function BranchViewPage({ branchId }: { branchId: string }) {
             {!data.branch.isActive && <Badge variant="outline">Inactive</Badge>}
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-1 text-sm">
+        <CardContent className="flex flex-wrap items-center gap-x-8 gap-y-2 text-sm">
           <p>
-            <span className="text-muted-foreground">Code:</span> {data.branch.code || "—"}
+            <span className="text-muted-foreground">Code:</span>{" "}
+            {data.branch.code || "—"}
           </p>
           <p>
-            <span className="text-muted-foreground">Address:</span> {data.branch.address || "—"}
+            <span className="text-muted-foreground">Address:</span>{" "}
+            {data.branch.address || "—"}
           </p>
           <p>
-            <span className="text-muted-foreground">Products:</span> {data.visibleProducts} visible /{" "}
-            {data.totalProducts} total
+            <span className="text-muted-foreground">Visible products:</span>{" "}
+            {data.visibleProducts}
           </p>
         </CardContent>
       </Card>
 
       <Card>
-        <CardContent className="grid gap-3 pt-4 sm:grid-cols-[minmax(0,1fr)_15rem_12rem]">
+        <CardContent className="grid gap-3 pt-4 sm:grid-cols-[minmax(0,1fr)_15rem]">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -195,16 +192,6 @@ export function BranchViewPage({ branchId }: { branchId: string }) {
                 {category.categoryName}
               </option>
             ))}
-          </select>
-          <select
-            value={visibilityFilter}
-            onChange={(event) => setVisibilityFilter(event.target.value)}
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            aria-label="Filter by product visibility"
-          >
-            <option value="all">All products</option>
-            <option value="visible">Visible</option>
-            <option value="hidden">Hidden</option>
           </select>
         </CardContent>
       </Card>
@@ -245,7 +232,6 @@ export function BranchViewPage({ branchId }: { branchId: string }) {
                       <tr className="border-b text-left text-muted-foreground">
                         <th className="py-2 pr-4">Product</th>
                         <th className="py-2 pr-4">SKU</th>
-                        <th className="py-2 pr-4">Visible</th>
                         <th className="py-2 pr-4">Stock</th>
                         <th className="py-2 pr-4">Price</th>
                       </tr>
@@ -255,7 +241,6 @@ export function BranchViewPage({ branchId }: { branchId: string }) {
                         <tr key={p.productId} className="border-b last:border-0">
                           <td className="py-2 pr-4">{p.productName}</td>
                           <td className="py-2 pr-4 text-muted-foreground">{p.sku}</td>
-                          <td className="py-2 pr-4">{p.isVisible ? "Yes" : "No"}</td>
                           <td className="py-2 pr-4">{p.stock}</td>
                           <td className="py-2 pr-4">{p.effectivePrice}</td>
                         </tr>
