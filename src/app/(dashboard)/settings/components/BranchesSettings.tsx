@@ -6,7 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Loader2, Plus, Pencil, Trash2, ChevronDown, ChevronRight } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  Loader2,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { readApiError } from "@/lib/api-errors";
 import { dispatchBranchChanged } from "@/lib/branch-events";
@@ -135,7 +144,7 @@ function CategoryAccordion({
       </div>
       {open ? (
         <div className="overflow-x-auto border-t px-3 py-2">
-          <table className="w-full min-w-[34rem] text-sm">
+          <table className="w-full min-w-[44rem] text-sm">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
                 <th className="py-2 pr-3 font-medium">Product</th>
@@ -250,6 +259,8 @@ export function BranchesSettings({
     new Map()
   );
   const [editProductsLoaded, setEditProductsLoaded] = useState(false);
+  const [editProductSearch, setEditProductSearch] = useState("");
+  const [editCategoryFilter, setEditCategoryFilter] = useState("all");
 
   // Products
   const [products, setProducts] = useState<Product[]>([]);
@@ -541,25 +552,6 @@ export function BranchesSettings({
     }
   };
 
-  const handleToggleCategory = (
-    selected: Set<string>,
-    setSelected: (s: Set<string>) => void,
-    categoryName: string,
-    checked: boolean
-  ) => {
-    const category = categories.find((c) => c.key === categoryName);
-    if (!category) return;
-    const newSelected = new Set(selected);
-    for (const p of category.products) {
-      if (checked) {
-        newSelected.add(p.id);
-      } else {
-        newSelected.delete(p.id);
-      }
-    }
-    setSelected(newSelected);
-  };
-
   const handleToggleProduct = (
     selected: Set<string>,
     setSelected: (s: Set<string>) => void,
@@ -573,19 +565,6 @@ export function BranchesSettings({
       newSelected.delete(productId);
     }
     setSelected(newSelected);
-  };
-
-  const isCategoryFullySelected = (categoryName: string, selected: Set<string>) => {
-    const category = categories.find((c) => c.key === categoryName);
-    if (!category) return false;
-    return category.products.every((p) => selected.has(p.id));
-  };
-
-  const isCategoryPartiallySelected = (categoryName: string, selected: Set<string>) => {
-    const category = categories.find((c) => c.key === categoryName);
-    if (!category) return false;
-    const selectedCount = category.products.filter((p) => selected.has(p.id)).length;
-    return selectedCount > 0 && selectedCount < category.products.length;
   };
 
   const renderProductPicker = ({
@@ -609,14 +588,58 @@ export function BranchesSettings({
     setProductOverrides: (m: Map<string, ProductBranchOverride>) => void;
     mode: "create" | "edit";
   }) => {
-    const categorySelected = (catName: string) =>
-      isCategoryFullySelected(catName, selected);
-    const categoryPartial = (catName: string) =>
-      isCategoryPartiallySelected(catName, selected);
+    const visibleCategories =
+      mode === "edit"
+        ? categories
+            .filter(
+              (category) =>
+                editCategoryFilter === "all" ||
+                category.key === editCategoryFilter
+            )
+            .map((category) => ({
+              ...category,
+              products: category.products.filter((product) => {
+                const query = editProductSearch.trim().toLowerCase();
+                return (
+                  !query ||
+                  product.name.toLowerCase().includes(query) ||
+                  product.sku.toLowerCase().includes(query)
+                );
+              }),
+            }))
+            .filter((category) => category.products.length > 0)
+        : categories;
 
     return (
       <div className="space-y-2">
         <Label>{mode === "edit" ? "Branch products" : "Product assignment"}</Label>
+        {mode === "edit" ? (
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_15rem]">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={editProductSearch}
+                onChange={(event) => setEditProductSearch(event.target.value)}
+                placeholder="Search product name or SKU"
+                className="pl-9"
+                aria-label="Search branch products"
+              />
+            </div>
+            <select
+              value={editCategoryFilter}
+              onChange={(event) => setEditCategoryFilter(event.target.value)}
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              aria-label="Filter products by category"
+            >
+              <option value="all">All categories</option>
+              {categories.map((category) => (
+                <option key={category.key} value={category.key}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         {mode === "edit" && loadingProducts && !showProductPicker ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -661,21 +684,39 @@ export function BranchesSettings({
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : null}
             </div>
-            {categories.length === 0 && !loadingProducts ? (
-              <p className="text-sm text-muted-foreground">No products found</p>
+            {visibleCategories.length === 0 && !loadingProducts ? (
+              <p className="text-sm text-muted-foreground">
+                {mode === "edit" && (editProductSearch || editCategoryFilter !== "all")
+                  ? "No products match these filters."
+                  : "No products found"}
+              </p>
             ) : (
-              <div className="space-y-1 max-h-64 overflow-y-auto">
-                {categories.map((cat) => (
+              <div className="space-y-1">
+                {visibleCategories.map((cat) => (
                   <CategoryAccordion
                     key={cat.key}
                     category={cat}
-                    isFullySelected={categorySelected(cat.key)}
-                    isPartiallySelected={categoryPartial(cat.key)}
+                    isFullySelected={cat.products.every((product) =>
+                      selected.has(product.id)
+                    )}
+                    isPartiallySelected={
+                      cat.products.some((product) => selected.has(product.id)) &&
+                      !cat.products.every((product) => selected.has(product.id))
+                    }
                     selectedProducts={selected}
                     productOverrides={productOverrides}
                     setProductOverrides={setProductOverrides}
                     onToggleCategory={(checked) =>
-                      handleToggleCategory(selected, setSelected, cat.key, checked)
+                      setSelected(
+                        new Set([
+                          ...Array.from(selected).filter(
+                            (id) => !cat.products.some((product) => product.id === id)
+                          ),
+                          ...(checked
+                            ? cat.products.map((product) => product.id)
+                            : []),
+                        ])
+                      )
                     }
                     onToggleProduct={(productId, checked) =>
                       handleToggleProduct(selected, setSelected, productId, checked)
@@ -694,9 +735,24 @@ export function BranchesSettings({
   return (
     <Card className={dashboardSectionCardClass}>
       <CardHeader>
-        <CardTitle className={dashboardSectionCardTitleClass}>
-          {standalone ? "Edit Branch" : "Branches"}
-        </CardTitle>
+        <div className="flex items-center gap-3">
+          {standalone ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                window.location.href = "/branches";
+              }}
+            >
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Back to branches
+            </Button>
+          ) : null}
+          <CardTitle className={dashboardSectionCardTitleClass}>
+            {standalone ? "Edit Branch" : "Branches"}
+          </CardTitle>
+        </div>
         <p className="text-sm text-muted-foreground">
           Each branch has its own stock and optional prices. Catalog (SKU, name)
           is shared across the business. You can control which products are visible

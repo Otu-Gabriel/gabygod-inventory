@@ -61,9 +61,28 @@ export async function GET(request: NextRequest) {
       }),
       prisma.branch.count({ where }),
     ]);
+    const productCounts = branches.length
+      ? await prisma.branchProduct.groupBy({
+          by: ["branchId"],
+          where: {
+            branchId: { in: branches.map((branch) => branch.id) },
+            isVisible: true,
+          },
+          _count: { _all: true },
+        })
+      : [];
+    const visibleProductCounts = new Map(
+      productCounts.map((row) => [row.branchId, row._count._all])
+    );
 
     return NextResponse.json({
-      branches,
+      branches: branches.map((branch) => ({
+        ...branch,
+        _count: {
+          ...branch._count,
+          products: visibleProductCounts.get(branch.id) ?? 0,
+        },
+      })),
       pagination: {
         page,
         limit,
