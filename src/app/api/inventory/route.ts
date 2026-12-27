@@ -156,6 +156,18 @@ export async function GET(request: NextRequest) {
     if (andFilters.length) {
       where.AND = andFilters;
     }
+    if (branchScope.mode === "branch") {
+      where.branchStocks = {
+        some: { branchId: branchScope.branchId, isVisible: true },
+      };
+    } else {
+      where.branchStocks = {
+        some: {
+          isVisible: true,
+          branch: { organizationId: orgId, isActive: true },
+        },
+      };
+    }
     
     const needsRawSql = Boolean(stockStatus) || Boolean(pricingFilter);
 

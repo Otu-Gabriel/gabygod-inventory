@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -42,6 +42,7 @@ import {
 import { useSession } from "next-auth/react";
 import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
 
 interface FinancialReportProps {
   startDate: string;
@@ -70,28 +71,34 @@ export function FinancialReport({
   );
   const skeletonShowCost = sessionStatus === "loading" ? true : canViewCost;
 
-  useEffect(() => {
-    fetchData();
-  }, [startDate, endDate, branchId]);
+  const fetchData = useCallback(
+    async (options?: { useCookieOnly?: boolean }) => {
+      if (!branchId) return;
+      setLoading(true);
+      setError(null);
+      const result = await fetchReportData(
+        "financial",
+        startDate,
+        endDate,
+        branchId,
+        options
+      );
+      if (result.ok) {
+        setData(result.data);
+      } else {
+        setData(null);
+        setError(result.error);
+      }
+      setLoading(false);
+    },
+    [branchId, endDate, startDate]
+  );
 
-  const fetchData = async () => {
-    if (!branchId) return;
-    setLoading(true);
-    setError(null);
-    const result = await fetchReportData(
-      "financial",
-      startDate,
-      endDate,
-      branchId
-    );
-    if (result.ok) {
-      setData(result.data);
-    } else {
-      setData(null);
-      setError(result.error);
-    }
-    setLoading(false);
-  };
+  useEffect(() => {
+    void fetchData();
+  }, [fetchData]);
+
+  useActiveBranchChangedRefetch(fetchData);
 
   if (loading) {
     return (

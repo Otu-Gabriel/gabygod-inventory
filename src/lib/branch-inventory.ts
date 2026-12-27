@@ -51,6 +51,7 @@ export async function mergeProductsConsolidated<
   const rows = await prisma.branchProduct.findMany({
     where: {
       productId: { in: products.map((p) => p.id) },
+      isVisible: true,
       branch: { organizationId, isActive: true },
     },
     select: {
@@ -66,14 +67,10 @@ export async function mergeProductsConsolidated<
     list.push(row);
     byProduct.set(row.productId, list);
   }
-  return products.map((product) => {
+  return products.flatMap((product) => {
     const branchRows = byProduct.get(product.id) ?? [];
     if (branchRows.length === 0) {
-      return {
-        ...product,
-        stock: 0,
-        minStock: product.minStock ?? 0,
-      };
+      return [];
     }
     const stock = branchRows.reduce((sum, r) => sum + r.stock, 0);
     const minStock = Math.max(
@@ -81,12 +78,7 @@ export async function mergeProductsConsolidated<
       product.minStock ?? 0
     );
     const price = effectiveConsolidatedPrice(product, branchRows);
-    return {
-      ...product,
-      stock,
-      minStock,
-      price,
-    };
+    return [{ ...product, stock, minStock, price }];
   });
 }
 
@@ -97,6 +89,7 @@ export async function getConsolidatedMergedProduct(
   const rows = await prisma.branchProduct.findMany({
     where: {
       productId: product.id,
+      isVisible: true,
       branch: { organizationId, isActive: true },
     },
     select: { stock: true, minStock: true, price: true },

@@ -362,7 +362,9 @@ export function InventoryTable({
 
   const fetchCategories = useCallback(async () => {
     try {
-      const response = await fetch("/api/categories?limit=1000");
+      const response = await fetch(
+        "/api/categories?limit=1000&inventoryScope=true"
+      );
       const data = await response.json();
       setCategories(
         (data.categories || []).map((item: { name: string }) => item.name)
@@ -371,6 +373,14 @@ export function InventoryTable({
       console.error("Error fetching categories:", error);
     }
   }, []);
+
+  const refetchAfterBranchChange = useCallback(
+    (options: { useCookieOnly: true }) => {
+      void fetchProducts(options);
+      void fetchCategories();
+    },
+    [fetchCategories, fetchProducts]
+  );
 
   useEffect(() => {
     if (!branchId || branchId === seededBranchRef.current) return;
@@ -392,7 +402,7 @@ export function InventoryTable({
     fetchProducts,
   ]);
 
-  useActiveBranchChangedRefetch(fetchProducts);
+  useActiveBranchChangedRefetch(refetchAfterBranchChange);
 
   useEffect(() => {
     fetchCategories();
