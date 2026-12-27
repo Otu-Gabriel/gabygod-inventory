@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
-import { Permission } from "@prisma/client";
+import { Permission, Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { redactProductsCosts } from "@/lib/product-cost-access";
-import { withLiveProductCategory } from "@/lib/product-category";
 import { resolveBranchScope } from "@/lib/branch";
-import { applyInventoryBranchMerge } from "@/lib/branch-inventory";
+import { applyBranchProductToCatalog } from "@/lib/branch-product";
+import {
+  branchProductPriceSelectSql,
+  consolidatedBranchProductJoinSql,
+  singleBranchProductJoinSql,
+} from "@/lib/branch-inventory-sql";
 import { parsePageLimit } from "@/lib/api-pagination";
 
 export const dynamic = 'force-dynamic';
@@ -37,9 +41,9 @@ export async function GET(request: NextRequest) {
     );
 
     const searchParams = request.nextUrl.searchParams;
-    const query = searchParams.get("q") || "";
+    const query = (searchParams.get("q") || "").trim();
     const category = searchParams.get("category") || "";
-    const { page, limit, skip } = parsePageLimit(searchParams);
+    const { page, limit } = parsePageLimit(searchParams);
     const inStockOnly = searchParams.get("inStockOnly") === "true";
 
     if (!query || query.length < 1) {
@@ -50,118 +54,122 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const queryLower = query.toLowerCase();
-
-    const where: any = {
-      organizationId: orgId,
-      OR: [
-        { name: { contains: query, mode: "insensitive" } },
-        { sku: { contains: query, mode: "insensitive" } },
-        { description: { contains: query, mode: "insensitive" } },
-        { category: { contains: query, mode: "insensitive" } },
-        {
-          brand: {
-            name: { contains: query, mode: "insensitive" },
-          },
-        },
-      ],
-    };
-
+    const escapedQuery = query.replace(/[!%_]/g, "!$&");
+    const contains = `%${escapedQuery}%`;
+    const startsWith = `${escapedQuery}%`;
+    const conditions: Prisma.Sql[] = [
+      Prisma.sql`p."organizationId" = ${orgId}`,
+      Prisma.sql`(
+        p.name ILIKE ${contains} ESCAPE '!'
+        OR p.sku ILIKE ${contains} ESCAPE '!'
+        OR COALESCE(p.description, '') ILIKE ${contains} ESCAPE '!'
+        OR p.category ILIKE ${contains} ESCAPE '!'
+        OR COALESCE(c.name, '') ILIKE ${contains} ESCAPE '!'
+        OR COALESCE(b.name, '') ILIKE ${contains} ESCAPE '!'
+      )`,
+    ];
     if (category) {
-      where.category = category;
-    }
-
-    const fetchCap = Math.min(200, Math.max(40, limit * 5));
-    const allProducts = await prisma.product.findMany({
-      where,
-      take: fetchCap,
-      orderBy: [{ stock: "desc" }, { name: "asc" }],
-      select: {
-        id: true,
-        name: true,
-        sku: true,
-        description: true,
-        category: true,
-        categoryId: true,
-        categoryRecord: { select: { id: true, name: true } },
-        price: true,
-        stock: true,
-        minStock: true,
-        unit: true,
-        baseUnit: true,
-        variations: true,
-        brand: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      },
-    });
-
-    let branchMerged = await applyInventoryBranchMerge(
-      branchScope,
-      orgId,
-      allProducts
-    );
-    if (inStockOnly) {
-      branchMerged = branchMerged.filter((p) => p.stock > 0);
-    }
-
-    const rankedProducts = branchMerged
-      .map((product) => {
-        const nameLower = product.name.toLowerCase();
-        const skuLower = product.sku.toLowerCase();
-        const categoryLower = (
-          product.categoryRecord?.name || product.category
-        ).toLowerCase();
-        const brandNameLower = product.brand?.name.toLowerCase() || "";
-        const descriptionLower = (product.description || "").toLowerCase();
-
-        let priority = 999;
-
-        if (nameLower === queryLower) {
-          priority = 1;
-        } else if (nameLower.startsWith(queryLower)) {
-          priority = 2;
-        } else if (skuLower === queryLower) {
-          priority = 3;
-        } else if (skuLower.startsWith(queryLower)) {
-          priority = 4;
-        } else if (nameLower.includes(queryLower)) {
-          priority = 5;
-        } else if (skuLower.includes(queryLower)) {
-          priority = 6;
-        } else if (descriptionLower.includes(queryLower)) {
-          priority = 7;
-        } else if (categoryLower.includes(queryLower)) {
-          priority = 8;
-        } else if (brandNameLower.includes(queryLower)) {
-          priority = 9;
-        }
-
-        return { product, priority };
-      })
-      .sort((a, b) => {
-        if (a.priority !== b.priority) {
-          return a.priority - b.priority;
-        }
-        if (a.product.stock !== b.product.stock) {
-          return b.product.stock - a.product.stock;
-        }
-        return a.product.name.localeCompare(b.product.name);
-      })
-      .map((item) =>
-        withLiveProductCategory(
-          item.product as Parameters<typeof withLiveProductCategory>[0]
-        )
+      conditions.push(
+        Prisma.sql`(p.category = ${category} OR c.name = ${category})`
       );
+    }
+    if (inStockOnly) {
+      conditions.push(Prisma.sql`bp.stock > 0`);
+    }
 
-    const total = rankedProducts.length;
+    const branchJoin =
+      branchScope.mode === "all"
+        ? consolidatedBranchProductJoinSql(orgId)
+        : singleBranchProductJoinSql(branchScope.branchId);
+    const priceExpr = branchProductPriceSelectSql(branchScope.mode === "all");
+    const whereClause = Prisma.join(conditions, " AND ");
+    const fetchCap = Math.min(200, Math.max(40, limit * 5));
+    const rows = await prisma.$queryRaw<
+      Array<{
+        id: string;
+        name: string;
+        sku: string;
+        category: string;
+        categoryId: string | null;
+        price: number;
+        stock: number;
+        minStock: number;
+        unit: string;
+        baseUnit: string | null;
+        variations: unknown;
+        branchVariations: unknown;
+        brandId: string | null;
+        brandName: string | null;
+      }>
+    >`
+      SELECT p.id,
+             p.name,
+             p.sku,
+             COALESCE(c.name, p.category) AS category,
+             p."categoryId",
+             ${priceExpr} AS price,
+             bp.stock,
+             bp."minStock",
+             p.unit,
+             p."baseUnit",
+             p.variations,
+             ${branchScope.mode === "branch"
+               ? Prisma.sql`bp.variations`
+               : Prisma.sql`NULL::jsonb`} AS "branchVariations",
+             b.id AS "brandId",
+             b.name AS "brandName"
+      FROM "Product" p
+      ${branchJoin}
+      LEFT JOIN "Category" c ON c.id = p."categoryId"
+      LEFT JOIN "Brand" b ON b.id = p."brandId"
+      WHERE ${whereClause}
+      ORDER BY
+        CASE
+          WHEN LOWER(p.name) = LOWER(${query}) THEN 1
+          WHEN LOWER(p.name) LIKE LOWER(${startsWith}) ESCAPE '!' THEN 2
+          WHEN LOWER(p.sku) = LOWER(${query}) THEN 3
+          WHEN LOWER(p.sku) LIKE LOWER(${startsWith}) ESCAPE '!' THEN 4
+          WHEN LOWER(p.name) LIKE LOWER(${contains}) ESCAPE '!' THEN 5
+          WHEN LOWER(p.sku) LIKE LOWER(${contains}) ESCAPE '!' THEN 6
+          WHEN LOWER(COALESCE(p.description, '')) LIKE LOWER(${contains}) ESCAPE '!' THEN 7
+          WHEN LOWER(COALESCE(c.name, p.category)) LIKE LOWER(${contains}) ESCAPE '!' THEN 8
+          ELSE 9
+        END,
+        bp.stock DESC,
+        p.name ASC
+      LIMIT ${fetchCap}
+    `;
+    const total = rows.length;
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const safePage = Math.min(Math.max(1, page), totalPages);
-    const safeSkip = (safePage - 1) * limit;
-    const pagedProducts = rankedProducts.slice(safeSkip, safeSkip + limit);
+    const pageRows = rows.slice((safePage - 1) * limit, safePage * limit);
+    const pagedProducts = pageRows.map((row) => {
+      const product = applyBranchProductToCatalog(
+        {
+          id: row.id,
+          name: row.name,
+          sku: row.sku,
+          category: row.category,
+          categoryId: row.categoryId,
+          price: Number(row.price),
+          stock: Number(row.stock),
+          minStock: Number(row.minStock),
+          unit: row.unit,
+          baseUnit: row.baseUnit ?? "item",
+          variations: row.variations ?? [],
+          brand: row.brandId
+            ? { id: row.brandId, name: row.brandName ?? "" }
+            : null,
+        },
+        {
+          stock: Number(row.stock),
+          minStock: Number(row.minStock),
+          price: Number(row.price),
+          variations: row.branchVariations,
+        }
+      );
+      return product;
+    });
 
     return NextResponse.json({
       products: redactProductsCosts(

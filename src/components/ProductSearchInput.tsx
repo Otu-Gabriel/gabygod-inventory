@@ -79,6 +79,9 @@ export const ProductSearchInput = forwardRef<
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
+  const searchControllerRef = useRef<AbortController | null>(null);
+  const searchRequestIdRef = useRef(0);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useImperativeHandle(ref, () => ({
     focus: () => {
@@ -108,17 +111,28 @@ export const ProductSearchInput = forwardRef<
 
   // Debounced search
   useEffect(() => {
-    const timeoutId = setTimeout(() => {
+    searchTimerRef.current = setTimeout(() => {
+      searchTimerRef.current = null;
       if (searchQuery.length >= 1 && !selectedProduct) {
-        searchProducts(searchQuery);
+        void searchProducts(searchQuery);
       } else {
         setProducts([]);
         setShowSuggestions(false);
       }
-    }, 300);
+    }, 150);
 
-    return () => clearTimeout(timeoutId);
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    };
   }, [searchQuery, category, inStockOnly, selectedProduct]);
+
+  useEffect(
+    () => () => {
+      searchRequestIdRef.current += 1;
+      searchControllerRef.current?.abort();
+    },
+    []
+  );
 
   // Close suggestions when clicking outside
   useEffect(() => {
@@ -151,6 +165,10 @@ export const ProductSearchInput = forwardRef<
   };
 
   const searchProducts = async (query: string): Promise<Product[]> => {
+    const requestId = ++searchRequestIdRef.current;
+    searchControllerRef.current?.abort();
+    const controller = new AbortController();
+    searchControllerRef.current = controller;
     try {
       setLoading(true);
       const params = new URLSearchParams({
@@ -160,22 +178,33 @@ export const ProductSearchInput = forwardRef<
       if (category) params.append("category", category);
       if (inStockOnly) params.append("inStockOnly", "true");
 
-      const response = await fetch(`/api/inventory/search?${params}`);
+      const response = await fetch(`/api/inventory/search?${params}`, {
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error("Product search failed");
+      }
       const data = await response.json();
       const results: Product[] = data.products || [];
-      setProducts(results);
-      setShowSuggestions(true);
+      if (requestId === searchRequestIdRef.current) {
+        setProducts(results);
+        setShowSuggestions(true);
+      }
       return results;
     } catch (error) {
+      if (controller.signal.aborted) return [];
       console.error("Error searching products:", error);
-      setProducts([]);
+      if (requestId === searchRequestIdRef.current) setProducts([]);
       return [];
     } finally {
-      setLoading(false);
+      if (requestId === searchRequestIdRef.current) setLoading(false);
     }
   };
 
   const handleProductSelect = (product: Product) => {
+    searchRequestIdRef.current += 1;
+    searchControllerRef.current?.abort();
+    setLoading(false);
     setSelectedProduct(product);
     setSearchQuery(product.name);
     setProducts([]);
@@ -186,13 +215,20 @@ export const ProductSearchInput = forwardRef<
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const query = e.target.value;
+    searchRequestIdRef.current += 1;
+    searchControllerRef.current?.abort();
+    setLoading(false);
     setSearchQuery(query);
     if (query.length === 0) {
       setSelectedProduct(null);
       onChange("");
       setProducts([]);
       setShowSuggestions(false);
-    } else if (selectedProduct) {
+    } else {
+      setProducts([]);
+      setShowSuggestions(true);
+    }
+    if (query.length > 0 && selectedProduct) {
       // User is typing a new search, clear selection
       setSelectedProduct(null);
       onChange("");
@@ -212,6 +248,10 @@ export const ProductSearchInput = forwardRef<
       }
 
       e.preventDefault();
+      if (searchTimerRef.current) {
+        clearTimeout(searchTimerRef.current);
+        searchTimerRef.current = null;
+      }
 
       // Prefer already loaded results, otherwise fetch fresh ones
       let results = products;
@@ -257,6 +297,9 @@ export const ProductSearchInput = forwardRef<
   };
 
   const clearSelection = () => {
+    searchRequestIdRef.current += 1;
+    searchControllerRef.current?.abort();
+    setLoading(false);
     setSelectedProduct(null);
     setSearchQuery("");
     onChange("");
@@ -295,7 +338,12 @@ export const ProductSearchInput = forwardRef<
             <X className="h-4 w-4" />
           </button>
         )}
-        {showSuggestions && (products.length > 0 || loading) && (
+        {showSuggestions &&
+          (products.length > 0 ||
+            loading ||
+            (searchQuery.length >= 1 &&
+              !selectedProduct &&
+              !searchTimerRef.current)) && (
           <div
             ref={suggestionsRef}
             className="absolute z-50 w-full mt-1 bg-popover border rounded-md shadow-lg max-h-80 overflow-auto"
