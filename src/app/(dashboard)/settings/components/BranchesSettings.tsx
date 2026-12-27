@@ -252,6 +252,8 @@ export function BranchesSettings({
   const [editProductsLoaded, setEditProductsLoaded] = useState(false);
   const [editProductSearch, setEditProductSearch] = useState("");
   const [editCategoryFilter, setEditCategoryFilter] = useState("all");
+  const [createProductSearch, setCreateProductSearch] = useState("");
+  const [createCategoryFilter, setCreateCategoryFilter] = useState("all");
 
   // Products
   const [products, setProducts] = useState<Product[]>([]);
@@ -473,6 +475,8 @@ export function BranchesSettings({
       setAddress("");
       setCreateSelectedProducts(new Set());
       setCreateProductOverrides(new Map());
+      setCreateProductSearch("");
+      setCreateCategoryFilter("all");
       await load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create branch");
@@ -617,46 +621,54 @@ export function BranchesSettings({
     setProductOverrides: (m: Map<string, ProductBranchOverride>) => void;
     mode: "create" | "edit";
   }) => {
-    const visibleCategories =
-      mode === "edit"
-        ? categories
-            .filter(
-              (category) =>
-                editCategoryFilter === "all" ||
-                category.key === editCategoryFilter
-            )
-            .map((category) => ({
-              ...category,
-              products: category.products.filter((product) => {
-                const query = editProductSearch.trim().toLowerCase();
-                return (
-                  !query ||
-                  product.name.toLowerCase().includes(query) ||
-                  product.sku.toLowerCase().includes(query)
-                );
-              }),
-            }))
-            .filter((category) => category.products.length > 0)
-        : categories;
+    const productSearch =
+      mode === "edit" ? editProductSearch : createProductSearch;
+    const categoryFilter =
+      mode === "edit" ? editCategoryFilter : createCategoryFilter;
+    const visibleCategories = categories
+      .filter(
+        (category) =>
+          categoryFilter === "all" || category.key === categoryFilter
+      )
+      .map((category) => ({
+        ...category,
+        products: category.products.filter((product) => {
+          const query = productSearch.trim().toLowerCase();
+          return (
+            !query ||
+            product.name.toLowerCase().includes(query) ||
+            product.sku.toLowerCase().includes(query)
+          );
+        }),
+      }))
+      .filter((category) => category.products.length > 0);
 
     return (
       <div className="space-y-2">
         <Label>{mode === "edit" ? "Branch products" : "Product assignment"}</Label>
-        {mode === "edit" ? (
+        {mode === "edit" || mode === "create" ? (
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_15rem]">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                value={editProductSearch}
-                onChange={(event) => setEditProductSearch(event.target.value)}
+                value={productSearch}
+                onChange={(event) =>
+                  mode === "edit"
+                    ? setEditProductSearch(event.target.value)
+                    : setCreateProductSearch(event.target.value)
+                }
                 placeholder="Search product name or SKU"
                 className="pl-9"
-                aria-label="Search branch products"
+                aria-label={`Search ${mode === "edit" ? "branch" : "new branch"} products`}
               />
             </div>
             <select
-              value={editCategoryFilter}
-              onChange={(event) => setEditCategoryFilter(event.target.value)}
+              value={categoryFilter}
+              onChange={(event) =>
+                mode === "edit"
+                  ? setEditCategoryFilter(event.target.value)
+                  : setCreateCategoryFilter(event.target.value)
+              }
               className="h-10 rounded-md border border-input bg-background px-3 text-sm"
               aria-label="Filter products by category"
             >
@@ -683,13 +695,35 @@ export function BranchesSettings({
                   ? `Products (${selected.size} visible in this branch)`
                   : `Select products (${selected.size} selected)`}
               </p>
+              {mode === "create" ? (
+                <label className="flex items-center gap-2 text-sm font-normal">
+                  <Checkbox
+                    checked={
+                      selected.size === 0
+                        ? false
+                        : selected.size === products.length
+                          ? true
+                          : "indeterminate"
+                    }
+                    onCheckedChange={(checked) =>
+                      setSelected(
+                        checked === true
+                          ? new Set(products.map((product) => product.id))
+                          : new Set()
+                      )
+                    }
+                    aria-label="Select all products for this branch"
+                  />
+                  Select all
+                </label>
+              ) : null}
               {loadingProducts ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : null}
             </div>
             {visibleCategories.length === 0 && !loadingProducts ? (
               <p className="text-sm text-muted-foreground">
-                {mode === "edit" && (editProductSearch || editCategoryFilter !== "all")
+                {(productSearch || categoryFilter !== "all")
                   ? "No products match these filters."
                   : "No products found"}
               </p>

@@ -78,7 +78,14 @@ export async function mergeProductsConsolidated<
       product.minStock ?? 0
     );
     const price = effectiveConsolidatedPrice(product, branchRows);
-    return [{ ...product, stock, minStock, price }];
+    return [
+      applyBranchProductToCatalog(product, {
+        stock,
+        minStock,
+        price,
+        variations: null,
+      }),
+    ];
   });
 }
 

@@ -63,7 +63,12 @@ export const ProductSearchInput = forwardRef<
   const formatCurrency = useCurrency();
   const getDisplayPrice = (product: Product) => {
     if (Array.isArray(product.variations) && product.variations.length > 0) {
-      return Number(product.variations[0].price || 0);
+      const primaryVariation = product.variations.reduce((primary, variation) =>
+        variation.quantityInBaseUnit < primary.quantityInBaseUnit
+          ? variation
+          : primary
+      );
+      return Number(primaryVariation.price || 0);
     }
     return product.price;
   };

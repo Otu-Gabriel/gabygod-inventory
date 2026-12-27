@@ -32,10 +32,40 @@ export function applyBranchProductToCatalog<
       minStock: product.minStock ?? 0,
     };
   }
-  const variations =
-    branchRow.variations != null ? branchRow.variations : product.variations;
   const price =
     branchRow.price != null ? Number(branchRow.price) : Number(product.price);
+  let variations =
+    branchRow.variations != null ? branchRow.variations : product.variations;
+  if (
+    branchRow.variations == null &&
+    branchRow.price != null &&
+    Array.isArray(product.variations)
+  ) {
+    const primaryIndex = product.variations.reduce(
+      (selectedIndex, variation, index, all) => {
+        const quantity = Number(
+          (variation as { quantityInBaseUnit?: unknown })?.quantityInBaseUnit
+        );
+        const selectedQuantity = Number(
+          (all[selectedIndex] as { quantityInBaseUnit?: unknown })
+            ?.quantityInBaseUnit
+        );
+        return Number.isFinite(quantity) &&
+          quantity > 0 &&
+          (!Number.isFinite(selectedQuantity) || quantity < selectedQuantity)
+          ? index
+          : selectedIndex;
+      },
+      -1
+    );
+    if (primaryIndex >= 0) {
+      variations = product.variations.map((variation, index) =>
+        index === primaryIndex
+          ? { ...(variation as Record<string, unknown>), price }
+          : variation
+      );
+    }
+  }
   return {
     ...product,
     stock: branchRow.stock,
