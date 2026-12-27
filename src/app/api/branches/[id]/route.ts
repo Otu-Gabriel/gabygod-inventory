@@ -52,45 +52,52 @@ export async function GET(
     }
 
     const orgId = ctx.organizationId;
-    const branch = await prisma.branch.findFirst({
-      where: { id, organizationId: orgId },
-    });
+    const [branch, products] = await Promise.all([
+      prisma.branch.findFirst({
+        where: { id, organizationId: orgId },
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          address: true,
+          isDefault: true,
+          isActive: true,
+        },
+      }),
+      prisma.product.findMany({
+        where: { organizationId: orgId },
+        orderBy: [
+          { categoryRecord: { name: "asc" } },
+          { category: "asc" },
+          { name: "asc" },
+        ],
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          category: true,
+          categoryId: true,
+          price: true,
+          categoryRecord: { select: { name: true } },
+          branchStocks: {
+            where: { branchId: id },
+            select: {
+              isVisible: true,
+              stock: true,
+              minStock: true,
+              price: true,
+            },
+            take: 1,
+          },
+        },
+      }),
+    ]);
     if (!branch) {
       return NextResponse.json({ error: "Branch not found" }, { status: 404 });
     }
 
-    const products = await prisma.product.findMany({
-      where: { organizationId: orgId },
-      orderBy: [
-        { categoryRecord: { name: "asc" } },
-        { category: "asc" },
-        { name: "asc" },
-      ],
-      select: {
-        id: true,
-        name: true,
-        sku: true,
-        category: true,
-        categoryId: true,
-        price: true,
-        categoryRecord: { select: { name: true } },
-        branchStocks: {
-          where: { branchId: id },
-          select: {
-            isVisible: true,
-            stock: true,
-            minStock: true,
-            price: true,
-          },
-          take: 1,
-        },
-      },
-    });
-
     return NextResponse.json({
-      branchId: id,
-      isDefault: branch.isDefault,
-      isActive: branch.isActive,
+      branch,
       products: products.map((product) => {
         const branchProduct = product.branchStocks[0];
         return {
@@ -198,37 +205,36 @@ export async function PATCH(
       });
 
       if (productAssignments) {
-        const existing = await tx.branchProduct.findMany({
+        await tx.branchProduct.updateMany({
           where: { branchId: id },
-          select: { productId: true },
+          data: { isVisible: false },
         });
-        const assignedIds = new Set(productAssignments.map((a) => a.productId));
-        const toHide = existing.filter((r) => !assignedIds.has(r.productId));
-        if (toHide.length > 0) {
-          await tx.branchProduct.updateMany({
-            where: { branchId: id, productId: { in: toHide.map((r) => r.productId) } },
-            data: { isVisible: false },
-          });
-        }
 
-        for (const a of productAssignments) {
-          await tx.branchProduct.upsert({
-            where: { branchId_productId: { branchId: id, productId: a.productId } },
-            create: {
+        if (productAssignments.length > 0) {
+          await tx.branchProduct.createMany({
+            data: productAssignments.map((assignment) => ({
               branchId: id,
-              productId: a.productId,
-              stock: a.stock ?? 0,
-              minStock: a.minStock ?? 0,
-              price: a.price ?? null,
-              isVisible: a.isVisible ?? true,
-            },
-            update: {
-              isVisible: a.isVisible ?? true,
-              stock: a.stock !== undefined ? Math.max(0, a.stock) : undefined,
-              minStock: a.minStock !== undefined ? Math.max(0, a.minStock) : undefined,
-              price: a.price,
-            },
+              productId: assignment.productId,
+              stock: assignment.stock ?? 0,
+              minStock: assignment.minStock ?? 0,
+              price: assignment.price ?? null,
+              isVisible: false,
+            })),
+            skipDuplicates: true,
           });
+
+          const visibleProductIds = productAssignments
+            .filter((assignment) => assignment.isVisible !== false)
+            .map((assignment) => assignment.productId);
+          if (visibleProductIds.length > 0) {
+            await tx.branchProduct.updateMany({
+              where: {
+                branchId: id,
+                productId: { in: visibleProductIds },
+              },
+              data: { isVisible: true },
+            });
+          }
         }
       }
 

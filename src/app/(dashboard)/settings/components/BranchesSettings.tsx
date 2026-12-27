@@ -29,6 +29,8 @@ type Product = {
   name: string;
   sku: string;
   price: number;
+  stock: number;
+  branchPrice: number | null;
   category: string | null;
   categoryId: string | null;
   categoryName: string;
@@ -133,58 +135,74 @@ function CategoryAccordion({
       </div>
       {open ? (
         <div className="overflow-x-auto border-t px-3 py-2">
-          <div className="min-w-[34rem]">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_5rem_7rem] items-center gap-2 border-b pb-2 text-xs font-medium text-muted-foreground">
-              <span>Product / SKU</span>
-              <span>Visible</span>
-              <span>Stock</span>
-              <span>Price</span>
-            </div>
-            {category.products.map((p) => {
-              const override = productOverrides.get(p.id);
-              const effectivePrice = override?.price ?? p.price;
-              const effectiveStock = override?.stock ?? 0;
-              return (
-                <div
-                  key={p.id}
-                  className="grid grid-cols-[minmax(0,1fr)_auto_5rem_7rem] items-center gap-2 border-b py-2 text-sm last:border-0"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {p.sku}
-                    </span>
-                  </div>
-                  <div className="flex justify-center">
-                    <Checkbox
-                      checked={selectedProducts.has(p.id)}
-                      onCheckedChange={(checked) =>
-                        onToggleProduct(p.id, checked === true)
-                      }
-                      aria-label={`Visible in this branch: ${p.name}`}
-                    />
-                  </div>
-                  <Input
-                    type="number"
-                    min="0"
-                    value={String(effectiveStock)}
-                    onChange={(e) => handleStockChange(p.id, e.target.value)}
-                    aria-label={`Branch stock: ${p.name}`}
-                    className="h-8 px-2"
-                  />
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={String(effectivePrice)}
-                    onChange={(e) => handlePriceChange(p.id, e.target.value)}
-                    aria-label={`Branch price: ${p.name}`}
-                    className="h-8 px-2"
-                  />
-                </div>
-              );
-            })}
-          </div>
+          <table className="w-full min-w-[34rem] text-sm">
+            <thead>
+              <tr className="border-b text-left text-xs text-muted-foreground">
+                <th className="py-2 pr-3 font-medium">Product</th>
+                <th className="py-2 pr-3 font-medium">SKU</th>
+                <th className="py-2 pr-3 text-center font-medium">Visible</th>
+                <th className="py-2 pr-3 text-right font-medium">Stock</th>
+                <th className="py-2 text-right font-medium">Price</th>
+              </tr>
+            </thead>
+            <tbody>
+              {category.products.map((p) => {
+                const override =
+                  mode === "create" ? productOverrides.get(p.id) : undefined;
+                const effectivePrice =
+                  override?.price ?? p.branchPrice ?? p.price;
+                const effectiveStock = override?.stock ?? p.stock;
+                return (
+                  <tr key={p.id} className="border-b last:border-0">
+                    <td className="max-w-64 truncate py-2 pr-3">{p.name}</td>
+                    <td className="py-2 pr-3 text-muted-foreground">{p.sku}</td>
+                    <td className="py-2 pr-3 text-center">
+                      <Checkbox
+                        checked={selectedProducts.has(p.id)}
+                        onCheckedChange={(checked) =>
+                          onToggleProduct(p.id, checked === true)
+                        }
+                        aria-label={`Visible in this branch: ${p.name}`}
+                      />
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums">
+                      {mode === "edit" ? (
+                        effectiveStock
+                      ) : (
+                        <Input
+                          type="number"
+                          min="0"
+                          value={String(effectiveStock)}
+                          onChange={(e) =>
+                            handleStockChange(p.id, e.target.value)
+                          }
+                          aria-label={`Branch stock: ${p.name}`}
+                          className="ml-auto h-8 max-w-24 px-2"
+                        />
+                      )}
+                    </td>
+                    <td className="py-2 text-right tabular-nums">
+                      {mode === "edit" ? (
+                        effectivePrice.toFixed(2)
+                      ) : (
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={String(effectivePrice)}
+                          onChange={(e) =>
+                            handlePriceChange(p.id, e.target.value)
+                          }
+                          aria-label={`Branch price: ${p.name}`}
+                          className="ml-auto h-8 max-w-28 px-2"
+                        />
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : null}
     </div>
@@ -199,7 +217,7 @@ export function BranchesSettings({
   standalone?: boolean;
 } = {}) {
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!standalone);
   const [saving, setSaving] = useState(false);
   const [canManage, setCanManage] = useState(false);
 
@@ -218,7 +236,9 @@ export function BranchesSettings({
   );
 
   // Edit state
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(
+    standalone ? initialEditBranchId ?? null : null
+  );
   const [editName, setEditName] = useState("");
   const [editAddress, setEditAddress] = useState("");
   const [editSelectedProducts, setEditSelectedProducts] = useState<Set<string>>(
@@ -262,6 +282,8 @@ export function BranchesSettings({
         name: p.name,
         sku: p.sku,
         price: p.price,
+        stock: 0,
+        branchPrice: null,
         category: p.category,
         categoryId: p.categoryId,
         categoryName: p.categoryRecord?.name || p.category || "Uncategorized",
@@ -283,9 +305,16 @@ export function BranchesSettings({
       setEditShowProductPicker(false);
       setEditSelectedProducts(new Set());
       setEditProductOverrides(new Map());
-      const res = await fetch(`/api/branches/${branchId}`);
+      const res = await fetch(`/api/branches/${branchId}`, {
+        cache: "no-store",
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load branch products");
+      setEditName(data.branch.name);
+      setEditAddress(data.branch.address ?? "");
+      if (standalone) {
+        setBranches([data.branch]);
+      }
       const branchProducts = (data.products ?? []) as Array<{
         productId: string;
         productName: string;
@@ -294,6 +323,7 @@ export function BranchesSettings({
         categoryId: string | null;
         categoryName: string;
         catalogPrice: number;
+        effectivePrice: number;
         isVisible: boolean;
         stock: number;
         minStock: number;
@@ -307,6 +337,8 @@ export function BranchesSettings({
         categoryId: product.categoryId,
         categoryName: product.categoryName,
         price: product.catalogPrice,
+        stock: product.stock,
+        branchPrice: product.price,
       }));
       setProducts(branchProds);
       setCategories(groupProductsByCategory(branchProds));
@@ -337,18 +369,22 @@ export function BranchesSettings({
   };
 
   useEffect(() => {
-    void load();
+    if (standalone && initialEditBranchId) {
+      void loadEditProducts(initialEditBranchId).finally(() => setLoading(false));
+    } else if (!standalone) {
+      void load();
+    }
   }, []);
 
   useEffect(() => {
-    if (!initialEditBranchId || editingId) return;
+    if (standalone || !initialEditBranchId || editingId) return;
     const branch = branches.find((item) => item.id === initialEditBranchId);
     if (!branch) return;
     setEditingId(branch.id);
     setEditName(branch.name);
     setEditAddress(branch.address ?? "");
     void loadEditProducts(branch.id);
-  }, [branches, editingId, initialEditBranchId]);
+  }, [branches, editingId, initialEditBranchId, standalone]);
 
   useEffect(() => {
     if (createShowProductPicker && products.length === 0) {
@@ -415,13 +451,9 @@ export function BranchesSettings({
       };
 
       body.productAssignments = products.map((product) => {
-        const override = editProductOverrides.get(product.id);
         return {
           productId: product.id,
           isVisible: editSelectedProducts.has(product.id),
-          stock: override?.stock ?? 0,
-          minStock: override?.minStock ?? 0,
-          price: override?.price ?? null,
         };
       });
 
@@ -442,6 +474,10 @@ export function BranchesSettings({
       setEditingId(null);
       await load();
       notifyBranchChanged();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update branch"
+      );
     } finally {
       setSaving(false);
     }
