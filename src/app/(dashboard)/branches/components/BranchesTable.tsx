@@ -116,6 +116,26 @@ export function BranchesTable() {
     }
   };
 
+  const handleActivate = async (id: string) => {
+    try {
+      const response = await fetch(`/api/branches/${id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "activate" }),
+      });
+
+      if (response.ok) {
+        toast.success("Branch activated");
+        dispatchBranchChanged();
+        await fetchBranches();
+      } else {
+        toast.error(await readApiError(response, "Failed to activate branch"));
+      }
+    } catch {
+      toast.error("Failed to activate branch. Check your connection.");
+    }
+  };
+
   const handleDelete = async (id: string, name: string) => {
     const ok = await confirm({
       title: "Delete branch?",
@@ -328,8 +348,11 @@ export function BranchesTable() {
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  onClick={() => handleDeactivate(b.id, b.name)}
-                                  disabled={b.isDefault}
+                                  onClick={() =>
+                                    b.isActive
+                                      ? handleDeactivate(b.id, b.name)
+                                      : handleActivate(b.id)
+                                  }
                                   title={
                                     b.isActive ? "Deactivate Branch" : "Activate Branch"
                                   }

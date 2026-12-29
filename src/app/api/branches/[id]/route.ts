@@ -309,6 +309,14 @@ export async function POST(
       return NextResponse.json({ success: true, branch: updated });
     }
 
+    if (action === "activate") {
+      const updated = await prisma.branch.update({
+        where: { id },
+        data: { isActive: true },
+      });
+      return NextResponse.json({ success: true, branch: updated });
+    }
+
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   } catch (error) {
     if (error instanceof TenantAccessError) {
