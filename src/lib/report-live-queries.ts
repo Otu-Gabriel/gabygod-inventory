@@ -12,6 +12,10 @@ import { buildSaleDateFilterFromRange } from "@/lib/report-snapshot";
 import { saleBranchSql } from "@/lib/branch-sql";
 import { productStockCostValue } from "@/lib/product-variations";
 import {
+  branchProductPriceSelectSql,
+  consolidatedBranchProductJoinSql,
+} from "@/lib/branch-inventory-sql";
+import {
   getMonthlyExpenseTotals,
   getPeriodExpenseTotal,
   withOperatingExpenseMetrics,
@@ -379,21 +383,16 @@ export async function getLiveInventoryReport(
   const itemSql = saleItemDateWhereSql(organizationId, range, branchId);
   const branchJoin = branchId
     ? Prisma.sql`INNER JOIN "BranchProduct" bp ON bp."productId" = p.id AND bp."branchId" = ${branchId} AND bp."isVisible" = true`
-    : Prisma.empty;
-  const stockCol = branchId ? Prisma.sql`bp.stock` : Prisma.sql`p.stock`;
-  const minStockCol = branchId
-    ? Prisma.sql`bp."minStock"`
-    : Prisma.sql`p."minStock"`;
-  const priceCol = branchId
-    ? Prisma.sql`COALESCE(bp.price, p.price)`
-  : Prisma.sql`p.price`;
+    : consolidatedBranchProductJoinSql(organizationId);
+  const stockCol = Prisma.sql`bp.stock`;
+  const minStockCol = Prisma.sql`bp."minStock"`;
+  const priceCol = branchProductPriceSelectSql(!branchId);
 
   const [
     summaryRows,
     categoryRows,
     lowStockRows,
-    totalCategories,
-    totalBrands,
+    categoryBrandCounts,
     mostSoldRows,
     costProducts,
   ] = await Promise.all([
@@ -449,8 +448,16 @@ export async function getLiveInventoryReport(
         AND ${stockCol} <= ${minStockCol}
       ORDER BY ${stockCol} ASC, p.name ASC
     `,
-    prisma.category.count({ where: { organizationId } }),
-    prisma.brand.count({ where: { organizationId } }),
+    prisma.$queryRaw<
+      Array<{ totalCategories: number; totalBrands: number }>
+    >`
+      SELECT COUNT(DISTINCT COALESCE(c.id::text, p.category))::int AS "totalCategories",
+             COUNT(DISTINCT p."brandId")::int AS "totalBrands"
+      FROM "Product" p
+      ${branchJoin}
+      LEFT JOIN "Category" c ON c.id = p."categoryId"
+      WHERE p."organizationId" = ${organizationId}
+    `,
     prisma.$queryRaw<
       Array<{ name: string; quantity: number; revenue: number }>
     >`
@@ -479,6 +486,7 @@ export async function getLiveInventoryReport(
               where: {
                 branchId,
                 product: { organizationId },
+                isVisible: true,
               },
               select: {
                 stock: true,
@@ -492,10 +500,24 @@ export async function getLiveInventoryReport(
                 variations: r.product.variations,
               }))
             )
-        : prisma.product.findMany({
-            where: { organizationId },
-            select: { stock: true, cost: true, variations: true },
+        : prisma.branchProduct.findMany({
+            where: {
+              isVisible: true,
+              branch: { organizationId, isActive: true },
+              product: { organizationId },
+            },
+            select: {
+              stock: true,
+              product: { select: { cost: true, variations: true } },
+            },
           })
+            .then((rows) =>
+              rows.map((row) => ({
+                stock: row.stock,
+                cost: row.product.cost,
+                variations: row.product.variations,
+              }))
+            )
       : Promise.resolve([]),
   ]);
 
@@ -520,8 +542,8 @@ export async function getLiveInventoryReport(
       inStockCount: Number(summaryRow?.inStockCount ?? 0),
       lowStockCount: Number(summaryRow?.lowStockCount ?? 0),
       outOfStockCount: Number(summaryRow?.outOfStockCount ?? 0),
-      totalCategories,
-      totalBrands,
+      totalCategories: Number(categoryBrandCounts[0]?.totalCategories ?? 0),
+      totalBrands: Number(categoryBrandCounts[0]?.totalBrands ?? 0),
     },
     categoryBreakdown: categoryRows.map((row) => ({
       category: row.category,

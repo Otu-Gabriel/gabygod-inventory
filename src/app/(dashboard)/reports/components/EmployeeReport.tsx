@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -42,6 +42,7 @@ import {
   ScrollablePieLegend,
 } from "./report-pie-chart";
 import { fetchReportData } from "./report-fetch";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
 
 interface EmployeeReportProps {
   startDate: string;
@@ -59,43 +60,45 @@ export function EmployeeReport({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startDate, endDate, branchId]);
+  const fetchData = useCallback(
+    async (options?: { useCookieOnly?: boolean }) => {
+      if (!branchId) return;
+      setLoading(true);
+      setError(null);
+      const result = await fetchReportData(
+        "employees",
+        startDate,
+        endDate,
+        branchId,
+        options
+      );
+      if (!result.ok) {
+        setData(null);
+        setError(result.error);
+        setLoading(false);
+        return;
+      }
 
-  const fetchData = async () => {
-    if (!branchId) return;
-    setLoading(true);
-    setError(null);
-    const result = await fetchReportData(
-      "employees",
-      startDate,
-      endDate,
-      branchId
-    );
-    if (!result.ok) {
-      setData(null);
-      setError(result.error);
+      const reportResult = result.data;
+      if (!reportResult || typeof reportResult !== "object") {
+        setData(null);
+        setError("Invalid data received from server");
+      } else if (!("summary" in reportResult) || !reportResult.summary) {
+        setData(null);
+        setError("Invalid report data: missing summary");
+      } else {
+        setData(reportResult);
+      }
       setLoading(false);
-      return;
-    }
+    },
+    [branchId, endDate, startDate]
+  );
 
-    const reportResult = result.data;
-    if (!reportResult || typeof reportResult !== "object") {
-      setData(null);
-      setError("Invalid data received from server");
-    } else if (
-      !("summary" in reportResult) ||
-      !reportResult.summary
-    ) {
-      setData(null);
-      setError("Invalid report data: missing summary");
-    } else {
-      setData(reportResult);
-    }
-    setLoading(false);
-  };
+  useEffect(() => {
+    void fetchData();
+  }, [fetchData]);
+
+  useActiveBranchChangedRefetch(fetchData);
 
   if (loading) {
     return (
@@ -121,7 +124,7 @@ export function EmployeeReport({
             </p>
             <p className="text-sm text-muted-foreground">{error}</p>
             <button
-              onClick={fetchData}
+              onClick={() => void fetchData()}
               className="text-sm text-primary hover:underline"
             >
               Try again
@@ -159,7 +162,7 @@ export function EmployeeReport({
         <Button
           variant="outline"
           size="sm"
-          onClick={fetchData}
+          onClick={() => void fetchData()}
           disabled={loading}
         >
           <RefreshCw

@@ -19,7 +19,9 @@ export function consolidatedBranchProductJoinSql(organizationId: string) {
       FROM "BranchProduct" bp
       INNER JOIN "Branch" br ON br.id = bp."branchId"
       INNER JOIN "Product" p_i ON p_i.id = bp."productId"
-      WHERE br."organizationId" = ${organizationId} AND br."isActive" = true
+      WHERE br."organizationId" = ${organizationId}
+        AND br."isActive" = true
+        AND bp."isVisible" = true
       GROUP BY bp."productId"
     ) bp ON bp."productId" = p.id
   `;

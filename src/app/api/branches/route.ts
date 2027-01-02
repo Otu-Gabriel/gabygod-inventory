@@ -13,6 +13,8 @@ import { ensureOrganizationBranches } from "@/lib/branch-bootstrap";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+class InvalidBranchAssignmentsError extends Error {}
+
 export async function GET(request: NextRequest) {
   try {
     const ctx = await requireTenantSession({ request });
@@ -69,12 +71,51 @@ export async function POST(request: NextRequest) {
     const name = String(body.name ?? "").trim();
     const code = body.code ? String(body.code).trim() : null;
     const address = body.address ? String(body.address).trim() : null;
-    const productAssignments = Array.isArray(body.productAssignments)
+    if (
+      body.productAssignments !== undefined &&
+      !Array.isArray(body.productAssignments)
+    ) {
+      return NextResponse.json(
+        { error: "Invalid product assignment values" },
+        { status: 400 }
+      );
+    }
+    const productAssignments: Array<{
+      productId: string;
+      stock?: number;
+      minStock?: number;
+      price?: number | null;
+      isVisible?: boolean;
+    }> | null = Array.isArray(body.productAssignments)
       ? body.productAssignments
       : null; // null = assign all products (default)
 
     if (!name) {
       return NextResponse.json({ error: "Branch name is required" }, { status: 400 });
+    }
+    if (
+      productAssignments &&
+      productAssignments.some(
+        (assignment) =>
+          !assignment ||
+          typeof assignment.productId !== "string" ||
+          !assignment.productId ||
+          (assignment.isVisible !== undefined &&
+            typeof assignment.isVisible !== "boolean") ||
+          (assignment.stock !== undefined &&
+            (!Number.isInteger(assignment.stock) || assignment.stock < 0)) ||
+          (assignment.minStock !== undefined &&
+            (!Number.isInteger(assignment.minStock) ||
+              assignment.minStock < 0)) ||
+          (assignment.price !== undefined &&
+            assignment.price !== null &&
+            (!Number.isFinite(assignment.price) || assignment.price < 0))
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Invalid product assignment values" },
+        { status: 400 }
+      );
     }
 
     const existing = await prisma.branch.findFirst({
@@ -103,13 +144,35 @@ export async function POST(request: NextRequest) {
         where: { organizationId: orgId },
         select: { id: true },
       });
+      const productIds = new Set(products.map((product) => product.id));
+      if (
+        productAssignments &&
+        (new Set(productAssignments.map((assignment) => assignment.productId))
+          .size !== productAssignments.length ||
+          productAssignments.some(
+            (assignment) => !productIds.has(assignment.productId)
+          ))
+      ) {
+        throw new InvalidBranchAssignmentsError(
+          "One or more products do not belong to this organization"
+        );
+      }
 
       if (products.length > 0) {
-        const assignmentMap = new Map<string, { stock?: number; price?: number | null; isVisible?: boolean }>();
+        const assignmentMap = new Map<
+          string,
+          {
+            stock?: number;
+            minStock?: number;
+            price?: number | null;
+            isVisible?: boolean;
+          }
+        >();
         if (productAssignments) {
           for (const a of productAssignments) {
             assignmentMap.set(a.productId, {
               stock: a.stock,
+              minStock: a.minStock,
               price: a.price,
               isVisible: a.isVisible !== false,
             });
@@ -127,9 +190,9 @@ export async function POST(request: NextRequest) {
               branchId: created.id,
               productId: p.id,
               stock: assignment?.stock ?? 0,
-              minStock: 0,
+              minStock: assignment?.minStock ?? 0,
               price: assignment?.price ?? null,
-              isVisible: assignment ? assignment.isVisible !== false : true,
+              isVisible: assignment?.isVisible ?? true,
             };
           }),
           skipDuplicates: true,
@@ -141,6 +204,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(branch, { status: 201 });
   } catch (error) {
+    if (error instanceof InvalidBranchAssignmentsError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     if (error instanceof TenantAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }

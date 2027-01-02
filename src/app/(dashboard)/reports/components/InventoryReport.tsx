@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -60,6 +60,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { fetchReportData } from "./report-fetch";
 import { ReportLoadError } from "./ReportLoadError";
+import { useActiveBranchChangedRefetch } from "@/hooks/useActiveBranchChangedRefetch";
 
 interface InventoryReportProps {
   startDate: string;
@@ -86,28 +87,34 @@ export function InventoryReport({
         Permission.CREATE_INVENTORY_SNAPSHOT
       ));
 
-  useEffect(() => {
-    fetchData();
-  }, [startDate, endDate, branchId]);
+  const fetchData = useCallback(
+    async (options?: { useCookieOnly?: boolean }) => {
+      if (!branchId) return;
+      setLoading(true);
+      setError(null);
+      const result = await fetchReportData(
+        "inventory",
+        startDate,
+        endDate,
+        branchId,
+        options
+      );
+      if (result.ok) {
+        setData(result.data);
+      } else {
+        setData(null);
+        setError(result.error);
+      }
+      setLoading(false);
+    },
+    [branchId, endDate, startDate]
+  );
 
-  const fetchData = async () => {
-    if (!branchId) return;
-    setLoading(true);
-    setError(null);
-    const result = await fetchReportData(
-      "inventory",
-      startDate,
-      endDate,
-      branchId
-    );
-    if (result.ok) {
-      setData(result.data);
-    } else {
-      setData(null);
-      setError(result.error);
-    }
-    setLoading(false);
-  };
+  useEffect(() => {
+    void fetchData();
+  }, [fetchData]);
+
+  useActiveBranchChangedRefetch(fetchData);
 
   if (loading) {
     return (

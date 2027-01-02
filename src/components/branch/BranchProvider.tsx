@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { switchBranch } from "@/app/(dashboard)/actions/switch-branch";
 import { BRANCH_CHANGED_EVENT } from "@/lib/branch-events";
+import { dispatchActiveBranchChanged } from "@/lib/branch-client";
 
 type BranchRow = {
   id: string;
@@ -52,6 +53,7 @@ export function BranchProvider({
         if (!result.success) {
           throw new Error("Failed to switch branch");
         }
+        dispatchActiveBranchChanged();
         toast.success("Branch switched");
         router.refresh();
       } catch (err) {

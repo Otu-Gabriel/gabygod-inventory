@@ -4,6 +4,7 @@ import { Permission } from "@prisma/client";
 import { hasPermission } from "@/lib/auth";
 import { auditLogger, buildAuditMetadata, tenantAuditContext } from "@/lib/audit";
 import { requireTenantSession, TenantAccessError } from "@/lib/tenant";
+import { resolveBranchScope } from "@/lib/branch";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -22,12 +23,44 @@ export async function GET(request: NextRequest) {
     const orgId = ctx.organizationId;
 
     const searchParams = request.nextUrl.searchParams;
+    const inventoryScope = searchParams.get("inventoryScope") === "true";
+    const branchScope = inventoryScope
+      ? await resolveBranchScope({
+          organizationId: orgId,
+          userId: ctx.userId,
+          role: ctx.userRole,
+          permissions: ctx.userPermissions,
+          request,
+          allowConsolidated: true,
+        })
+      : null;
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "10");
     const skip = (page - 1) * limit;
     const search = searchParams.get("search") || "";
 
     const where: any = { organizationId: ctx.organizationId };
+    const visibleProductWhere = branchScope?.mode === "branch"
+      ? {
+          organizationId: orgId,
+          branchStocks: {
+            some: { branchId: branchScope.branchId, isVisible: true },
+          },
+        }
+      : branchScope
+        ? {
+            organizationId: orgId,
+            branchStocks: {
+              some: {
+                isVisible: true,
+                branch: { organizationId: orgId, isActive: true },
+              },
+            },
+          }
+        : null;
+    if (visibleProductWhere) {
+      where.products = { some: visibleProductWhere };
+    }
     if (search) {
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },
@@ -43,7 +76,12 @@ export async function GET(request: NextRequest) {
         orderBy: { name: "asc" },
         include: {
           _count: {
-            select: { brands: true, products: true },
+            select: {
+              brands: true,
+              products: visibleProductWhere
+                ? { where: visibleProductWhere }
+                : true,
+            },
           },
         },
       }),
