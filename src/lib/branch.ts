@@ -3,6 +3,7 @@ import { Permission, Role } from "@prisma/client";
 import { hasPermission } from "./permissions";
 import { prisma } from "./prisma";
 import { setActiveBranchCookieOnServer } from "./branch-cookie";
+import { ensureOrganizationBranches } from "./branch-bootstrap";
 import { TenantAccessError } from "./tenant";
 
 type BranchRequestSource = "query" | "header" | "cookie" | null;
@@ -192,12 +193,30 @@ export async function resolveBranchScope(options: {
     }
   }
 
-  const branches = await listAccessibleBranches(
+  let branches = await listAccessibleBranches(
     options.organizationId,
     options.userId,
     options.role,
     options.permissions
   );
+
+  // Org admins see every active branch. An empty list means the organization
+  // was created without one (seed, or signup before branch bootstrap). Create
+  // the default branch so they can open the dashboard. Staff with no assigned
+  // branch stay blocked.
+  if (
+    branches.length === 0 &&
+    userSeesAllBranches(options.role, options.permissions)
+  ) {
+    await ensureOrganizationBranches(options.organizationId);
+    branches = await listAccessibleBranches(
+      options.organizationId,
+      options.userId,
+      options.role,
+      options.permissions
+    );
+  }
+
   const fallback = branches[0];
   if (!fallback) {
     throw new TenantAccessError("No branch is available for your account", 403);

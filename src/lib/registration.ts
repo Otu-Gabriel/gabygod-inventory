@@ -16,7 +16,10 @@ import {
   type OrganizationLimits,
 } from "./organization-limits";
 import { allocateUniqueOrgSlug } from "./tenant";
-import { ensureOrganizationBranches } from "./branch-bootstrap";
+import {
+  DEFAULT_BRANCH_NAME,
+  ensureOrganizationBranches,
+} from "./branch-bootstrap";
 import {
   resolveRegistrationChoice,
   type RegistrationModeValue,
@@ -157,6 +160,15 @@ export async function registerOrganization(
         userKind: UserKind.TENANT_USER,
         organizationId: org.id,
         permissions: allTenantPermissions(),
+      },
+    });
+
+    await tx.branch.create({
+      data: {
+        organizationId: org.id,
+        name: DEFAULT_BRANCH_NAME,
+        isDefault: true,
+        isActive: true,
       },
     });
 

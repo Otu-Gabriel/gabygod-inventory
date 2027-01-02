@@ -1,6 +1,18 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 
-const DEFAULT_BRANCH_NAME = "Main";
+export const DEFAULT_BRANCH_NAME = "Main";
+
+async function activateAsDefaultBranch(organizationId: string, branchId: string) {
+  await prisma.branch.updateMany({
+    where: { organizationId, isDefault: true, id: { not: branchId } },
+    data: { isDefault: false },
+  });
+  return prisma.branch.update({
+    where: { id: branchId },
+    data: { isActive: true, isDefault: true },
+  });
+}
 
 /** Ensure every org has at least one default branch and backfill branch stock from catalog. */
 export async function ensureOrganizationBranches(organizationId: string) {
@@ -16,14 +28,42 @@ export async function ensureOrganizationBranches(organizationId: string) {
   }
 
   if (!branch) {
-    branch = await prisma.branch.create({
-      data: {
-        organizationId,
-        name: DEFAULT_BRANCH_NAME,
-        isDefault: true,
-        isActive: true,
-      },
+    // A deactivated row still occupies the unique (organization, name) slot.
+    // Bring that branch back instead of inserting a second "Main".
+    const dormant = await prisma.branch.findFirst({
+      where: { organizationId },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
     });
+
+    if (dormant) {
+      branch = await activateAsDefaultBranch(organizationId, dormant.id);
+    } else {
+      try {
+        branch = await prisma.branch.create({
+          data: {
+            organizationId,
+            name: DEFAULT_BRANCH_NAME,
+            isDefault: true,
+            isActive: true,
+          },
+        });
+      } catch (error) {
+        if (
+          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+          error.code !== "P2002"
+        ) {
+          throw error;
+        }
+        const raced = await prisma.branch.findFirst({
+          where: { organizationId },
+          orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+        });
+        if (!raced) throw error;
+        branch = raced.isActive && raced.isDefault
+          ? raced
+          : await activateAsDefaultBranch(organizationId, raced.id);
+      }
+    }
   } else if (!branch.isDefault) {
     await prisma.branch.updateMany({
       where: { organizationId, isDefault: true },

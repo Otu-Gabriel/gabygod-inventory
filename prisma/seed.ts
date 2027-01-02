@@ -9,6 +9,7 @@ import {
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { SYSTEM_NAME } from "../src/lib/branding";
+import { ensureOrganizationBranches } from "../src/lib/branch-bootstrap";
 import { limitsFromPlatformFreeTier } from "../src/lib/organization-limits";
 
 const prisma = new PrismaClient();
@@ -161,6 +162,7 @@ async function main() {
   }
 
   await migrateLegacyData(defaultOrg.id);
+  await ensureOrganizationBranches(defaultOrg.id);
 
   const hashedPassword = await bcrypt.hash("admin123", 10);
   const platformPassword = await bcrypt.hash("platform123", 10);
